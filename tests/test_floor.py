@@ -306,6 +306,22 @@ def test_save_writes_a_valid_report_that_renders_without_a_verdict(repo, capsys)
     assert "functions explained" in capsys.readouterr().out
 
 
+def test_save_overwrites_the_draft_run_block_from_git(repo):
+    """A draft that names a different base, head and id is saved with the real range from git."""
+    path, base, head = repo
+    draft = make_draft(guard_rule(base, head), audit_rule(head))
+    draft["run"] = {
+        "id": "0000000..1111111",
+        "base": "0" * 40,
+        "head": "1" * 40,
+    }
+    assert save(path, draft, base, head) == 0
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
+    assert report["run"]["id"] == base[:7] + ".." + head[:7]
+    assert report["run"]["base"] == base
+    assert report["run"]["head"] == head
+
+
 def test_save_warns_about_a_skipped_function_but_saves(repo, capsys):
     """A changed function with no rule is a warning, not a refusal."""
     path, base, head = repo

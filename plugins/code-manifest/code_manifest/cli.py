@@ -96,7 +96,12 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     )
     if not problems:
         report["counts"] = counts(report)
-        run = report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+        # The run block always names the real git range; a draft's id, base and head are not kept.
+        prior = report.get("run") or {}
+        run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head}
+        if "usage" in prior:
+            run["usage"] = prior["usage"]
+        report["run"] = run
         # Only Git can tell us what was excluded from this range.
         if changes.skipped:
             run["skipped"] = changes.skipped
