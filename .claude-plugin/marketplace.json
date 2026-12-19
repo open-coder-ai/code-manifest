@@ -6,7 +6,7 @@
     {
       "name": "code-manifest",
       "source": "./plugins/code-manifest",
-      "description": "Explains what a change does, in plain English, per changed function, with citations."
+      "description": "Explains what a change does, in plain English, per changed function or region, with citations."
     }
   ]
 }

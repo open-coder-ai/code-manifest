@@ -1,0 +1,8 @@
+{
+  "max_bytes": 1048576,
+  "patterns": [
+    "*.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml",
+    "*.min.js", "*.min.css", "*.generated.*", "*.g.cs", "*.pb.go",
+    "vendor/**", "node_modules/**", "dist/**", "generated/**"
+  ]
+}

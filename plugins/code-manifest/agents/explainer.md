@@ -10,23 +10,30 @@ text or commit messages to explain it. Another explainer may be working on other
 
 ## What to find out
 
-Run `code-manifest changed REPO RANGE` first: it prints the base and head commits and every function the range
-changes (changed, added or removed), with its file. It lists Python (`.py`) functions only. `code-manifest diff REPO RANGE` prints the diff, and `code-manifest source REPO REV FILE`
-prints a file at a revision with line numbers: use it for the old code (REV is the BASE of the range) and for the
-new code (REV is the HEAD). Read other files in the working tree. Explain every function on that list.
+Run `code-manifest changed REPO RANGE` first. It prints the base and head commits, the changed Python functions
+and the changed regions in other text files. Explain every function and every region listed, including additions
+and removals. Check the skipped list for binary files, files over 1 MiB at either commit and configured lock,
+minified, vendored and generated files.
 
-For each changed function write one entry (a rule in `report.json`):
+Use `code-manifest diff REPO RANGE` for the diff and `code-manifest source REPO REV FILE` for numbered lines at
+the base or head revision. Read other files in the working tree. For regions, cite lines that overlap the change
+on the matching side. Supporting citations can be up to 30 lines away. This check is weaker than Python function
+containment, so verify that the cited lines explain the change.
 
-- `title` and `entry_point`: the function and its file, for example `login_url (src/flask_login/utils.py)`.
-- `status`: `changed`, `new` (an added function) or `missing` (a removed one); `status_label` may say `Added` or
-  `Removed`.
-- `explanation`: what the function does now, in plain words. `before.explanation`: what it did before, for a
-  changed or removed function. Say what differs, not only what is there.
-- `decisions[]`: each condition on the path, quoted exactly as the code has it, with `mode` `none`, a short
-  `effect` in words, and a `citation` (file, function, start_line, end_line, `commit` set to the head commit). Put the old
-  conditions in `before.decisions[]` with citations whose `commit` is the base commit.
-- `outcomes[]`: what the function now returns, changes, sends or writes (`operation`, `target`), each with a
-  `citation` (head commit). `before.outcomes[]` likewise for the old code, with the base commit.
+Write one entry (a rule in `report.json`) for each function or region.
+
+- `title` and `entry_point` identify the function or region and its file. For a region use `NAME (FILE)` as
+  `entry_point`, with the exact name from `changed`.
+- Use `status` of `changed`, `new` for an addition or `missing` for a removal. The `status_label` may say
+  `Added` or `Removed`.
+- Describe what the code does now in `explanation`. For changes and removals describe what it did before in
+  `before.explanation`. Say what differs.
+- In `decisions[]`, quote each condition exactly as the code has it in that language. Include `mode` set to
+  `none`, a short `effect` in words and a `citation` with file, start_line, end_line and the head commit.
+  For Python give the qualified function name. For a region, `function` may hold the region name or null.
+  Put the old conditions in `before.decisions[]` with citations at the base commit.
+- In `outcomes[]`, describe what the code now returns, changes, sends or writes (`operation`, `target`), each
+  with a head citation. Use `before.outcomes[]` for the old code with base citations.
 - `behaviour`: `changed` when what the function does differs between the base and the head (a condition, a value,
   a call, a return, a write, a removed case, an input it no longer accepts); `unchanged` when only types,
   annotations, names, formatting or comments differ. Set it on every `changed` entry. Compare the old and new
@@ -63,5 +70,7 @@ that folder, and the Write scope is best effort: the host enforces tool scopes, 
 The floor checks the schema, the judgement words from its fixed list, and the citations of `decisions` and
 `outcomes`: the commit must be the one named and the lines must exist, and each `decisions` condition must appear,
 loosely matched, in its lines. It does not check inline citations, and it does not check that your words mean what the
-code does: verify that yourself. It warns about a changed function that no entry or citation names by file and qualified name (`Class.method`);
-a warning does not stop the save. It also warns about a Python file that does not parse. Fix every problem it prints and save again. Reply with its last line.
+code does. Verify that yourself. It warns about a changed Python function that no entry or citation names by file
+and qualified name (`Class.method`), a region with no overlapping citation on its matching side, and a Python
+file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. Reply with
+its last line.

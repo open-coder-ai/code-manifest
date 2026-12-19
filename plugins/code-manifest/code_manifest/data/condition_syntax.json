@@ -1,0 +1,13 @@
+{
+  "context_lines": 30,
+  "text": {
+    "leading": "^(?:}\\s*)?(?:else if|if|elif|while|unless|when|case|guard)(?:\\s+|(?=\\())",
+    "trailing": "(?:[:{]|\\s+(?:then|do))$",
+    "wrappers": [["not (", ")"], ["!(", ")"], ["(", ")"]]
+  },
+  "python": {
+    "leading": "^(?:elif|if|while)\\s+",
+    "trailing": ":$",
+    "wrappers": [["not (", ")"]]
+  }
+}

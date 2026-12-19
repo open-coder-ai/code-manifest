@@ -2,29 +2,31 @@
 
 from __future__ import annotations
 
+import json
 import re
+from collections import defaultdict
+from pathlib import Path
 
-from .ids import flat, read_source, resolve
-from .impact import parse_functions
+from .changes import inspect_range, overlaps
+from .ids import flat, norm_file, read_source, resolve
+from .impact import parse_functions, rule_citations
 from .text import say
 
-
-def _citations(rule: dict, path: str) -> list[tuple[str, dict, str | None, bool]]:
-    """Every citation of a rule and of its before body: (where, citation, quoted condition or None, is_before)."""
-    out = []
-    for prefix, body, before in ((path, rule, False), (path + ".before", rule.get("before") or {}, True)):
-        for kind in ("decisions", "outcomes"):
-            for i, item in enumerate(body.get(kind) or []):
-                if item.get("citation"):
-                    where = prefix + "." + kind + "[" + str(i) + "]"
-                    out.append((where, item["citation"], item.get("condition"), before))
-    return out
+_SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
+_CONTEXT_LINES = _SYNTAX["context_lines"]
 
 
-def _unquote(condition: str) -> str:
-    """A quoted condition without its if/elif/while keyword, trailing colon and not (...) wrapper."""
-    text = re.sub(r"^(elif|if|while)\s+", "", flat(condition)).removesuffix(":")
-    return text[5:-1] if text.startswith("not (") and text.endswith(")") else text
+def _unquote(condition: str, python: bool = False) -> str:
+    """Strip condition syntax surrounding the expression, using Python's original rules for .py."""
+    syntax = _SYNTAX["python" if python else "text"]
+    text = re.sub(syntax["leading"], "", flat(condition))
+    text = re.sub(syntax["trailing"], "", text)
+    if not python:
+        text = text.strip()
+    for start, end in syntax["wrappers"]:
+        if text.startswith(start) and text.endswith(end):
+            return text[len(start) : -len(end)]
+    return text
 
 
 def _in_function(text: str, file: str, name: str, lo: int, hi: int) -> bool:
@@ -32,18 +34,21 @@ def _in_function(text: str, file: str, name: str, lo: int, hi: int) -> bool:
     return any(f["name"] == name and f["line"] <= lo and hi <= f["end"] for f in parse_functions(text, file))
 
 
-def check_report(report: dict, repo: str, base: str, head: str) -> list[str]:
+def check_report(
+    report: dict, repo: str, base: str, head: str, regions: list[dict] | None = None
+) -> list[str]:
     """Problems found in the report's citations; empty means they hold.
 
     Every citation names a commit: what the code did before cites the base commit and what it does now
     cites the head commit, and the lines are read at that commit.
     """
     problems = []
+    regions_by_file: dict[str, list[dict]] | None = None
     for n, rule in enumerate(report.get("rules") or []):
-        for where, c, quote, before in _citations(rule, "rules[" + str(n) + "]"):
+        for where, c, quote, before in rule_citations(rule, "rules[" + str(n) + "]"):
             want = base if before else head
+            which = "base" if before else "head"
             if resolve(repo, c.get("commit")) != want:
-                which = "base" if before else "head"
                 commit = c.get("commit") or "none"
                 problems.append(
                     say("problem_cite_commit", path=where, commit=commit, which=which, want=want[:12])
@@ -57,7 +62,10 @@ def check_report(report: dict, repo: str, base: str, head: str) -> list[str]:
             lo, hi = c["start_line"], c.get("end_line", c["start_line"])
             if not 1 <= lo <= hi <= len(lines):
                 problems.append(say("problem_cite_range", path=where, lo=lo, hi=hi, file=c["file"]))
-            elif c.get("function") and not _in_function(text, c["file"], c["function"], lo, hi):
+                continue
+            file = norm_file(c["file"])
+            python = file.endswith(".py")
+            if python and c.get("function") and not _in_function(text, file, c["function"], lo, hi):
                 problems.append(
                     say(
                         "problem_cite_function",
@@ -68,9 +76,25 @@ def check_report(report: dict, repo: str, base: str, head: str) -> list[str]:
                         file=c["file"],
                     )
                 )
-            elif quote is not None:
+                continue
+            if not python:
+                if regions_by_file is None:
+                    regions_by_file = defaultdict(list)
+                    if regions is None:
+                        regions = inspect_range(repo, base, head).regions
+                    for region in regions:
+                        regions_by_file[region["file"]].append(region)
+                side = "old" if before else "new"
+                if not any(
+                    overlaps(region, c, side, _CONTEXT_LINES) for region in regions_by_file.get(file, ())
+                ):
+                    problems.append(
+                        say("problem_cite_region", path=where, lo=lo, hi=hi, file=c["file"], side=which)
+                    )
+                    continue
+            if quote is not None:
                 cited = "".join(lines[lo - 1 : hi]).replace(" ", "").replace("\t", "")
-                if _unquote(quote).replace(" ", "") not in cited:
+                if _unquote(quote, python).replace(" ", "") not in cited:
                     problems.append(
                         say("problem_cite_text", path=where, lo=lo, hi=hi, file=c["file"], text=repr(quote))
                     )

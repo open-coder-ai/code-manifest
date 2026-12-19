@@ -359,7 +359,10 @@ def section_html(sec: dict, report: dict, repo: dict) -> str:
     else:
         raise ReportError(f"unknown section type {kind!r}")
     intro = fill(intro_template, text=rich(sec["intro"], repo)) if sec.get("intro") else ""
-    return fill("section.html", extra_class=extra, heading=esc(sec.get("heading")), intro=intro, body=body)
+    heading = sec.get("heading")
+    if kind == "functions" and heading == "Changed functions":
+        heading = "Changed code"
+    return fill("section.html", extra_class=extra, heading=esc(heading), intro=intro, body=body)
 
 
 # ---------------------------------------------------------------- rail

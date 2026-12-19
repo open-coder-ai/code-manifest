@@ -1,6 +1,6 @@
 ---
 name: code-manifest
-description: Explain what a change does, in plain English, per changed function, with citations. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
+description: Explain what a change does, in plain English, per changed function and text-file region, with citations. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
 ---
 
 # /code-manifest
@@ -22,7 +22,7 @@ gives no verdict and does not claim to catch every change.
    If the explainer returns without a saved report, start it again with the same prompt. Never write or edit a
    draft or a report yourself.
 4. `save` has already written `REPO/.code-manifest/run/report.html`; no separate render step is needed. A report
-   of more than 150 rules (one per changed function) is split: `report.html` is an index and each file, or each `area`, has its own `report-*.html`.
+   of more than 150 rules (one per changed function or region) is split: `report.html` is an index and each file, or each `area`, has its own `report-*.html`.
    If the explainer's result reports its token use, tool calls or time, record them, each as its own command:
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
@@ -32,9 +32,11 @@ gives no verdict and does not claim to catch every change.
 ## Limits
 
 The fresh context is a convention. The explainer's read tools can technically reach specs and task files; only
-its instructions forbid that. The floor reads Python `.py` files only. It finds changed functions by line overlap, so
-an insertion into an existing function can be labelled as added, a change confined to a decorator is missed, and a
-file that does not parse is skipped, with a warning that names it.
+its instructions forbid that. For `.py` files, the floor uses Python function boundaries. Other text files use Git
+changed regions and line numbers; their citation check accepts lines overlapping a changed region or within 30
+lines of one, which is weaker than function containment. Binary files, configured lock, minified, vendored and
+generated files, and files over 1 MiB are skipped with a warning. Python insertions can be labelled as added, a
+change confined to a decorator can be missed, and a Python file that does not parse is skipped with a warning.
 
 ## What it is not
 
