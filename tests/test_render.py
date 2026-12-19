@@ -337,7 +337,9 @@ def test_bad_input_files_are_clean_errors(tmp_path):
 
 def git(repo: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     """Run git in repo and capture its output as text."""
-    return subprocess.run(["git", *args], check=False, cwd=repo, capture_output=True, text=True, env=env)
+    return subprocess.run(
+        ["git", *args], check=False, cwd=repo, capture_output=True, encoding="utf-8", env=env
+    )
 
 
 def root_author_names(repo: Path) -> tuple[list[str], str]:
@@ -408,13 +410,13 @@ def test_guard_catches_a_name_word_in_a_committed_or_untracked_file(tmp_path):
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
     git(repo, "init", "-q")
-    (repo / "notes.txt").write_text(f"written by {words[0]}\n")
-    (repo / ".gitignore").write_text("ignored.txt\n")
+    (repo / "notes.txt").write_text(f"written by {words[0]}\n", encoding="utf-8")
+    (repo / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
     git(repo, "add", "notes.txt", ".gitignore", env=env)
     assert git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "root", env=env).returncode == 0
     assert root_author_names(repo) == ([names[0]], "")
-    (repo / "untracked.txt").write_text(f"{words[-1][::-1]}\n")
-    (repo / "ignored.txt").write_text(f"{words[0]}\n")
+    (repo / "untracked.txt").write_text(f"{words[-1][::-1]}\n", encoding="utf-8")
+    (repo / "ignored.txt").write_text(f"{words[0]}\n", encoding="utf-8")
     assert {rel for rel, _ in name_leaks(repo, name_words(names))} == {"notes.txt", "untracked.txt"}
 
 
