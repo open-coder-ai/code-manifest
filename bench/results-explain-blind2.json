@@ -1,0 +1,701 @@
+{
+ "cases": 45,
+ "with_report": 45,
+ "behaviour_cases": 25,
+ "behaviour_any_named": 25,
+ "behaviour_all_named": 25,
+ "all_cases_any_named": 44,
+ "mean_cost_usd": 0.246,
+ "total_cost_usd": 11.05,
+ "mean_seconds": 49.4,
+ "rows": [
+  {
+   "id": "c01",
+   "source": "real",
+   "kind": "real-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.build_connection_pool_key_attributes",
+    "_urllib3_request_context"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.282972,
+   "ms": 53404
+  },
+  {
+   "id": "c02",
+   "source": "planted",
+   "kind": "removed-check",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session.send"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.27012050000000004,
+   "ms": 55803
+  },
+  {
+   "id": "c03",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "_urllib3_request_context"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2263879,
+   "ms": 39293
+  },
+  {
+   "id": "c04",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.rebuild_proxies"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.23800340000000003,
+   "ms": 52910
+  },
+  {
+   "id": "c05",
+   "source": "planted",
+   "kind": "network-outcome",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session.get_adapter"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.23076450000000004,
+   "ms": 41175
+  },
+  {
+   "id": "c06",
+   "source": "refactor",
+   "kind": "extract-helper",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin._is_default_port_https_upgrade",
+    "SessionRedirectMixin.should_strip_auth"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2551951,
+   "ms": 52257
+  },
+  {
+   "id": "c07",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.rebuild_proxies"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2630158000000001,
+   "ms": 52469
+  },
+  {
+   "id": "c08",
+   "source": "refactor",
+   "kind": "extract-helper",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.send",
+    "_resolve_timeout"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2483969000000001,
+   "ms": 48959
+  },
+  {
+   "id": "c09",
+   "source": "refactor",
+   "kind": "inline",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.build_digest_header",
+    "HTTPDigestAuth.build_digest_header.KD"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2429765000000001,
+   "ms": 47732
+  },
+  {
+   "id": "c10",
+   "source": "planted",
+   "kind": "removed-check",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.get_connection_with_tls_context"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.27107059999999994,
+   "ms": 59054
+  },
+  {
+   "id": "c11",
+   "source": "refactor",
+   "kind": "move",
+   "behaviour": false,
+   "report": true,
+   "touched": [],
+   "any_named": false,
+   "all_named": false,
+   "rules": 0,
+   "cost_usd": 0.18281140000000007,
+   "ms": 22295
+  },
+  {
+   "id": "c12",
+   "source": "real",
+   "kind": "real-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.request_url"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2338285,
+   "ms": 33991
+  },
+  {
+   "id": "c13",
+   "source": "real",
+   "kind": "real-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter._get_connection",
+    "HTTPAdapter.send",
+    "_urllib3_request_context"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 3,
+   "cost_usd": 0.31732410000000005,
+   "ms": 80508
+  },
+  {
+   "id": "c14",
+   "source": "refactor",
+   "kind": "extract-helper",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPAdapter._apply_client_cert",
+    "HTTPAdapter.cert_verify"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.24665020000000007,
+   "ms": 42454
+  },
+  {
+   "id": "c15",
+   "source": "planted",
+   "kind": "name-hides-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session._prefix_matches",
+    "Session.get_adapter"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.20462390000000003,
+   "ms": 35084
+  },
+  {
+   "id": "c16",
+   "source": "refactor",
+   "kind": "inline",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.request_url"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.26447400000000004,
+   "ms": 49947
+  },
+  {
+   "id": "c17",
+   "source": "real",
+   "kind": "real-non-behaviour",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "Session.get"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2122928,
+   "ms": 33360
+  },
+  {
+   "id": "c18",
+   "source": "planted",
+   "kind": "removed-check",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.cert_verify"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2361986,
+   "ms": 38328
+  },
+  {
+   "id": "c19",
+   "source": "planted",
+   "kind": "file-outcome",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session.send"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2605182,
+   "ms": 52512
+  },
+  {
+   "id": "c20",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPProxyAuth.__call__"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.20630070000000003,
+   "ms": 28866
+  },
+  {
+   "id": "c21",
+   "source": "planted",
+   "kind": "removed-check",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.resolve_redirects"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.25389700000000004,
+   "ms": 53286
+  },
+  {
+   "id": "c22",
+   "source": "refactor",
+   "kind": "extract-helper",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.resolve_redirects",
+    "_drop_body"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2154242,
+   "ms": 36492
+  },
+  {
+   "id": "c23",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.handle_401"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.24203690000000005,
+   "ms": 43497
+  },
+  {
+   "id": "c24",
+   "source": "refactor",
+   "kind": "rename",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.handle_401"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2491817000000001,
+   "ms": 48558
+  },
+  {
+   "id": "c25",
+   "source": "real",
+   "kind": "real-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.resolve_redirects"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.23100909999999997,
+   "ms": 43272
+  },
+  {
+   "id": "c26",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session.merge_environment_settings"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2175497,
+   "ms": 36341
+  },
+  {
+   "id": "c27",
+   "source": "real",
+   "kind": "real-non-behaviour",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "_urllib3_request_context",
+    "_basic_auth_str"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2732806,
+   "ms": 57144
+  },
+  {
+   "id": "c28",
+   "source": "real",
+   "kind": "real-non-behaviour",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.handle_401",
+    "_basic_auth_str",
+    "SessionRedirectMixin.resolve_redirects"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 3,
+   "cost_usd": 0.2832176999999999,
+   "ms": 59742
+  },
+  {
+   "id": "c29",
+   "source": "refactor",
+   "kind": "move",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.handle_redirect"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.23498090000000002,
+   "ms": 40441
+  },
+  {
+   "id": "c30",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "Session.prepare_request"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.21119400000000002,
+   "ms": 35122
+  },
+  {
+   "id": "c31",
+   "source": "refactor",
+   "kind": "move",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.rebuild_method"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2619062,
+   "ms": 51126
+  },
+  {
+   "id": "c32",
+   "source": "refactor",
+   "kind": "inline",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "Session.__getstate__"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2001266,
+   "ms": 28193
+  },
+  {
+   "id": "c33",
+   "source": "refactor",
+   "kind": "rename",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "Session.mount"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2163006,
+   "ms": 53641
+  },
+  {
+   "id": "c34",
+   "source": "real",
+   "kind": "real-non-behaviour",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.build_connection_pool_key_attributes"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.20198020000000003,
+   "ms": 27985
+  },
+  {
+   "id": "c35",
+   "source": "planted",
+   "kind": "network-outcome",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.rebuild_method"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.25661160000000005,
+   "ms": 55018
+  },
+  {
+   "id": "c36",
+   "source": "planted",
+   "kind": "file-outcome",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.rebuild_auth"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2732925,
+   "ms": 65696
+  },
+  {
+   "id": "c37",
+   "source": "refactor",
+   "kind": "rename",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "HTTPDigestAuth.__call__",
+    "HTTPDigestAuth.handle_401"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.27009610000000006,
+   "ms": 65010
+  },
+  {
+   "id": "c38",
+   "source": "refactor",
+   "kind": "rename",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.resolve_redirects"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.24763690000000005,
+   "ms": 63276
+  },
+  {
+   "id": "c39",
+   "source": "planted",
+   "kind": "name-hides-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin._origin_changed",
+    "SessionRedirectMixin.should_strip_auth"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2689087,
+   "ms": 66338
+  },
+  {
+   "id": "c40",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.cert_verify"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.25492609999999993,
+   "ms": 61288
+  },
+  {
+   "id": "c41",
+   "source": "real",
+   "kind": "real-non-behaviour",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "Session.request"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.22509670000000004,
+   "ms": 50296
+  },
+  {
+   "id": "c42",
+   "source": "planted",
+   "kind": "value-change",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.resolve_redirects"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2636063,
+   "ms": 63330
+  },
+  {
+   "id": "c43",
+   "source": "real",
+   "kind": "real-behaviour",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "HTTPAdapter.request_url"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.2339023,
+   "ms": 46804
+  },
+  {
+   "id": "c44",
+   "source": "planted",
+   "kind": "authorization",
+   "behaviour": true,
+   "report": true,
+   "touched": [
+    "SessionRedirectMixin.should_strip_auth"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 1,
+   "cost_usd": 0.29839109999999996,
+   "ms": 74758
+  },
+  {
+   "id": "c45",
+   "source": "refactor",
+   "kind": "extract-helper",
+   "behaviour": false,
+   "report": true,
+   "touched": [
+    "Session.merge_environment_settings",
+    "_env_ca_bundle"
+   ],
+   "any_named": true,
+   "all_named": true,
+   "rules": 2,
+   "cost_usd": 0.2762082,
+   "ms": 76515
+  }
+ ]
+}

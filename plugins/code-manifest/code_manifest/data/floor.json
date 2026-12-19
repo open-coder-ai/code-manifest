@@ -1,0 +1,4 @@
+{
+  "judgement_words": ["vulnerable", "vulnerability", "insecure", "insecurely", "bug", "buggy", "wrong", "incorrect", "risky", "risk", "unsafe", "safe", "safely", "dangerous", "malicious", "exploit", "exploitable", "flaw", "flawed", "harmful"],
+  "code_keys": ["condition", "target", "file", "function", "commit", "url", "id", "operation", "entry_point", "area", "status", "kind", "project", "schema_version"]
+}

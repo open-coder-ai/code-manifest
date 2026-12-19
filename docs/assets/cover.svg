@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
+  <title id="t">code-manifest: What does this change really do?</title>
+  <desc id="d">Cover for code-manifest, a Claude Code plugin. Headline: What does this change really do? It explains changes to Python functions in plain English. Added, Changed and Removed describe functions. Unchanged refers to behaviour. The example shows the guard function and a citation to m.py, lines 2 and 3.</desc>
+  <defs>
+    <style>
+      .sans{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+      .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
+    </style>
+  </defs>
+  <rect width="1280" height="440" fill="#111826"/>
+  <rect width="10" height="440" fill="#2dd4bf"/>
+  <text x="64" y="82" class="mono" font-size="15" letter-spacing="3" fill="#2dd4bf" font-weight="600">A CLAUDE CODE PLUGIN</text>
+  <text x="64" y="138" class="mono" font-size="30" fill="#e6edf4" font-weight="600">code-manifest</text>
+  <text x="64" y="206" class="sans" font-size="44" font-weight="700" fill="#ffffff">What does this change <tspan fill="#2dd4bf">really do</tspan>?</text>
+  <text x="64" y="252" class="sans" font-size="18" fill="#c3ccd8">Compare what Python functions did before with what they do now.</text>
+  <text x="64" y="280" class="sans" font-size="18" fill="#c3ccd8">Follow citations to the code and decide what needs a closer look.</text>
+  <g class="sans" font-size="17" font-weight="600">
+    <rect x="64" y="310" width="112" height="40" rx="12" fill="none" stroke="#6ee7a8" stroke-width="2"/>
+    <circle cx="86" cy="330" r="6" fill="#6ee7a8"/><text x="100" y="336" fill="#6ee7a8">Added</text>
+    <rect x="190" y="310" width="136" height="40" rx="12" fill="none" stroke="#f3c77d" stroke-width="2"/>
+    <circle cx="212" cy="330" r="6" fill="#f3c77d"/><text x="226" y="336" fill="#f3c77d">Changed</text>
+    <rect x="340" y="310" width="140" height="40" rx="12" fill="none" stroke="#f5a39b" stroke-width="2"/>
+    <circle cx="362" cy="330" r="6" fill="#f5a39b"/><text x="376" y="336" fill="#f5a39b">Removed</text>
+    <rect x="494" y="310" width="164" height="40" rx="12" fill="none" stroke="#b9b0ff" stroke-width="2"/>
+    <circle cx="516" cy="330" r="6" fill="#b9b0ff"/><text x="530" y="336" fill="#b9b0ff">Unchanged</text>
+  </g>
+  <text x="64" y="384" class="sans" font-size="14" fill="#8a96a8">Unchanged means the code changed but its behaviour stayed the same.</text>
+  <g class="sans">
+    <rect x="800" y="70" width="416" height="300" rx="18" fill="#182233" stroke="#2c3a50" stroke-width="2"/>
+    <text x="828" y="112" font-size="18" font-weight="600" fill="#ffffff">Example: guard (m.py)</text>
+    <rect x="824" y="132" width="368" height="64" rx="10" fill="#3a3220"/>
+    <text x="844" y="158" font-size="14" font-weight="700" fill="#f3c77d">Changed</text>
+    <text x="844" y="182" font-size="13.5" fill="#e6edf4">Redirects when user.is_anonymous is true</text>
+    <rect x="824" y="206" width="368" height="64" rx="10" fill="#1d3a36"/>
+    <text x="844" y="232" font-size="14" font-weight="700" fill="#ffffff">Before</text>
+    <text x="844" y="256" font-size="13.5" fill="#c3ccd8">Redirected when user.is_authenticated was false</text>
+    <rect x="824" y="280" width="368" height="64" rx="10" fill="#1d3a36"/>
+    <text x="844" y="306" font-size="14" font-weight="700" fill="#ffffff">Cited at</text>
+    <text x="844" y="330" class="mono" font-size="13.5" fill="#2dd4bf">m.py:2–3</text>
+  </g>
+</svg>

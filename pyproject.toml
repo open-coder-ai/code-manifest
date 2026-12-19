@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-manifest"
+version = "0.1.0"
+description = "Code manifest: agent plugin with a thin Python floor and the report renderer"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "jsonschema", "beautifulsoup4"]
+
+[project.scripts]
+code-manifest = "code_manifest.cli:main"
+
+[tool.setuptools]
+packages = ["code_manifest"]
+package-dir = {"" = "plugins/code-manifest"}
+
+[tool.setuptools.package-data]
+code_manifest = ["report_schema.json", "templates/*", "data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["plugins/code-manifest", "tests"]
+
+[tool.ruff]
+line-length = 110
+src = ["plugins/code-manifest"]

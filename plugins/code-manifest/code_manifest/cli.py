@@ -1,0 +1,213 @@
+"""The floor commands: changed, diff, source, launch, schema, save, show, usage."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .cite import check_report
+from .ids import assign_ids, git, read_source, resolve
+from .impact import changed_functions, split_range, uncovered, unparsed_warnings
+from .render import ReportError, fill, render_pages
+from .schema_check import schema_errors
+from .text import say
+from .words import scan
+
+SCHEMA = json.loads((Path(__file__).parent / "report_schema.json").read_text(encoding="utf-8"))
+LAUNCH_INPUTS = ("repo", "range")
+
+
+def launch_prompt(repo: str, range_: str) -> str:
+    """The whole prompt for the explainer: the repository and the range, nothing else."""
+    return fill("explainer_launch.txt", repo=repo, range=range_)
+
+
+def input_problems(repo: str, range_: str) -> list[str]:
+    """Reasons the launch inputs are refused: not a git repository, or a range that does not resolve."""
+    if not Path(repo).is_dir() or git(repo, "rev-parse", "--git-dir") is None:
+        return [say("input_repo", repo=repo)]
+    parts = split_range(range_)
+    if parts is None or any(resolve(repo, r) is None for r in parts):
+        return [say("input_range", range=range_)]
+    return []
+
+
+def run_dir(repo: str) -> Path:
+    """The one folder the floor writes: REPO/.code-manifest/run."""
+    return Path(repo).resolve() / ".code-manifest" / "run"
+
+
+def out_problem(out: str, repo: str) -> str | None:
+    """A reason `out` is not REPO/.code-manifest/run, with symlinks resolved; None when it is."""
+    return (
+        None
+        if Path(out).resolve() == run_dir(repo)
+        else say("out_outside", out=out, allowed=".code-manifest/run")
+    )
+
+
+def draft_problem(path: str, repo: str) -> str | None:
+    """A reason a draft file is refused: not REPO/.code-manifest/run/draft-*.json after symlinks."""
+    where = Path(path).resolve()
+    ok = where.parent == run_dir(repo) and where.name.startswith("draft-") and where.suffix == ".json"
+    return None if ok else say("draft_outside", path=path)
+
+
+def schema_problems(report: dict) -> list[str]:
+    """Schema violations of a report, one line each."""
+    return [say("problem_schema", path=path, msg=msg) for path, msg in schema_errors(report, SCHEMA)]
+
+
+LABELS = {"changed": "Changed", "new": "Added", "missing": "Removed"}
+
+
+def counts(report: dict) -> list[dict]:
+    """The count tiles: how many functions are changed, added or removed."""
+    rules = report.get("rules") or []
+    return [
+        {"label": LABELS[s], "value": n} for s in LABELS if (n := sum(1 for r in rules if r["status"] == s))
+    ]
+
+
+def write_report(path: Path, report: dict) -> None:
+    """Write a report as UTF-8 with LF line endings on every platform."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes((json.dumps(report, indent=1) + "\n").encode("utf-8"))
+
+
+def save(out: str, draft: dict, repo: str, range_: str) -> int:
+    """Check a draft report and write report.json into out; 1 when a check fails."""
+    if bad := out_problem(out, repo) or ("\n".join(input_problems(repo, range_)) or None):
+        print(bad, file=sys.stderr)
+        return 1
+    base, head = (resolve(repo, r) for r in split_range(range_) or ("", ""))
+    report = assign_ids(draft)
+    if not any(sec.get("type") == "functions" for sec in report.get("sections") or []):
+        report["sections"] = [
+            {"type": "functions", "heading": "Changed functions"},
+            *(report.get("sections") or []),
+        ]
+    problems = schema_problems(report) + scan(report) + check_report(report, repo, base, head)
+    if not problems:
+        report["counts"] = counts(report)
+        report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+    for p in problems:
+        print(p, file=sys.stderr)
+    for w in uncovered(report, changed_functions(repo, range_)) + unparsed_warnings(repo, range_):
+        print(w, file=sys.stderr)
+    if problems:
+        return 1
+    write_report(Path(out) / "report.json", report)
+    print(len(report.get("rules") or []), "functions explained")
+    return show(out)
+
+
+def schema_text() -> str:
+    """The report schema and, when the plugin folder has it, its docs."""
+    docs = Path(__file__).parent.parent / "docs" / "report-schema.md"
+    text = json.dumps(SCHEMA, indent=1)
+    return text + ("\n\n" + docs.read_text(encoding="utf-8") if docs.is_file() else "")
+
+
+def show(out: str) -> int:
+    """Render the saved report.json to report.html beside it, and a page per file when it is large."""
+    try:
+        pages = render_pages(json.loads((Path(out) / "report.json").read_text(encoding="utf-8")))
+    except (OSError, ReportError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    for old in Path(out).glob("report-*.html"):  # file pages left by an earlier, larger run
+        if old.name not in pages:
+            old.unlink()
+    for name, page in pages.items():
+        (Path(out) / name).write_bytes(page.encode("utf-8"))
+    print("report.html" + (f" and {len(pages) - 1} file pages" if len(pages) > 1 else ""), "written")
+    return 0
+
+
+def usage(out: str, measured: dict) -> int:
+    """Record the explainer's own use in report.json and render the pages again."""
+    path = Path(out) / "report.json"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    report.setdefault("run", {"id": "unmeasured"})["usage"] = {
+        k: v for k, v in measured.items() if v is not None
+    }
+    if problems := schema_problems(report):
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    write_report(path, report)
+    return show(out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one floor command."""
+    for stream in (sys.stdout, sys.stderr):  # a Windows console may not be UTF-8
+        getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(prog="code-manifest")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("changed", help="list the functions the range changes")
+    p.add_argument("repo")
+    p.add_argument("range")
+    p = sub.add_parser("launch", help="print the explainer prompt")
+    for name in LAUNCH_INPUTS:
+        p.add_argument("--" + name, required=True)
+    p = sub.add_parser("diff", help="print the range's diff of the python files")
+    p.add_argument("repo")
+    p.add_argument("range")
+    p = sub.add_parser("source", help="print a file at a revision, with line numbers")
+    p.add_argument("repo")
+    p.add_argument("rev")
+    p.add_argument("file")
+    sub.add_parser("schema", help="print the report schema and its docs")
+    p = sub.add_parser("save", help="check a draft report.json and save it")
+    p.add_argument("out")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--range", required=True)
+    p.add_argument("--from", dest="source", required=True, help="the draft, a draft-*.json in the run folder")
+    sub.add_parser("show").add_argument("out")
+    p = sub.add_parser("usage", help="record the explainer's token use, tool calls, time and cost")
+    p.add_argument("out")
+    p.add_argument("--total-tokens", type=int, dest="total_tokens")
+    p.add_argument("--tool-uses", type=int, dest="tool_uses")
+    p.add_argument("--duration-ms", type=int, dest="duration_ms")
+    p.add_argument("--cost-usd", type=float, dest="cost_usd")
+    a = ap.parse_args(argv)
+    if a.cmd == "changed":
+        base, head = split_range(a.range) or ("", "")
+        shas = {k: (git(a.repo, "rev-parse", v) or "").strip() for k, v in (("base", base), ("head", head))}
+        print(json.dumps({**shas, "functions": changed_functions(a.repo, a.range)}, indent=1))
+        for w in unparsed_warnings(a.repo, a.range):
+            print(w, file=sys.stderr)
+    elif a.cmd == "diff":
+        print(git(a.repo, "diff", "-U5", "--no-color", a.range, "--", "*.py") or "", end="")
+    elif a.cmd == "source":
+        text = read_source(a.repo, a.rev, a.file) or ""
+        print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
+    elif a.cmd == "launch":
+        if bad := input_problems(a.repo, a.range):
+            print("\n".join(bad), file=sys.stderr)
+            return 1
+        print(launch_prompt(a.repo, a.range), end="")
+    elif a.cmd == "schema":
+        print(schema_text())
+    elif a.cmd == "save":
+        if bad := draft_problem(a.source, a.repo):
+            print(bad, file=sys.stderr)
+            return 1
+        return save(a.out, json.loads(Path(a.source).read_text(encoding="utf-8")), a.repo, a.range)
+    elif a.cmd == "usage":
+        keys = ("total_tokens", "tool_uses", "duration_ms", "cost_usd")
+        return usage(a.out, {k: getattr(a, k) for k in keys})
+    else:
+        return show(a.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run the floor commands from the plugin folder: code-manifest entries|launch|save|show|verify ...
+# Works from Git Bash on Windows too, where python3 may be a stub: try python3, python, then py -3.
+here="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+for py in python3 python "py -3"; do
+    if $py -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+        exec $py -m code_manifest "$@"
+    fi
+done
+echo "code-manifest: Python 3.10 or newer was not found (tried python3, python, py -3)" >&2
+exit 127

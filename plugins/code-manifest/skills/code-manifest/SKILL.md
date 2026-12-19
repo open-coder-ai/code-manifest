@@ -1,0 +1,42 @@
+---
+name: code-manifest
+description: Explain what a change does, in plain English, per changed function, with citations. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
+---
+
+# /code-manifest
+
+The explanation is written by the `explainer` agent, never by this session. This session may have written the
+code, so nothing from it may shape the explanation. The report says what the code did before and does now; it
+gives no verdict and does not claim to catch every change.
+
+## Run
+
+1. Settle two inputs and nothing else:
+   - `REPO`: the repository path;
+   - `RANGE`: `BASE..HEAD`, the commits the change covers.
+2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
+   that is not a git repository and a range git cannot resolve.
+3. Start the `explainer` agent (Agent tool, `subagent_type` `code-manifest:explainer`) with that output as its
+   whole prompt. Do not add the conversation, the task, a spec, commit messages or any hint. That the prompt
+   equals the `launch` output is a convention; the plugin cannot enforce it.
+   If the explainer returns without a saved report, start it again with the same prompt. Never write or edit a
+   draft or a report yourself.
+4. `save` has already written `REPO/.code-manifest/run/report.html`; no separate render step is needed. A report
+   of more than 150 rules (one per changed function) is split: `report.html` is an index and each file, or each `area`, has its own `report-*.html`.
+   If the explainer's result reports its token use, tool calls or time, record them, each as its own command:
+   `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
+   numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
+   from `report.json` and still works.
+5. Show the person the one-line summary and the path of `report.html`.
+
+## Limits
+
+The fresh context is a convention. The explainer's read tools can technically reach specs and task files; only
+its instructions forbid that. The floor reads Python `.py` files only. It finds changed functions by line overlap, so
+an insertion into an existing function can be labelled as added, a change confined to a decorator is missed, and a
+file that does not parse is skipped, with a warning that names it.
+
+## What it is not
+
+It is a reading aid. It does not approve, block or grade anything, and it can miss or misdescribe a change. The
+person reads the diff where it matters.

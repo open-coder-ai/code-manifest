@@ -1,0 +1,22 @@
+# Security
+
+## Reporting a vulnerability
+
+Please report security problems privately through GitHub security advisories on this repository:
+open the **Security** tab, choose **Report a vulnerability**, and describe the problem.
+Do not open a public issue for it.
+
+## Scope
+
+In scope:
+
+- the Python floor (`plugins/code-manifest/code_manifest/` and the `code-manifest` command);
+- the plugin files (`plugins/code-manifest/`, including the skill, the explainer agent and the `bin` launchers),
+  and the marketplace manifest in `.claude-plugin/`.
+
+Code manifest is a reading aid. It does not sandbox the code it reads, and a wrong explanation is not a
+security report unless it hides a security-relevant change in a way the tool promises not to.
+
+## Supported versions
+
+Only the latest commit on the default branch receives fixes.

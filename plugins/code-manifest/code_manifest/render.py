@@ -1,0 +1,605 @@
+"""Render a report.json (see report_schema.json) to a code-manifest HTML page."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+TEMPLATE_DIR = Path(__file__).parent / "templates"
+_TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
+_templates: dict[str, str] = {}
+
+
+class ReportError(ValueError):
+    """The report has a value the renderer cannot place."""
+
+
+# ---------------------------------------------------------------- templates
+
+
+def _template(name: str) -> str:
+    """Read a template file once and keep it."""
+    if name not in _templates:
+        _templates[name] = (TEMPLATE_DIR / name).read_text(encoding="utf-8")
+    return _templates[name]
+
+
+def fill(_template_name: str, **values: str) -> str:
+    """Fill templates/<name> with values keyed by lower-case token name."""
+    template = _template(_template_name)
+    wanted = set(_TOKEN.findall(template))
+    given = {k.upper() for k in values}
+    if wanted != given:
+        raise ReportError(f"template {_template_name}: tokens {sorted(wanted)} but got {sorted(given)}")
+    return _TOKEN.sub(lambda m: values[m.group(1).lower()], template)
+
+
+# ---------------------------------------------------------------- primitives
+
+
+def esc(value: object) -> str:
+    """HTML-escape a value for text or a quoted attribute."""
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def safe_href(href: object) -> str | None:
+    """Return href if it is an http(s) link, a fragment or a relative path."""
+    if not isinstance(href, str):
+        return None
+    href = href.lstrip(" ")
+    if not href or "\\" in href or any(ord(c) < 32 or ord(c) == 127 for c in href):
+        return None
+    if href.startswith("#"):
+        return href
+    try:
+        parsed = urlparse(href)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() in ("http", "https"):
+        return href if parsed.netloc else None
+    if parsed.scheme or href.startswith("//"):
+        return None
+    return href
+
+
+def _kind(value: object, what: str) -> str:
+    """Return value if it is a safe class suffix, else raise."""
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z-]*", value):
+        raise ReportError(f"{what}: bad kind {value!r}")
+    return value
+
+
+STATUS = {
+    "new": ("new", "New"),
+    "changed": ("changed", "Changed"),
+    "missing": ("missing", "Missing"),
+}
+
+
+def status_tag(status: str, label: str | None = None) -> str:
+    """The tag for a rule status."""
+    if status not in STATUS:
+        raise ReportError(f"unknown status {status!r}")
+    kind, default = STATUS[status]
+    return fill("tag.html", kind=kind, label=esc(label or default))
+
+
+def tag(item: dict) -> str:
+    """The tag for a {label, kind} item."""
+    return fill("tag.html", kind=_kind(item.get("kind"), "tag"), label=esc(item.get("label")))
+
+
+# ---------------------------------------------------------------- citations
+
+
+def cite_text(c: dict) -> str:
+    """The text of a citation: file:lines · function."""
+    start, end = c.get("start_line"), c.get("end_line")
+    lines = ""
+    if start is not None:
+        lines = f":{start}" if end in (None, start) else f":{start}-{end}"
+    fn = f" · {c['function']}" if c.get("function") else ""
+    return f"{c['file']}{lines}{fn}"
+
+
+def cite_url(c: dict, repo: dict) -> str | None:
+    """The link for a citation, or None when there is no safe one."""
+    if c.get("url"):
+        return safe_href(c["url"])
+    template = repo.get("url_template")
+    if not template or not re.fullmatch(r"[0-9a-f]{7,40}", str(c.get("commit") or "")):
+        return None
+    if c.get("start_line") is None:
+        return None
+    start, end = c["start_line"], c.get("end_line")
+    anchor = f"L{start}" if end in (None, start) else f"L{start}-L{end}"
+    url = (
+        template.replace("{commit}", quote(str(c["commit"]), safe=""))
+        .replace("{file}", quote(str(c["file"]), safe="/"))
+        .replace("{lines}", anchor)
+    )
+    return safe_href(url)
+
+
+def cite(c: dict, repo: dict) -> str:
+    """A citation as a link to its file line at its commit, or as plain text when there is no safe link."""
+    text = esc(cite_text(c))
+    href = cite_url(c, repo)
+    if href:
+        return fill("cite.html", href=esc(href), text=text)
+    return fill("cite_plain.html", text=text)
+
+
+# ---------------------------------------------------------------- rich text
+
+_WRAP = {"code": "code", "b": "b", "strong": "strong"}
+_SPAN = {"sub": "sub", "at": "at", "tw": "tw", "arr": "arr"}
+
+
+def rich(items: object, repo: dict) -> str:
+    """Render inline text: a string, or a list of strings and one-key objects."""
+    if items is None:
+        return ""
+    if isinstance(items, str):
+        return esc(items)
+    out = []
+    for item in items:
+        if isinstance(item, str):
+            out.append(esc(item))
+            continue
+        if not isinstance(item, dict) or len(item) != 1:
+            raise ReportError(f"bad inline item {item!r}")
+        ((key, value),) = item.items()
+        if key in _WRAP:
+            out.append(fill("inline_wrap.html", tag=_WRAP[key], text=esc(value)))
+        elif key in _SPAN:
+            out.append(fill("inline_span.html", **{"class": _SPAN[key], "text": esc(value)}))
+        elif key == "cite":
+            out.append(cite(value, repo))
+        elif key == "tag":
+            out.append(tag(value))
+        elif key == "link":
+            href = safe_href(value.get("href"))
+            text = esc(value.get("text"))
+            out.append(fill("link.html", href=esc(href), text=text) if href else text)
+        else:
+            raise ReportError(f"unknown inline kind {key!r}")
+    return "".join(out)
+
+
+def labelled_p(template: str, item: dict | None) -> str:
+    """A paragraph with an optional bold label, such as 'What it does.'"""
+    if not item:
+        return ""
+    label = fill("label_b.html", label=esc(item["label"])) if item.get("label") else ""
+    return fill(template, content=label + esc(item.get("text")))
+
+
+# ---------------------------------------------------------------- rules
+
+
+def decisions_html(decisions: list | None, repo: dict) -> str:
+    """The ordered conditions of a function as a list."""
+    if not decisions:
+        return ""
+    items = []
+    for d in decisions:
+        effect = fill("effect.html", text=esc(d["effect"])) if d.get("effect") else ""
+        at = fill("at_cite.html", cite=cite(d["citation"], repo)) if d.get("citation") else ""
+        mode = d.get("mode")
+        lead = fill("tag.html", kind="mode", label=esc(mode)) + " " if mode and mode != "none" else ""
+        items.append(
+            fill(
+                "decision.html",
+                lead=lead,
+                condition=esc(d.get("condition")),
+                effect=effect,
+                at=at,
+            )
+        )
+    return fill("decisions.html", items="".join(items))
+
+
+def outcomes_html(outcomes: list | None, repo: dict) -> str:
+    """The Changes line of a function."""
+    if not outcomes:
+        return ""
+    parts = []
+    for o in outcomes:
+        part = esc(" ".join(x for x in (o.get("operation"), o.get("target")) if x))
+        if o.get("citation"):
+            part += fill("at_cite.html", cite=cite(o["citation"], repo))
+        parts.append(part)
+    # Only a return hands back a value; any other operation changes something, so it is a change.
+    label = "Result:" if all(o.get("operation") == "return" for o in outcomes) else "Changes:"
+    return fill("changes.html", label=esc(label), content="; ".join(parts))
+
+
+def before_html(before: dict | None, repo: dict) -> str:
+    """What the function did before: its text, conditions and outcomes."""
+    if not before:
+        return ""
+    item = before.get("explanation") or {}
+    return fill(
+        "before.html",
+        text=esc(item.get("text")),
+        decisions=decisions_html(before.get("decisions"), repo),
+        changes=outcomes_html(before.get("outcomes"), repo),
+    )
+
+
+def rule_html(rule: dict, repo: dict) -> str:
+    """One changed function: now, before, example, conditions, outcomes."""
+    return fill(
+        "rule.html",
+        id=esc(rule["id"]),
+        tag=status_tag(rule["status"], rule.get("status_label")),
+        title=esc(rule.get("title")),
+        explanation=labelled_p("explanation.html", rule.get("explanation")),
+        before=before_html(rule.get("before"), repo),
+        example=labelled_p("example.html", rule.get("example")),
+        decisions=decisions_html(rule.get("decisions"), repo),
+        changes=outcomes_html(rule.get("outcomes"), repo),
+    )
+
+
+# ---------------------------------------------------------------- functions
+
+
+def slug(name: str) -> str:
+    """A lower-case id fragment from a name."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _plural(n: int, word: str) -> str:
+    """n word, with an s unless n is 1."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+SPLIT_ABOVE = 150
+INDEX_PAGE = "report.html"
+
+
+def area_of(rule: dict) -> str:
+    """The page group of a rule: its area, else the file named in its entry point."""
+    return rule.get("area") or rule["entry_point"].rsplit("(", 1)[-1].rstrip(")") or "Changes"
+
+
+def folded(rule: dict) -> bool:
+    """True when the explainer set the rule's behaviour field to unchanged (a changed function only)."""
+    return rule["status"] == "changed" and rule.get("behaviour") == "unchanged"
+
+
+def by_file(rules: list[dict]) -> dict[str, list[dict]]:
+    """The rules grouped by file, in order of first appearance."""
+    files: dict[str, list[dict]] = {}
+    for r in rules:
+        files.setdefault(area_of(r), []).append(r)
+    return files
+
+
+def cap_html(rule: dict, repo: dict, open_: bool) -> str:
+    """One function as a collapsible entry."""
+    return fill(
+        "capability.html",
+        open=" open" if open_ else "",
+        tags=status_tag(rule["status"], rule.get("status_label")),
+        title=esc(rule["entry_point"]),
+        body=rule_html(rule, repo).rstrip("\n"),
+    )
+
+
+def is_test_area(name: str) -> bool:
+    """True when an area is a test file: a file under a tests or test folder.
+
+    A name alone cannot tell test_runner.py or latest_test.py (source) from test_floor.py (a test),
+    so only the folder decides.
+    """
+    return bool({"tests", "test"} & set(re.split(r"[\\/]", name)[:-1]))
+
+
+def functions_section(report: dict, repo: dict) -> str:
+    """The changed functions, grouped by file: source files first, test files last and collapsed."""
+    out = []
+    # sorted is stable, so areas keep their order within source files and within test files.
+    areas = sorted(by_file(report.get("rules") or []).items(), key=lambda kv: is_test_area(kv[0]))
+    for name, rules in areas:
+        shown = [r for r in rules if not folded(r)]
+        quiet = [r for r in rules if folded(r)]
+        caps = "".join(cap_html(r, repo, True) for r in shown)
+        if quiet:
+            caps += fill(
+                "fold.html",
+                label=esc("Behaviour unchanged"),
+                meta=esc(_plural(len(quiet), "function")),
+                items="".join(cap_html(r, repo, False) for r in quiet),
+            )
+        out.append(
+            fill(
+                "group.html",
+                id=esc("area-" + slug(name)),
+                open="" if is_test_area(name) else " open",
+                name=esc(name),
+                meta=esc(_plural(len(rules), "function")),
+                caps=caps,
+            )
+        )
+    return "".join(out)
+
+
+def table_html(sec: dict, repo: dict) -> str:
+    """A table section's table."""
+    head = "".join(fill("th.html", text=esc(c)) for c in sec["columns"])
+    rows = "".join(
+        fill("tr.html", cells="".join(fill("td.html", text=rich(cell, repo)) for cell in row))
+        for row in sec.get("rows") or []
+    )
+    cls = ""
+    if sec.get("table_class"):
+        cls = fill("class_attr.html", **{"class": _kind(sec["table_class"], "table_class")})
+    return fill("table.html", table_class=cls, head=head, rows=rows)
+
+
+def section_html(sec: dict, report: dict, repo: dict) -> str:
+    """One section of the page."""
+    kind = sec.get("type")
+    extra, intro_template = "", "intro_sub.html"
+    if kind == "table":
+        body = table_html(sec, repo)
+        intro_template = "intro_p.html"
+    elif kind == "functions":
+        extra = " browse"
+        body = functions_section(report, repo)
+    elif kind == "text":
+        body = fill("intro_p.html", text=rich(sec.get("text"), repo))
+    else:
+        raise ReportError(f"unknown section type {kind!r}")
+    intro = fill(intro_template, text=rich(sec["intro"], repo)) if sec.get("intro") else ""
+    return fill("section.html", extra_class=extra, heading=esc(sec.get("heading")), intro=intro, body=body)
+
+
+# ---------------------------------------------------------------- rail
+
+
+def rail_block(block: dict, repo: dict) -> str:
+    """One block of a side panel."""
+    ((kind, value),) = block.items()
+    if kind == "p":
+        return fill("panel_p.html", content=rich(value, repo))
+    if kind == "facts":
+        items = "".join(fill("fact.html", label=esc(k), text=rich(v, repo)) for k, v in value)
+        return fill("facts.html", items=items)
+    raise ReportError(f"unknown rail block {kind!r}")
+
+
+def panel_html(panel: dict, repo: dict) -> str:
+    """One side panel."""
+    return fill(
+        "panel.html",
+        heading=esc(panel["heading"]),
+        blocks="".join(rail_block(b, repo) for b in panel.get("blocks") or []),
+    )
+
+
+# ---------------------------------------------------------------- page
+
+
+def tbar_right(report: dict) -> str:
+    """The run text on the right of the title bar."""
+    run = report.get("run") or {}
+    return f"run {run['id']}" if run.get("id") else ""
+
+
+def usage_text(run: dict) -> str:
+    """The footer line for the explainer's own use: what was measured, or unmeasured."""
+    use = run.get("usage") or {}
+    parts = []
+    if "total_tokens" in use:
+        parts.append(f"{use['total_tokens']:,} tokens")
+    if "tool_uses" in use:
+        parts.append(_plural(use["tool_uses"], "tool call"))
+    if "duration_ms" in use:
+        parts.append(f"{use['duration_ms'] / 1000:.0f} s")
+    if "cost_usd" in use:
+        parts.append(f"${use['cost_usd']:.2f}")
+    return "Explainer use: " + (", ".join(parts) or "unmeasured")
+
+
+def nav_html(rules: list[dict]) -> str:
+    """The side list: the summary, then one group per file with its functions; test files last and collapsed."""
+    if not rules:
+        return ""
+    groups = []
+    for name, group in sorted(by_file(rules).items(), key=lambda kv: is_test_area(kv[0])):
+        items = "".join(
+            fill(
+                "nav_item.html",
+                id=esc(r["id"]),
+                kind=STATUS[r["status"]][0],
+                text=esc(r.get("title") or r["entry_point"]),
+            )
+            for r in group
+        )
+        if is_test_area(name):
+            groups.append(
+                fill("nav_fold.html", name=esc(name), meta=esc(_plural(len(group), "function")), items=items)
+            )
+        else:
+            groups.append(fill("nav_group.html", name=esc(name), items=items))
+    return fill("nav.html", groups="".join(groups))
+
+
+def render_one(report: dict) -> str:
+    """Render report (already parsed from report.json) to one HTML page."""
+    repo = report.get("repo") or {}
+    ids = [r["id"] for r in report.get("rules") or []]
+    if len(set(ids)) != len(ids):
+        raise ReportError("duplicate rule id")
+    page = report.get("page") or {}
+    counts = "".join(
+        fill("count.html", value=esc(c["value"]), label=esc(c["label"])) for c in report.get("counts") or []
+    )
+    note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
+    left = page.get("tbar_left") or f"code-manifest · {report.get('project', '')}"
+    kicker = " · ".join(x for x in (left, tbar_right(report)) if x)
+    summary_box = fill(
+        "summary_box.html", kicker=esc(kicker), summary=esc(report.get("summary")), counts=counts, note=note
+    )
+    sections = "".join(section_html(s, report, repo) for s in report.get("sections") or [])
+    lines = [rich(x, repo) for x in report.get("footer") or []]
+    lines.append(esc(usage_text(report.get("run") or {})))
+    foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
+    link = page.get("header_link")
+    header_link = ""
+    if link and safe_href(link.get("href")):
+        header_link = fill("header_link.html", href=esc(link["href"]), text=esc(link.get("text")))
+    description = page.get("description")
+    page_html = fill(
+        "page.html",
+        title=esc(page.get("title") or f"Code manifest: {report.get('project', '')}"),
+        meta_description=fill("meta_description.html", content=esc(description)) if description else "",
+        css=_template("styles.css"),
+        word=esc(page.get("word") or "report"),
+        header_link=header_link,
+        aria_label=esc(page.get("aria_label") or "What this change does"),
+        nav=nav_html(report.get("rules") or []),
+        summary_box=summary_box,
+        sections=sections,
+        foot=foot,
+        rail="".join(panel_html(p, repo) for p in report.get("rail") or []),
+    )
+    try:
+        page_html.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ReportError(f"report text is not valid Unicode ({exc.reason})") from exc
+    return page_html
+
+
+def page_name(files: list[str]) -> dict[str, str]:
+    """A page file name per source file for a split report, unique after slugging."""
+    names: dict[str, str] = {}
+    for f in files:
+        base = "report-" + (slug(f)[:80].strip("-") or "changes")
+        name, n = base, 1
+        while name + ".html" in names.values():
+            n += 1
+            name = f"{base}-{n}"
+        names[f] = name + ".html"
+    return names
+
+
+def link_cell(href: str, text: str) -> list:
+    """A table cell holding one link."""
+    return [{"link": {"href": href, "text": text}}]
+
+
+def file_page(report: dict, name: str, rules: list[dict]) -> dict:
+    """The report of one file of a split report: its functions, a link back to the index."""
+    n = sum(1 for r in rules if not folded(r))
+    page = {**(report.get("page") or {}), "header_link": {"href": INDEX_PAGE, "text": "All files"}}
+    page["tbar_left"] = f"code-manifest · {report.get('project', '')} · {name}"
+    return {
+        **report,
+        "summary": f"{name}: {_plural(len(rules), 'function')}, {n} with a behaviour change.",
+        "note": None,
+        "counts": [
+            {"label": "Behaviour changes", "value": n},
+            {"label": "Behaviour unchanged", "value": len(rules) - n},
+        ],
+        "rules": rules,
+        "sections": [{"type": "functions", "heading": name}],
+        "rail": [],
+        "page": page,
+    }
+
+
+def index_sections(report: dict, files: dict[str, list[dict]], names: dict[str, str]) -> list[dict]:
+    """The sections of a split report's index: its own non-function sections, then two tables of links."""
+    keep = [s for s in report.get("sections") or [] if s.get("type") != "functions"]
+    shown = [
+        [
+            link_cell(f"{names[f]}#{quote(r['id'], safe='')}", r["entry_point"]),
+            r.get("status_label") or r["status"],
+        ]
+        for f, rs in files.items()
+        for r in rs
+        if not folded(r)
+    ]
+    rows = [
+        [
+            link_cell(names[f], f),
+            str(len(rs)),
+            str(sum(1 for r in rs if not folded(r))),
+            str(sum(1 for r in rs if folded(r))),
+        ]
+        for f, rs in files.items()
+    ]
+    return [
+        *keep,
+        {
+            "type": "table",
+            "heading": f"Functions with a behaviour change ({len(shown)})",
+            "columns": ["Function", "Status"],
+            "rows": shown,
+        },
+        {
+            "type": "table",
+            "heading": f"Files ({len(files)})",
+            "intro": f"{_plural(len(report['rules']), 'function')} in all; each file has its own page.",
+            "columns": ["File", "Functions", "Behaviour changes", "Behaviour unchanged"],
+            "rows": rows,
+        },
+    ]
+
+
+def render_pages(report: dict) -> dict[str, str]:
+    """Every page of a report by file name: report.html alone, or an index plus a page per file above SPLIT_ABOVE."""
+    rules = report.get("rules") or []
+    if len(rules) <= SPLIT_ABOVE:
+        return {INDEX_PAGE: render_one(report)}
+    ids = [r["id"] for r in rules]
+    if len(set(ids)) != len(ids):
+        raise ReportError("duplicate rule id")
+    files = by_file(rules)
+    names = page_name(list(files))
+    # The index lists files, not functions: its side list stays empty and every link lands on a page.
+    pages = {
+        INDEX_PAGE: render_one({**report, "rules": [], "sections": index_sections(report, files, names)})
+    }
+    for f, rs in files.items():
+        pages[names[f]] = render_one(file_page(report, f, rs))
+    return pages
+
+
+def render(report: dict) -> str:
+    """Render report to its first page: the whole page, or the index when the report is split."""
+    return render_pages(report)[INDEX_PAGE]
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Command line: render a report.json file to an HTML file."""
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 2:
+        print("usage: python -m code_manifest.render report.json out.html", file=sys.stderr)
+        return 2
+    try:
+        report = json.loads(Path(args[0]).read_bytes().decode("utf-8"))
+        pages = {k: v.encode("utf-8") for k, v in render_pages(report).items()}
+    except UnicodeError as exc:
+        print(f"report error: not valid UTF-8 text ({exc.reason})", file=sys.stderr)
+        return 1
+    except (ReportError, json.JSONDecodeError) as exc:
+        print(f"report error: {exc}", file=sys.stderr)
+        return 1
+    out = Path(args[1])
+    for name, page in pages.items():
+        (out if name == INDEX_PAGE else out.parent / name).write_bytes(page)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,256 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "ledgerlite",
+ "summary": "Refunds subtract store credit instead of adding it, a new function appends each refund to a file, and an unused total function is gone.",
+ "run": {
+  "id": "9c41e2a..f02b7d1",
+  "base": "9c41e2a",
+  "head": "f02b7d1"
+ },
+ "repo": {
+  "url_template": "https://github.example/ledgerlite/ledgerlite/blob/{commit}/{file}#{lines}"
+ },
+ "page": {
+  "title": "Code manifest: what this change does",
+  "word": "change",
+  "aria_label": "What this change does",
+  "tbar_left": "code-manifest · ledgerlite",
+  "tbar_right": "range 9c41e2a..f02b7d1"
+ },
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 1
+  },
+  {
+   "label": "Added",
+   "value": 1
+  },
+  {
+   "label": "Removed",
+   "value": 1
+  }
+ ],
+ "rules": [
+  {
+   "id": "refund-amount",
+   "title": "refund_amount",
+   "status": "changed",
+   "area": "billing/amounts.py",
+   "entry_point": "refund_amount (billing/amounts.py)",
+   "explanation": {
+    "label": "Now.",
+    "text": "Works out how much to refund. When the order used store credit, it subtracts that credit from the amount the support user asked for. If the credit is larger than the request, the result is a negative number, and nothing after it changes that."
+   },
+   "before": {
+    "explanation": {
+     "text": "Added the store credit to the requested amount."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "order.store_credit_used > 0",
+      "effect": "adds the store credit to the requested amount",
+      "citation": {
+       "file": "billing/amounts.py",
+       "function": "refund_amount",
+       "start_line": 39,
+       "end_line": 41,
+       "commit": "9c41e2a"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "requested + order.store_credit_used",
+      "citation": {
+       "file": "billing/amounts.py",
+       "function": "refund_amount",
+       "start_line": 41,
+       "end_line": 41,
+       "commit": "9c41e2a"
+      }
+     }
+    ]
+   },
+   "example": {
+    "label": "Example.",
+    "text": "A support user refunds 10.00 on an order that used 25.00 of store credit. Before, the function returned 35.00. Now it returns -15.00."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "order.store_credit_used > 0",
+     "effect": "subtracts the store credit from the requested amount",
+     "citation": {
+      "file": "billing/amounts.py",
+      "function": "refund_amount",
+      "start_line": 39,
+      "end_line": 41,
+      "commit": "f02b7d1"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "requested - order.store_credit_used",
+     "citation": {
+      "file": "billing/amounts.py",
+      "function": "refund_amount",
+      "start_line": 41,
+      "end_line": 41,
+      "commit": "f02b7d1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "log-refund",
+   "title": "log_refund",
+   "status": "new",
+   "status_label": "Added",
+   "area": "billing/audit.py",
+   "entry_point": "log_refund (billing/audit.py)",
+   "explanation": {
+    "label": "Now.",
+    "text": "A function that did not exist before. It appends one line with the order id and the refund amount to a file named refunds.log."
+   },
+   "example": {
+    "label": "Example.",
+    "text": "Order 8812 refunded for -15.00 adds the line 8812,-15.00 to refunds.log."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "append",
+     "target": "one line to refunds.log",
+     "citation": {
+      "file": "billing/audit.py",
+      "function": "log_refund",
+      "start_line": 12,
+      "end_line": 13,
+      "commit": "f02b7d1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "legacy-total",
+   "title": "legacy_total",
+   "status": "missing",
+   "status_label": "Removed",
+   "area": "billing/amounts.py",
+   "entry_point": "legacy_total (billing/amounts.py)",
+   "explanation": {
+    "label": "Now.",
+    "text": "The function no longer exists. Nothing in the files of this change calls it."
+   },
+   "before": {
+    "explanation": {
+     "text": "Summed the line items of an order and returned the total."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "sum(item.price for item in order.items)",
+      "citation": {
+       "file": "billing/amounts.py",
+       "function": "legacy_total",
+       "start_line": 70,
+       "end_line": 71,
+       "commit": "9c41e2a"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed functions"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "columns": [
+    "Function",
+    "Reach",
+    "Where"
+   ],
+   "rows": [
+    [
+     [
+      {
+       "code": "log_refund"
+      }
+     ],
+     "Writes a file: refunds.log, one line per refund.",
+     [
+      {
+       "cite": {
+        "file": "billing/audit.py",
+        "function": "log_refund",
+        "start_line": 12,
+        "end_line": 13,
+        "commit": "f02b7d1"
+       }
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "code": "refund_amount"
+      }
+     ],
+     "Passes a negative amount on to the code that sends the refund.",
+     [
+      {
+       "cite": {
+        "file": "billing/amounts.py",
+        "function": "refund_amount",
+        "start_line": 41,
+        "end_line": 41,
+        "commit": "f02b7d1"
+       }
+      }
+     ]
+    ]
+   ]
+  }
+ ],
+ "footer": [
+  "This page describes what the code does. It gives no verdict and can miss or misdescribe a change; read the diff where it matters."
+ ],
+ "rail": [
+  {
+   "heading": "How to read this page",
+   "blocks": [
+    {
+     "p": "Each function the change touches shows what it does now and what it did before, with the lines quoted."
+    },
+    {
+     "facts": [
+      [
+       "Base",
+       "9c41e2a"
+      ],
+      [
+       "Head",
+       "f02b7d1"
+      ],
+      [
+       "Functions",
+       "3"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

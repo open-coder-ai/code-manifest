@@ -1,0 +1,670 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://code-manifest.invalid/report_schema.json",
+ "title": "code-manifest report.json: what a change does, in plain English",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "const": "1"
+  },
+  "kind": {
+   "const": "explain"
+  },
+  "project": {
+   "type": "string"
+  },
+  "summary": {
+   "type": "string",
+   "description": "One line that says what the change does."
+  },
+  "note": {
+   "$ref": "#/$defs/rich"
+  },
+  "run": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "base": {
+     "type": "string"
+    },
+    "head": {
+     "type": "string"
+    },
+    "usage": {
+     "description": "The explainer's own use, when it was measured; absent means unmeasured.",
+     "type": "object",
+     "properties": {
+      "total_tokens": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "tool_uses": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "duration_ms": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "cost_usd": {
+       "type": "number",
+       "minimum": 0
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "repo": {
+   "type": "object",
+   "properties": {
+    "url_template": {
+     "type": "string",
+     "description": "Link for a citation, with {commit}, {file} and {lines} (L18-L19 or L17)."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "page": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "word": {
+     "type": "string"
+    },
+    "aria_label": {
+     "type": "string"
+    },
+    "tbar_left": {
+     "type": "string"
+    },
+    "tbar_right": {
+     "type": "string"
+    },
+    "header_link": {
+     "type": "object",
+     "properties": {
+      "href": {
+       "type": "string"
+      },
+      "text": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "href",
+      "text"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "counts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "value": {
+      "type": [
+       "integer",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "label",
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "rules": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/rule"
+   }
+  },
+  "sections": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/section"
+   }
+  },
+  "footer": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/rich"
+   }
+  },
+  "rail": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "heading": {
+      "type": "string"
+     },
+     "blocks": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "p": {
+           "$ref": "#/$defs/rich"
+          }
+         },
+         "required": [
+          "p"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "facts": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "prefixItems": [
+             {
+              "type": "string"
+             },
+             {
+              "$ref": "#/$defs/rich"
+             }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+           }
+          }
+         },
+         "required": [
+          "facts"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     }
+    },
+    "required": [
+     "heading",
+     "blocks"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "schema_version",
+  "kind",
+  "project",
+  "summary",
+  "rules"
+ ],
+ "additionalProperties": false,
+ "$defs": {
+  "citation": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string"
+    },
+    "function": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "start_line": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "end_line": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "commit": {
+     "type": "string",
+     "minLength": 4,
+     "description": "The commit the lines are read at: the head commit for what the code does now, the base commit for what it did before."
+    },
+    "url": {
+     "type": "string",
+     "description": "Optional explicit link; overrides repo.url_template. Only http(s) links render."
+    }
+   },
+   "required": [
+    "file",
+    "start_line",
+    "commit"
+   ],
+   "additionalProperties": false
+  },
+  "inline_item": {
+   "oneOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "code": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "code"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "b": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "b"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "strong": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "strong"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "sub": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "sub"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "at": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "at"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "tw": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "tw"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "arr": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "arr"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "cite": {
+       "$ref": "#/$defs/citation"
+      }
+     },
+     "required": [
+      "cite"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "tag": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "pattern": "^[a-z][a-z-]*$"
+        }
+       },
+       "required": [
+        "label",
+        "kind"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "tag"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "link": {
+       "type": "object",
+       "properties": {
+        "href": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "href",
+        "text"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "link"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "rich": {
+   "description": "Inline text: a string, or a list of strings and one-key objects.",
+   "oneOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/inline_item"
+     }
+    }
+   ]
+  },
+  "labelled_text": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "decision": {
+   "type": "object",
+   "properties": {
+    "mode": {
+     "enum": [
+      "closed",
+      "open",
+      "none",
+      "was",
+      "now"
+     ],
+     "description": "closed: failing check stops the flow; open: it carries on; none: only a branch; was/now: before and after a change."
+    },
+    "condition": {
+     "type": "string",
+     "description": "The condition, quoted from the code."
+    },
+    "effect": {
+     "type": "string"
+    },
+    "citation": {
+     "$ref": "#/$defs/citation"
+    }
+   },
+   "required": [
+    "mode",
+    "condition",
+    "citation"
+   ],
+   "additionalProperties": false
+  },
+  "outcome": {
+   "type": "object",
+   "properties": {
+    "operation": {
+     "type": "string",
+     "description": "For example POST, INSERT, write."
+    },
+    "target": {
+     "type": "string"
+    },
+    "citation": {
+     "$ref": "#/$defs/citation"
+    }
+   },
+   "required": [
+    "operation",
+    "citation"
+   ],
+   "additionalProperties": false
+  },
+  "before": {
+   "type": "object",
+   "properties": {
+    "explanation": {
+     "$ref": "#/$defs/labelled_text"
+    },
+    "decisions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/decision"
+     }
+    },
+    "outcomes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/outcome"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "description": "What the function did before the change. Its citations are read at the base commit."
+  },
+  "rule": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "title": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "new",
+      "changed",
+      "missing"
+     ],
+     "description": "new: an added function; changed: a function whose lines changed; missing: a removed function."
+    },
+    "status_label": {
+     "type": "string"
+    },
+    "area": {
+     "type": "string"
+    },
+    "entry_point": {
+     "type": "string",
+     "description": "The function and its file."
+    },
+    "explanation": {
+     "$ref": "#/$defs/labelled_text"
+    },
+    "example": {
+     "$ref": "#/$defs/labelled_text"
+    },
+    "decisions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/decision"
+     },
+     "description": "Conditions on the path now, quoted from the code, in order."
+    },
+    "outcomes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/outcome"
+     }
+    },
+    "before": {
+     "$ref": "#/$defs/before"
+    },
+    "behaviour": {
+     "enum": [
+      "changed",
+      "unchanged"
+     ],
+     "description": "Set by the explainer for a changed function: changed when what the function does differs between base and head, unchanged when only types, names, formatting or comments differ. The page folds unchanged ones; a rule without the field is shown in full."
+    }
+   },
+   "required": [
+    "id",
+    "title",
+    "status",
+    "entry_point",
+    "explanation"
+   ],
+   "additionalProperties": false
+  },
+  "section": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "text"
+      },
+      "heading": {
+       "type": "string"
+      },
+      "text": {
+       "$ref": "#/$defs/rich"
+      }
+     },
+     "required": [
+      "type",
+      "heading",
+      "text"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "functions"
+      },
+      "heading": {
+       "type": "string"
+      },
+      "intro": {
+       "$ref": "#/$defs/rich"
+      }
+     },
+     "required": [
+      "type",
+      "heading"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "table"
+      },
+      "heading": {
+       "type": "string"
+      },
+      "intro": {
+       "$ref": "#/$defs/rich"
+      },
+      "table_class": {
+       "type": "string",
+       "pattern": "^[a-z][a-z-]*$"
+      },
+      "columns": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "rows": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/rich"
+        }
+       }
+      }
+     },
+     "required": [
+      "type",
+      "heading",
+      "columns",
+      "rows"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  }
+ }
+}
