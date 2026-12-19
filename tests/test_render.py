@@ -16,14 +16,14 @@ from code_manifest.render import ReportError, fill, main, render, safe_href
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
-SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text())
+SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text(encoding="utf-8"))
 EVIL = "<script>alert(1)</script> \"q\" 's' & <img src=x onerror=alert(2)>"
 CITE = {"file": "m.py", "function": "f", "start_line": 3, "end_line": 4, "commit": "abc1234"}
 
 
 def load() -> dict:
     """The sample explanation fixture."""
-    return json.loads((ROOT / "tests" / "fixtures" / "explain.report.json").read_text())
+    return json.loads((ROOT / "tests" / "fixtures" / "explain.report.json").read_text(encoding="utf-8"))
 
 
 def minimal() -> dict:
@@ -59,7 +59,7 @@ def test_version():
 def test_fixture_matches_schema_and_the_sample_page():
     """The fixture is valid and the sample page in ui/ is exactly what the renderer makes from it."""
     jsonschema.validate(load(), SCHEMA)
-    assert render(load()) == (ROOT / "ui" / "index.html").read_text()
+    assert render(load()) == (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
 
 
 def test_sample_page_says_what_the_change_does_without_a_verdict():
@@ -271,13 +271,13 @@ def test_fill_is_single_pass_and_strict():
 def test_templates_use_tokens_not_format_fields():
     """Templates use tokens, never braces."""
     for path in (PLUGIN / "code_manifest" / "templates").glob("*.html"):
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         assert "{{" not in text and not re.search(r"\{[a-z_]+\}", text), path.name
 
 
 def test_no_html_is_built_in_python():
     """HTML lives in templates: no f-string in render.py contains a tag."""
-    tree = ast.parse((PLUGIN / "code_manifest" / "render.py").read_text())
+    tree = ast.parse((PLUGIN / "code_manifest" / "render.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.JoinedStr):
             text = "".join(p.value for p in node.values if isinstance(p, ast.Constant))
@@ -286,12 +286,13 @@ def test_no_html_is_built_in_python():
 
 def test_every_template_is_used_and_nothing_old_remains():
     """No template file is unused, and no old-design name is left in the renderer, templates or styles."""
-    code = (PLUGIN / "code_manifest" / "render.py").read_text()
+    code = (PLUGIN / "code_manifest" / "render.py").read_text(encoding="utf-8")
     for path in (PLUGIN / "code_manifest" / "templates").glob("*.html"):
         assert (
             path.name in code
             or path.name == "page.html"
-            or path.name in "".join(p.read_text() for p in (PLUGIN / "code_manifest").glob("*.py"))
+            or path.name
+            in "".join(p.read_text(encoding="utf-8") for p in (PLUGIN / "code_manifest").glob("*.py"))
         ), path.name
     old = (
         "approved",
@@ -304,7 +305,9 @@ def test_every_template_is_used_and_nothing_old_remains():
         "download",
         ".vtag",
     )
-    text = code + "".join(p.read_text() for p in (PLUGIN / "code_manifest" / "templates").iterdir())
+    text = code + "".join(
+        p.read_text(encoding="utf-8") for p in (PLUGIN / "code_manifest" / "templates").iterdir()
+    )
     for word in old:
         assert word not in text.lower(), word
 

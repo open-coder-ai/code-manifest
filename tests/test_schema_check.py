@@ -10,8 +10,8 @@ import pytest
 from code_manifest.schema_check import SchemaUnsupported, schema_errors
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "code-manifest"
-SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text())
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "explain.report.json").read_text())
+SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text(encoding="utf-8"))
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "explain.report.json").read_text(encoding="utf-8"))
 
 
 def edited(*edits):

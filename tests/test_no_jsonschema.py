@@ -52,9 +52,11 @@ def test_usage_validates_a_report_without_jsonschema(tmp_path):
     shutil.copy(FIXTURE, tmp_path / "report.json")
     ok = run_cli("usage", str(tmp_path), "--total-tokens", "5")
     assert ok.returncode == 0, ok.stderr
-    assert json.loads((tmp_path / "report.json").read_text())["run"]["usage"] == {"total_tokens": 5}
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["run"]["usage"] == {
+        "total_tokens": 5
+    }
 
-    report = json.loads(FIXTURE.read_text())
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
     report["verdict"] = {"level": "pass"}
     (tmp_path / "report.json").write_text(json.dumps(report))
     bad = run_cli("usage", str(tmp_path), "--total-tokens", "5")
