@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -334,15 +335,89 @@ def test_bad_input_files_are_clean_errors(tmp_path):
     assert main([str(src), str(out)]) == 0 and out.exists()
 
 
+def git(repo: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Run git in repo and capture its output as text."""
+    return subprocess.run(
+        ["git", *args], check=False, cwd=repo, capture_output=True, encoding="utf-8", env=env
+    )
+
+
+def root_author_names(repo: Path) -> tuple[list[str], str]:
+    """Author names of the root commit(s) of the checkout at repo, or ([], why the checkout cannot say)."""
+    try:
+        top = git(repo, "rev-parse", "--show-toplevel")
+        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != repo.resolve():
+            return [], "not a git checkout"
+        log = git(repo, "log", "--max-parents=0", "--format=%an")
+    except OSError:
+        return [], "git is not available"
+    names = [line.strip() for line in log.stdout.splitlines() if line.strip()]
+    if log.returncode != 0 or not names:
+        return [], "git checkout has no commits"
+    return names, ""
+
+
+def name_words(names: list[str]) -> list[str]:
+    """The words of 3 or more letters in the names, each also reversed, so a backwards spelling is caught too."""
+    words = {word for name in names for word in re.findall(r"[^\W\d_]{3,}", name)}
+    return sorted(words | {word[::-1] for word in words})
+
+
+def name_leaks(repo: Path, words: list[str]) -> list[tuple[str, str]]:
+    """(file, word) for each tracked or untracked-but-not-ignored file in repo that holds a word, any case."""
+    if not words:
+        return []
+    pattern = re.compile(r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b", re.IGNORECASE)
+    listing = git(repo, "ls-files", "-z", "-co", "--exclude-standard")
+    hits = []
+    for rel in listing.stdout.split("\0"):
+        path = repo / rel
+        if not rel or not path.is_file():
+            continue
+        match = pattern.search(path.read_bytes().decode("utf-8", "replace"))
+        if match:
+            hits.append((rel, match.group(0)))
+    return hits
+
+
 def test_owner_name_is_not_in_the_repo():
-    """Sample data does not carry the owner's name; the name is spelled backwards here so this file lacks it."""
-    first, last = "ihtoJ"[::-1], "narednajaR"[::-1]
-    files = subprocess.run(
-        ["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout.split()
-    for rel in files:
-        text = (ROOT / rel).read_bytes().decode("utf-8", "replace")
-        assert last not in text and first not in text, rel
+    """No tracked or untracked-but-not-ignored file holds a word of the root commit's author name."""
+    names, why = root_author_names(ROOT)
+    if not names:
+        pytest.skip(f"cannot read the author name: {why}")
+    words = name_words(names)
+    if not words:
+        pytest.skip("the author name has no word of 3 or more letters")
+    hits = name_leaks(ROOT, words)
+    assert not hits, "author name found in: " + ", ".join(f"{rel} ({word})" for rel, word in hits)
+
+
+def test_guard_catches_a_name_word_in_a_committed_or_untracked_file(tmp_path):
+    """A temp repo whose root commit carries the name, and that holds a name word in two files, fails the check."""
+    names, why = root_author_names(ROOT)
+    if not names:
+        pytest.skip(f"cannot build the temp repo from the author name: {why}")
+    words = name_words(names)
+    if len(words) < 2:
+        pytest.skip("the author name has fewer than two words of 3 or more letters")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": names[0],
+        "GIT_COMMITTER_NAME": names[0],
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }
+    git(repo, "init", "-q")
+    (repo / "notes.txt").write_text(f"written by {words[0]}\n", encoding="utf-8")
+    (repo / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+    git(repo, "add", "notes.txt", ".gitignore", env=env)
+    assert git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "root", env=env).returncode == 0
+    assert root_author_names(repo) == ([names[0]], "")
+    (repo / "untracked.txt").write_text(f"{words[-1][::-1]}\n", encoding="utf-8")
+    (repo / "ignored.txt").write_text(f"{words[0]}\n", encoding="utf-8")
+    assert {rel for rel, _ in name_leaks(repo, name_words(names))} == {"notes.txt", "untracked.txt"}
 
 
 def one_rule(**fields) -> dict:
