@@ -1,0 +1,190 @@
+"""Select text files once for both the zero-context floor and the explainer's diff."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from collections import deque
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
+from itertools import groupby
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .ids import git, norm_file
+from .text import say
+
+_DATA = Path(__file__).parent / "data"
+_DRIVERS = json.loads((_DATA / "diff_drivers.json").read_text(encoding="utf-8"))
+_SKIP = json.loads((_DATA / "skip_files.json").read_text(encoding="utf-8"))
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
+
+
+class InspectionError(RuntimeError):
+    """Git could not supply a complete set of changes."""
+
+
+@dataclass
+class Changes:
+    python: dict[str, dict[str, list[tuple[int, int]]]] = field(default_factory=dict)
+    regions: list[dict] = field(default_factory=list)
+    skipped: list[dict] = field(default_factory=list)
+    patch: str = ""
+
+    def warnings(self) -> list[str]:
+        return [say("warn_skipped", **item) for item in self.skipped]
+
+
+def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
+    """Does the citation touch a range on this side, optionally allowing nearby lines?"""
+    if norm_file(citation["file"]) != region["file"]:
+        return False
+    lo = citation["start_line"]
+    hi = citation.get("end_line", lo)
+    return any(lo <= end + context and hi >= start - context for start, end in region[side])
+
+
+def _sizes(repo: str, objects: set[str]) -> dict[str, int]:
+    """Read blob sizes in one batch without checking out either revision."""
+    if not objects:
+        return {}
+    done = subprocess.run(
+        ["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objectsize)"],
+        input="".join(oid + "\n" for oid in objects).encode("ascii"),
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode:
+        raise InspectionError("git cat-file could not read file sizes.")
+    output = done.stdout.decode("ascii")
+    sizes = {oid: int(size) for oid, size in map(str.split, output.splitlines()) if size.isdecimal()}
+    if sizes.keys() != objects:
+        raise InspectionError("git cat-file did not return all requested file sizes.")
+    return sizes
+
+
+def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]:
+    """The raw records give blob ids, then numstat gives binary flags in the same path order."""
+    stats = git(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--")
+    if stats is None:
+        raise InspectionError("git diff could not list changed files.")
+    records = deque(stats.split("\0")[:-1])
+    blobs = {}
+    objects = set()
+    while records and records[0].startswith(":"):
+        old_mode, new_mode, old, new, status = records.popleft()[1:].split()
+        file = records.popleft()
+        blobs[file] = old, new, status
+        if not file.endswith(".py"):
+            for mode, oid in ((old_mode, old), (new_mode, new)):
+                # Absent sides and submodule commits have no blob to measure.
+                if mode not in ("000000", "160000"):
+                    objects.add(oid)
+    sizes = _sizes(repo, objects)
+    files = {}
+    for row in records:
+        added, _, file = row.split("\t", 2)
+        old, new, status = blobs[file]
+        if added == "-":
+            result.skipped.append({"file": file, "reason": "binary"})
+            continue
+        if file.endswith(".py"):
+            files[file] = status
+            continue
+        pattern = next(
+            (p for p in _SKIP["patterns"] if fnmatchcase(file, p) or fnmatchcase(file, "*/" + p)), None
+        )
+        if pattern:
+            reason = "matches " + pattern
+        elif max(sizes.get(old, 0), sizes.get(new, 0)) > _SKIP["max_bytes"]:
+            reason = f"over {_SKIP['max_bytes']} bytes"
+        else:
+            files[file] = status
+            continue
+        result.skipped.append({"file": file, "reason": reason})
+    return files
+
+
+def _batches(files: dict[str, str], filtered: bool) -> Iterator[tuple[list[str], list[str]]]:
+    """Limit path arguments on Windows and preserve Git's order across batches."""
+    if not filtered:
+        if files:
+            yield list(files), ["--"]
+        return
+    # Literal paths still select descendants. Separate additions and deletions so a
+    # file replaced by a directory cannot pull skipped children into its patch.
+    for status, paths in groupby(files, key=files.get):
+        flags = ["--diff-filter=" + status, "--"]
+        batch = []
+        length = 0
+        for file in paths:
+            if length >= 16000:
+                yield batch, flags + batch
+                batch = []
+                length = 0
+            batch.append(file)
+            length += len(file) + 3
+        yield batch, flags + batch
+
+
+def _collect(result: Changes, file: str, patch: str) -> None:
+    """Group nonempty sides of hunks by Git's enclosing name within one file."""
+    groups = {}
+    language = next((d for p, d in _DRIVERS.items() if fnmatchcase(file, p)), None)
+    for m in _HUNK.finditer(patch):
+        name = m[5].strip() or "(top of file)"
+        if file.endswith(".py"):
+            ranges = result.python.setdefault(file, {"old": [], "new": []})
+        else:
+            ranges = groups.setdefault(name, {"old": [], "new": []})
+        for side, start, count in (("old", m[1], m[2]), ("new", m[3], m[4])):
+            lo, n = int(start), int(count or 1)
+            if n:
+                ranges[side].append((lo, lo + n - 1))
+    for name, sides in groups.items():
+        change = "changed" if sides["old"] and sides["new"] else "added" if sides["new"] else "removed"
+        result.regions.append(dict(file=file, name=name, change=change, language=language, **sides))
+
+
+def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -> Changes:
+    """Use temporary Git attributes for every diff, closing the file before Git reads it on Windows."""
+    result = Changes()
+    with TemporaryDirectory() as folder:
+        attrs = Path(folder) / "attributes"
+        attrs.write_text("".join(f"{p} diff={d}\n" for p, d in _DRIVERS.items()), encoding="utf-8")
+        diff = (
+            "-c",
+            f"core.attributesFile={attrs}",
+            "--literal-pathspecs",
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            base,
+            head,
+        )
+        files = _select(repo, diff, result)
+        for batch, args in _batches(files, bool(result.skipped)):
+            patch = git(repo, *diff, "-U5" if show_diff else "-U0", *args)
+            if not patch:
+                raise InspectionError(f"git diff returned no patch for {batch[0]}.")
+            if show_diff:
+                result.patch += patch
+                continue
+            # Use unquoted -z names. A type change has both a deletion and an addition patch.
+            sections = iter(re.split(r"^diff --git ", patch, flags=re.MULTILINE)[1:])
+            for file in batch:
+                try:
+                    section = next(sections)
+                    if files[file] == "T":
+                        section += next(sections)
+                except StopIteration as exc:
+                    raise InspectionError(f"git diff returned an incomplete patch for {file}.") from exc
+                _collect(result, file, section)
+    result.regions.sort(
+        key=lambda r: (r["file"], min(lines[0][0] for lines in (r["old"], r["new"]) if lines))
+    )
+    return result

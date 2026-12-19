@@ -359,7 +359,10 @@ def section_html(sec: dict, report: dict, repo: dict) -> str:
     else:
         raise ReportError(f"unknown section type {kind!r}")
     intro = fill(intro_template, text=rich(sec["intro"], repo)) if sec.get("intro") else ""
-    return fill("section.html", extra_class=extra, heading=esc(sec.get("heading")), intro=intro, body=body)
+    heading = sec.get("heading")
+    if kind == "functions" and heading == "Changed functions":
+        heading = "Changed code"
+    return fill("section.html", extra_class=extra, heading=esc(heading), intro=intro, body=body)
 
 
 # ---------------------------------------------------------------- rail
@@ -433,7 +436,7 @@ def nav_html(rules: list[dict]) -> str:
     return fill("nav.html", groups="".join(groups))
 
 
-def render_one(report: dict) -> str:
+def render_one(report: dict, *, show_skipped: bool = True) -> str:
     """Render report (already parsed from report.json) to one HTML page."""
     repo = report.get("repo") or {}
     ids = [r["id"] for r in report.get("rules") or []]
@@ -453,6 +456,12 @@ def render_one(report: dict) -> str:
     lines = [rich(x, repo) for x in report.get("footer") or []]
     lines.append(esc(usage_text(report.get("run") or {})))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
+    skipped = (report.get("run") or {}).get("skipped")
+    if show_skipped and skipped:
+        items = "".join(
+            fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
+        )
+        foot = fill("skipped.html", items=items) + foot
     link = page.get("header_link")
     header_link = ""
     if link and safe_href(link.get("href")):
@@ -571,7 +580,7 @@ def render_pages(report: dict) -> dict[str, str]:
         INDEX_PAGE: render_one({**report, "rules": [], "sections": index_sections(report, files, names)})
     }
     for f, rs in files.items():
-        pages[names[f]] = render_one(file_page(report, f, rs))
+        pages[names[f]] = render_one(file_page(report, f, rs), show_skipped=False)
     return pages
 
 

@@ -1,14 +1,12 @@
-"""Floor check: the functions a diff range changes, so the explainer cannot skip one."""
+"""Floor check: the functions and regions a diff range changes, so the explainer cannot skip one."""
 
 from __future__ import annotations
 
 import ast
-import re
 
+from .changes import Changes, inspect_range, overlaps
 from .ids import git, norm_file
 from .text import say
-
-_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 def split_range(range_: str) -> tuple[str, str] | None:
@@ -43,30 +41,17 @@ def _walk(body: list, prefix: str, file: str, out: list[dict]) -> None:
 
 def changed_lines(repo: str, base: str, head: str) -> dict[str, dict[str, list[tuple[int, int]]]]:
     """Per python file, the changed line ranges on the old side and the new side."""
-    out: dict[str, dict[str, list[tuple[int, int]]]] = {}
-    old = new = ""
-    diff = git(repo, "diff", "-U0", "--no-color", "--no-renames", base, head, "--", "*.py") or ""
-    for line in diff.splitlines():
-        if line.startswith("--- "):
-            old = line[6:] if line.startswith("--- a/") else ""
-        elif line.startswith("+++ "):
-            new = line[6:] if line.startswith("+++ b/") else ""
-        elif m := _HUNK.match(line):
-            a, b, c, d = int(m[1]), int(m[2] or 1), int(m[3]), int(m[4] or 1)
-            for file, side, lo, n in ((old, "old", a, b), (new, "new", c, d)):
-                if file and n:
-                    out.setdefault(file, {"old": [], "new": []})[side].append((lo, lo + n - 1))
-    return out
+    return inspect_range(repo, base, head).python
 
 
-def changed_functions(repo: str, range_: str) -> list[dict]:
+def changed_functions(repo: str, range_: str, changes: Changes | None = None) -> list[dict]:
     """The functions whose lines the range changes: name, file, change (changed, added, removed)."""
     parts = split_range(range_)
     if parts is None:
         return []
     base, head = parts
     found: dict[tuple[str, str], dict] = {}
-    for file, sides in changed_lines(repo, base, head).items():
+    for file, sides in (changes or inspect_range(repo, base, head)).python.items():
         for rev, ranges, side in ((base, sides["old"], "base"), (head, sides["new"], "head")):
             for fn in parse_functions(git(repo, "show", rev + ":" + file) or "", file):
                 if any(lo <= fn["end"] and hi >= fn["line"] for lo, hi in ranges):
@@ -86,39 +71,73 @@ def entry_identity(entry_point: str) -> tuple[str, str] | None:
     return (norm_file(rest[:-1]), name) if sep and rest.endswith(")") and name else None
 
 
+def rule_citations(rule: dict, path: str = "") -> list[tuple[str, dict, str | None, bool]]:
+    """Every citation of a rule and of its before body: (where, citation, quoted condition or None, is_before)."""
+    out = []
+    for prefix, body, before in ((path, rule, False), (path + ".before", rule.get("before") or {}, True)):
+        for kind in ("decisions", "outcomes"):
+            for i, item in enumerate(body.get(kind) or []):
+                if item.get("citation"):
+                    where = prefix + "." + kind + "[" + str(i) + "]"
+                    out.append((where, item["citation"], item.get("condition"), before))
+    return out
+
+
 def named_functions(report: dict) -> set[tuple[str, str]]:
     """(file, qualified name) of every function a rule names: its entry point, or a citation in its body or before."""
     named: set[tuple[str, str]] = set()
     for rule in report.get("rules") or []:
         if ident := entry_identity(rule.get("entry_point") or ""):
             named.add(ident)
-        for body in (rule, rule.get("before") or {}):
-            for kind in ("decisions", "outcomes"):
-                for item in body.get(kind) or []:
-                    cite = item.get("citation") or {}
-                    if cite.get("file") and cite.get("function"):
-                        named.add((norm_file(cite["file"]), cite["function"]))
+        for _, cite, _, _ in rule_citations(rule):
+            if cite.get("file") and cite.get("function"):
+                named.add((norm_file(cite["file"]), cite["function"]))
     return named
 
 
-def uncovered(report: dict, changed: list[dict]) -> list[str]:
-    """Warnings for changed functions that no rule names by file and qualified name (an exact match)."""
+def uncovered(report: dict, changed: list[dict], regions: list[dict] | None = None) -> list[str]:
+    """Python needs an exact name, other files need a citation touching a changed line."""
     named = named_functions(report)
-    return [
+    warnings = [
         say("warn_uncovered", name=c["name"], file=c["file"], change=c["change"])
         for c in changed
         if (norm_file(c["file"]), c["name"]) not in named
     ]
+    if not regions:
+        return warnings
+    citations = {}
+    for rule in report.get("rules") or []:
+        for _, cite, _, before in rule_citations(rule):
+            side = "old" if before else "new"
+            citations.setdefault(norm_file(cite["file"]), []).append((cite, side))
+    for region in regions:
+        if any(overlaps(region, c, side) for c, side in citations.get(region["file"], [])):
+            continue
+        lines = ", ".join(
+            f"{label} {lo}-{hi}"
+            for side, label in (("old", "base"), ("new", "head"))
+            for lo, hi in region[side]
+        )
+        warnings.append(
+            say(
+                "warn_uncovered_region",
+                file=region["file"],
+                change=region["change"],
+                name=region["name"],
+                lines=lines,
+            )
+        )
+    return warnings
 
 
-def unparsed_warnings(repo: str, range_: str) -> list[str]:
+def unparsed_warnings(repo: str, range_: str, changes: Changes | None = None) -> list[str]:
     """Warnings for each changed python file that does not parse at the base or the head commit."""
     parts = split_range(range_)
     if parts is None:
         return []
     base, head = parts
     out = []
-    for file in sorted(changed_lines(repo, base, head)):
+    for file in sorted((changes or inspect_range(repo, base, head)).python):
         for rev, side in ((base, "base"), (head, "head")):
             text = git(repo, "show", rev + ":" + file)
             if text is None:

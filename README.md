@@ -1,6 +1,6 @@
 <img src="docs/assets/cover.svg" width="100%" alt="code-manifest cover: the question 'What does this change really do?', the four labels Added, Changed, Removed and Unchanged, and an example explanation of a changed function with its citation.">
 # Code manifest
-**What this change does, in plain English.** Code manifest is a Claude Code plugin that explains changes to Python functions in plain English, with citations to the code.
+**What this change does, in plain English.** Code manifest is a Claude Code plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
 Use it when you review a pull request and want to understand what will happen after the merge.
 
 ![Report showing a function before and after a change, the condition that changed and its source lines](docs/assets/report.png)
@@ -18,37 +18,41 @@ You need Python 3.10 or later and Git. The Python commands use the standard libr
 
 ### In a terminal
 
-Install the command-line tools, then list the functions touched by a committed change. Run the second command in the repository under review.
+Install the command-line tools, then list the functions and regions touched by a committed change. Run the second command in the repository under review.
 
 ```sh
 python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 code-manifest changed . main..HEAD
 ```
 
-This prints the commit IDs and function list as JSON. Use the Claude Code skill for a written explanation.
+This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the Claude Code skill for a written explanation.
 
 ## Try it
 
 1. Open a feature branch in Claude Code. Replace `main` below with your base branch if it differs.
 2. Run `/code-manifest main..HEAD`. The skill starts a separate agent to compare the two revisions.
-3. Open `.code-manifest/run/report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For the two-function test example, the underlying `save` command prints these lines.
+3. Open `.code-manifest/run/report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For a change to one Python function and one Go region, `save` prints the following lines.
 
 ```text
-2 functions explained
+2 entries explained
 report.html written
 ```
 
+For two Python functions alone, the first line reads `2 functions explained`.
+
 ## What it explains and what it can miss
 
-The agent aims to write one entry per changed Python function. It describes conditions, return values and side effects. It never judges whether the code is good or safe.
+The agent aims to write one entry per changed Python function and changed region in other text files. It describes conditions, return values and side effects. It never judges whether the code is good or safe.
 
-Coverage and citation checks are best-effort. The tool reads Python `.py` files and compares changed lines with function bodies. It warns about a file it cannot parse and does not explain it. A missing entry can produce a warning while the report still saves.
+For Python `.py` files the tool matches changed lines to functions and warns if a file does not parse. For other text files it groups changed lines in each file by the name Git prints in the hunk header. Git can give unrelated changes the same name or no name at all.
 
-The tool checks structured citations against the revision, function and line range. It also checks quoted conditions. Entries can lack citations, and inline citations go unchecked. Read the source to confirm the explanation.
+The tool checks the revision, file, line range and quoted conditions in structured citations. For Python it checks that the lines are inside the named function. Elsewhere it accepts lines up to 30 lines from a change on the cited side. This is weaker than function containment. Only a citation that overlaps changed lines counts toward region coverage. Missing coverage triggers a warning and the report can still save.
+
+The **Not explained** list at the end of `report.html` names each skipped file and gives the reason. The commands also print a warning for each one. The tool skips binary files. For text files other than `.py`, it skips files over 1 MiB at either commit and files matching [configured patterns](plugins/code-manifest/code_manifest/data/skip_files.json) for lock files, minified assets, vendored code and generated files.
 
 ## What it does not promise
 
-It gives no verdict on whether a change is good, safe or correct. It does not claim to catch every change: the floor reads only Python `.py` files and finds changed functions by line overlap. The fresh context of the explainer is a convention the plugin cannot enforce. Read the diff where it matters.
+It gives no verdict on whether a change is good, safe or correct. It does not claim to catch every change. Entries can lack citations, and inline citations go unchecked. The fresh context of the explainer is a convention the plugin cannot enforce. Read the diff where it matters.
 
 ## Use cases: problems it helps you avoid, and how
 

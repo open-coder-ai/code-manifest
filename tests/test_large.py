@@ -295,3 +295,11 @@ def test_show_removes_file_pages_left_by_an_earlier_larger_run(tmp_path):
     (out / "report.json").write_text(json.dumps(big(3)))
     assert cli.main(["show", str(out)]) == 0
     assert sorted(p.name for p in out.glob("*.html")) == ["notes.html", "report.html"]
+
+
+def test_split_report_lists_skips_once_on_the_index():
+    report = report_of(*(rule(i) for i in range(SPLIT_ABOVE + 1)))
+    report["run"] = {"id": "sample", "skipped": [{"file": "deps.lock", "reason": "matches *.lock"}]}
+    pages = render_pages(report)
+    assert "deps.lock" in pages.pop("report.html")
+    assert pages and all("Not explained" not in page for page in pages.values())

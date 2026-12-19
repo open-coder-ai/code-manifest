@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from .changes import InspectionError, inspect_range
 from .cite import check_report
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
@@ -64,7 +65,7 @@ LABELS = {"changed": "Changed", "new": "Added", "missing": "Removed"}
 
 
 def counts(report: dict) -> list[dict]:
-    """The count tiles: how many functions are changed, added or removed."""
+    """The count tiles: how many entries are changed, added or removed."""
     rules = report.get("rules") or []
     return [
         {"label": LABELS[s], "value": n} for s in LABELS if (n := sum(1 for r in rules if r["status"] == s))
@@ -86,21 +87,34 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     report = assign_ids(draft)
     if not any(sec.get("type") == "functions" for sec in report.get("sections") or []):
         report["sections"] = [
-            {"type": "functions", "heading": "Changed functions"},
+            {"type": "functions", "heading": "Changed code"},
             *(report.get("sections") or []),
         ]
-    problems = schema_problems(report) + scan(report) + check_report(report, repo, base, head)
+    changes = inspect_range(repo, base, head)
+    problems = (
+        schema_problems(report) + scan(report) + check_report(report, repo, base, head, changes.regions)
+    )
     if not problems:
         report["counts"] = counts(report)
-        report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+        run = report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+        # Only Git can tell us what was excluded from this range.
+        if changes.skipped:
+            run["skipped"] = changes.skipped
+        else:
+            run.pop("skipped", None)
     for p in problems:
         print(p, file=sys.stderr)
-    for w in uncovered(report, changed_functions(repo, range_)) + unparsed_warnings(repo, range_):
+    functions = changed_functions(repo, range_, changes)
+    for w in (
+        changes.warnings()
+        + uncovered(report, functions, changes.regions)
+        + unparsed_warnings(repo, range_, changes)
+    ):
         print(w, file=sys.stderr)
     if problems:
         return 1
     write_report(Path(out) / "report.json", report)
-    print(len(report.get("rules") or []), "functions explained")
+    print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
     return show(out)
 
 
@@ -151,13 +165,13 @@ def main(argv: list[str] | None = None) -> int:
         getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="code-manifest")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("changed", help="list the functions the range changes")
+    p = sub.add_parser("changed", help="list changed functions and regions")
     p.add_argument("repo")
     p.add_argument("range")
     p = sub.add_parser("launch", help="print the explainer prompt")
     for name in LAUNCH_INPUTS:
         p.add_argument("--" + name, required=True)
-    p = sub.add_parser("diff", help="print the range's diff of the python files")
+    p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
     p = sub.add_parser("source", help="print a file at a revision, with line numbers")
@@ -177,15 +191,32 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tool-uses", type=int, dest="tool_uses")
     p.add_argument("--duration-ms", type=int, dest="duration_ms")
     p.add_argument("--cost-usd", type=float, dest="cost_usd")
-    a = ap.parse_args(argv)
-    if a.cmd == "changed":
+    try:
+        return _dispatch(ap.parse_args(argv))
+    except InspectionError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def _dispatch(a: argparse.Namespace) -> int:
+    if a.cmd in ("changed", "diff"):
         base, head = split_range(a.range) or ("", "")
+        changes = inspect_range(a.repo, base, head, show_diff=a.cmd == "diff")
+        for warning in changes.warnings():
+            print(warning, file=sys.stderr)
+        if a.cmd == "diff":
+            print(changes.patch, end="")
+            return 0
         shas = {k: (git(a.repo, "rev-parse", v) or "").strip() for k, v in (("base", base), ("head", head))}
-        print(json.dumps({**shas, "functions": changed_functions(a.repo, a.range)}, indent=1))
-        for w in unparsed_warnings(a.repo, a.range):
+        functions = changed_functions(a.repo, a.range, changes)
+        print(
+            json.dumps(
+                {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped},
+                indent=1,
+            )
+        )
+        for w in unparsed_warnings(a.repo, a.range, changes):
             print(w, file=sys.stderr)
-    elif a.cmd == "diff":
-        print(git(a.repo, "diff", "-U5", "--no-color", a.range, "--", "*.py") or "", end="")
     elif a.cmd == "source":
         text = read_source(a.repo, a.rev, a.file) or ""
         print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
