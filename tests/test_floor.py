@@ -1,6 +1,7 @@
 """Tests for the floor commands and the plugin files."""
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -455,7 +456,19 @@ def test_plugin_manifests():
         market["plugins"][0]["name"] == plugin["name"]
         and market["plugins"][0]["source"] == "./plugins/code-manifest"
     )
-    assert (PLUGIN / "bin" / "code-manifest").stat().st_mode & 0o111
+    launcher = PLUGIN / "bin" / "code-manifest"
+    # Windows has no executable bit, so the committed mode is the check wherever git can report it.
+    staged = subprocess.run(
+        ["git", "ls-files", "-s", "--", launcher.relative_to(ROOT).as_posix()],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if staged.returncode == 0 and staged.stdout:
+        assert staged.stdout.startswith("100755"), "the launcher must be committed executable"
+    elif os.name != "nt":
+        assert launcher.stat().st_mode & 0o111
 
 
 def test_no_model_name_in_the_plugin_files():
