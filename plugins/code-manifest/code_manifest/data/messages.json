@@ -9,6 +9,7 @@
   "warn_uncovered": "No rule names the __CHANGE__ function __NAME__ (__FILE__).",
   "warn_uncovered_region": "No rule cites the __CHANGE__ region __NAME__ (__FILE__ lines __LINES__).",
   "warn_skipped": "Skipped __FILE__ (__REASON__).",
+  "warn_gitattributes": "The range changes .gitattributes; files it marks binary or -diff are not explained.",
   "warn_unparsed": "__FILE__ does not parse as Python at the __SIDE__ commit; its functions are not listed.",
   "input_repo": "__REPO__ is not a directory in a git repository.",
   "input_range": "The range __RANGE__ must be BASE..HEAD and both must resolve to commits in the repository.",

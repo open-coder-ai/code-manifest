@@ -32,9 +32,13 @@ class Changes:
     regions: list[dict] = field(default_factory=list)
     skipped: list[dict] = field(default_factory=list)
     patch: str = ""
+    attributes_changed: bool = False
 
     def warnings(self) -> list[str]:
-        return [say("warn_skipped", **item) for item in self.skipped]
+        found = [say("warn_skipped", **item) for item in self.skipped]
+        if self.attributes_changed:
+            found.append(say("warn_gitattributes"))
+        return found
 
 
 def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
@@ -44,6 +48,27 @@ def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
     lo = citation["start_line"]
     hi = citation.get("end_line", lo)
     return any(lo <= end + context and hi >= start - context for start, end in region[side])
+
+
+def _blob_is_text(repo: str, oid: str) -> bool | None:
+    """True when the blob has no NUL in its first 8000 bytes; None when that side is absent."""
+    if set(oid) <= {"0"}:
+        return None
+    done = subprocess.run(
+        ["git", "-C", repo, "cat-file", "-p", oid],
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode:
+        raise InspectionError("git cat-file could not read a changed file.")
+    return b"\0" not in done.stdout[:8000]
+
+
+def _binary_skip_reason(repo: str, old: str, new: str) -> str:
+    """Name a numstat binary skip from the blob bytes, not from Git's attributes."""
+    if any(_blob_is_text(repo, oid) for oid in (old, new)):
+        return "marked binary by .gitattributes"
+    return "binary"
 
 
 def _sizes(repo: str, objects: set[str]) -> dict[str, int]:
@@ -77,6 +102,8 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
         old_mode, new_mode, old, new, status = records.popleft()[1:].split()
         file = records.popleft()
         blobs[file] = old, new, status
+        if file == ".gitattributes" or file.endswith("/.gitattributes"):
+            result.attributes_changed = True
         if not file.endswith(".py"):
             for mode, oid in ((old_mode, old), (new_mode, new)):
                 # Absent sides and submodule commits have no blob to measure.
@@ -88,7 +115,7 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
         added, _, file = row.split("\t", 2)
         old, new, status = blobs[file]
         if added == "-":
-            result.skipped.append({"file": file, "reason": "binary"})
+            result.skipped.append({"file": file, "reason": _binary_skip_reason(repo, old, new)})
             continue
         if file.endswith(".py"):
             files[file] = status
