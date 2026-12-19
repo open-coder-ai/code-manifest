@@ -22,6 +22,10 @@ _SKIP = json.loads((_DATA / "skip_files.json").read_text(encoding="utf-8"))
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
 
 
+class InspectionError(RuntimeError):
+    """Git could not supply a complete set of changes."""
+
+
 @dataclass
 class Changes:
     python: dict[str, dict[str, list[tuple[int, int]]]] = field(default_factory=dict)
@@ -46,34 +50,53 @@ def _sizes(repo: str, objects: set[str]) -> dict[str, int]:
     """Read blob sizes in one batch without checking out either revision."""
     if not objects:
         return {}
-    output = subprocess.run(
+    done = subprocess.run(
         ["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objectsize)"],
         input="".join(oid + "\n" for oid in objects).encode("ascii"),
         capture_output=True,
-        check=True,
-    ).stdout.decode("ascii")
-    return {oid: int(size) for oid, size in map(str.split, output.splitlines()) if size != "missing"}
+        check=False,
+    )
+    if done.returncode:
+        raise InspectionError("git cat-file could not read file sizes.")
+    output = done.stdout.decode("ascii")
+    sizes = {oid: int(size) for oid, size in map(str.split, output.splitlines()) if size.isdecimal()}
+    if sizes.keys() != objects:
+        raise InspectionError("git cat-file did not return all requested file sizes.")
+    return sizes
 
 
 def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]:
     """The raw records give blob ids, then numstat gives binary flags in the same path order."""
-    stats = git(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--") or ""
+    stats = git(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--")
+    if stats is None:
+        raise InspectionError("git diff could not list changed files.")
     records = deque(stats.split("\0")[:-1])
     blobs = {}
+    objects = set()
     while records and records[0].startswith(":"):
-        _, _, old, new, status = records.popleft().split()
-        blobs[records.popleft()] = old, new, status
-    sizes = _sizes(repo, {oid for old, new, _ in blobs.values() for oid in (old, new) if oid.strip("0")})
+        old_mode, new_mode, old, new, status = records.popleft()[1:].split()
+        file = records.popleft()
+        blobs[file] = old, new, status
+        if not file.endswith(".py"):
+            for mode, oid in ((old_mode, old), (new_mode, new)):
+                # Absent sides and submodule commits have no blob to measure.
+                if mode not in ("000000", "160000"):
+                    objects.add(oid)
+    sizes = _sizes(repo, objects)
     files = {}
     for row in records:
         added, _, file = row.split("\t", 2)
         old, new, status = blobs[file]
+        if added == "-":
+            result.skipped.append({"file": file, "reason": "binary"})
+            continue
+        if file.endswith(".py"):
+            files[file] = status
+            continue
         pattern = next(
             (p for p in _SKIP["patterns"] if fnmatchcase(file, p) or fnmatchcase(file, "*/" + p)), None
         )
-        if added == "-":
-            reason = "binary"
-        elif pattern:
+        if pattern:
             reason = "matches " + pattern
         elif max(sizes.get(old, 0), sizes.get(new, 0)) > _SKIP["max_bytes"]:
             reason = f"over {_SKIP['max_bytes']} bytes"
@@ -145,16 +168,21 @@ def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -
         )
         files = _select(repo, diff, result)
         for batch, args in _batches(files, bool(result.skipped)):
-            patch = git(repo, *diff, "-U5" if show_diff else "-U0", *args) or ""
+            patch = git(repo, *diff, "-U5" if show_diff else "-U0", *args)
+            if not patch:
+                raise InspectionError(f"git diff returned no patch for {batch[0]}.")
             if show_diff:
                 result.patch += patch
                 continue
             # Use unquoted -z names. A type change has both a deletion and an addition patch.
             sections = iter(re.split(r"^diff --git ", patch, flags=re.MULTILINE)[1:])
             for file in batch:
-                section = next(sections)
-                if files[file] == "T":
-                    section += next(sections)
+                try:
+                    section = next(sections)
+                    if files[file] == "T":
+                        section += next(sections)
+                except StopIteration as exc:
+                    raise InspectionError(f"git diff returned an incomplete patch for {file}.") from exc
                 _collect(result, file, section)
     result.regions.sort(
         key=lambda r: (r["file"], min(lines[0][0] for lines in (r["old"], r["new"]) if lines))

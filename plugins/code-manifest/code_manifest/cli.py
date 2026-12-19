@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from .changes import inspect_range
+from .changes import InspectionError, inspect_range
 from .cite import check_report
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
@@ -96,7 +96,12 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     )
     if not problems:
         report["counts"] = counts(report)
-        report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+        run = report.setdefault("run", {"id": base[:7] + ".." + head[:7], "base": base, "head": head})
+        # Only Git can tell us what was excluded from this range.
+        if changes.skipped:
+            run["skipped"] = changes.skipped
+        else:
+            run.pop("skipped", None)
     for p in problems:
         print(p, file=sys.stderr)
     functions = changed_functions(repo, range_, changes)
@@ -186,7 +191,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tool-uses", type=int, dest="tool_uses")
     p.add_argument("--duration-ms", type=int, dest="duration_ms")
     p.add_argument("--cost-usd", type=float, dest="cost_usd")
-    a = ap.parse_args(argv)
+    try:
+        return _dispatch(ap.parse_args(argv))
+    except InspectionError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def _dispatch(a: argparse.Namespace) -> int:
     if a.cmd in ("changed", "diff"):
         base, head = split_range(a.range) or ("", "")
         changes = inspect_range(a.repo, base, head, show_diff=a.cmd == "diff")

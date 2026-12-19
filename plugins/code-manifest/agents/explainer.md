@@ -12,8 +12,9 @@ text or commit messages to explain it. Another explainer may be working on other
 
 Run `code-manifest changed REPO RANGE` first. It prints the base and head commits, the changed Python functions
 and the changed regions in other text files. Explain every function and every region listed, including additions
-and removals. Check the skipped list for binary files, files over 1 MiB at either commit and configured lock,
-minified, vendored and generated files.
+and removals. Check the skipped list for binary files. Outside Python the floor also skips files
+over 1 MiB at either commit and configured lock, minified, vendored and generated files. The floor adds the
+skipped files and reasons to the report automatically.
 
 Use `code-manifest diff REPO RANGE` for the diff and `code-manifest source REPO REV FILE` for numbered lines at
 the base or head revision. Read other files in the working tree. For regions, cite lines that overlap the change

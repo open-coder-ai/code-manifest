@@ -32,6 +32,25 @@
     "head": {
      "type": "string"
     },
+    "skipped": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "file": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "file",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    },
     "usage": {
      "description": "The explainer's own use, when it was measured; absent means unmeasured.",
      "type": "object",

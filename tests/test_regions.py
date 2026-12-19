@@ -1,11 +1,12 @@
 """Exercise language-neutral regions through the floor commands and citation checks."""
 
 import json
+import subprocess
 
 import pytest
 from test_floor import git, run_dir, save
 
-from code_manifest import cli
+from code_manifest import changes, cli
 from code_manifest.cite import _unquote, check_report
 
 GO = (
@@ -313,3 +314,82 @@ def test_file_replaced_by_directory_keeps_skipped_children_out(tmp_path, capsys)
     assert (region["file"], region["change"]) == ("settings", "removed")
     patch = floor("diff", tmp_path, "HEAD~", "HEAD", capsys)
     assert "-old" in patch.out and "deps.lock" not in patch.out
+
+
+def test_python_functions_ignore_generated_and_vendor_skip_patterns(tmp_path, capsys):
+    files = ("vendor/auth.py", "generated/auth.py", "app.generated.py")
+    before = "def check(u):\n    if u.ok:\n        return u\n"
+    after = before.replace("if u.ok:", "if True:")
+    base, head = commit_pair(tmp_path, dict.fromkeys(files, before), dict.fromkeys(files, after))
+
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["functions"] == [
+        {"name": "check", "file": file, "base": 1, "head": 1, "change": "changed"} for file in sorted(files)
+    ]
+    assert impact["regions"] == []
+    assert impact["skipped"] == []
+    assert output.err == ""
+
+
+def test_python_functions_ignore_size_limit(tmp_path, capsys):
+    file = "large.py"
+    before = "def check(u):\n    if u.ok:\n        return u\n\n#" + "x" * (1024 * 1024) + "\n"
+    after = before.replace("if u.ok:", "if True:")
+    base, head = commit_pair(tmp_path, {file: before}, {file: after})
+
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["functions"] == [{"name": "check", "file": file, "base": 1, "head": 1, "change": "changed"}]
+    assert impact["regions"] == []
+    assert impact["skipped"] == []
+    assert output.err == ""
+
+
+def test_save_records_actual_skips_in_report(tmp_path, capsys):
+    base, head = commit_pair(tmp_path, {"auth.go": GO}, {"auth.go": GO_AFTER, "deps.lock": "locked"})
+    proposal = draft(rule("Guard (auth.go)"))
+    proposal["run"] = {"id": "demo", "skipped": [{"file": "stale", "reason": "old"}]}
+    assert save(tmp_path, proposal, base, head) == 0
+    report = json.loads((run_dir(tmp_path) / "report.json").read_text(encoding="utf-8"))
+    assert report["run"]["skipped"] == [{"file": "deps.lock", "reason": "matches *.lock"}]
+    assert not cli.schema_problems(report)
+    assert "entries explained" in capsys.readouterr().out
+    assert cli.main(["show", str(run_dir(tmp_path))]) == 0
+    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    assert "Not explained" in page and "deps.lock" in page and "stale" not in page
+
+
+@pytest.mark.parametrize("command", ["changed", "diff", "save"])
+def test_empty_patch_for_selected_files_is_an_error(tmp_path, capsys, monkeypatch, command):
+    base, head = commit_pair(tmp_path, {"auth.go": GO}, {"auth.go": GO_AFTER})
+    real_git = changes.git
+
+    def empty_patch(repo, *args):
+        return real_git(repo, *args) if "--numstat" in args else ""
+
+    monkeypatch.setattr(changes, "git", empty_patch)
+    if command == "save":
+        assert save(tmp_path, draft(rule("Guard (auth.go)")), base, head) == 1
+        assert not (run_dir(tmp_path) / "report.json").exists()
+    else:
+        assert cli.main([command, str(tmp_path), f"{base}..{head}"]) == 1
+    out, err = capsys.readouterr()
+    assert not out and "git diff" in err and "auth.go" in err
+
+
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_cat_file_failure_is_an_error(tmp_path, capsys, monkeypatch, returncode):
+    base, head = commit_pair(tmp_path, {"auth.go": GO}, {"auth.go": GO_AFTER})
+    real_run = subprocess.run
+
+    def fail_sizes(cmd, **kwargs):
+        if "cat-file" in cmd:
+            oid = kwargs["input"].splitlines()[0]
+            return subprocess.CompletedProcess(cmd, returncode, oid + b" missing\n", b"cannot read object")
+        return real_run(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fail_sizes)
+    assert cli.main(["changed", str(tmp_path), f"{base}..{head}"]) == 1
+    out, err = capsys.readouterr()
+    assert not out and "git cat-file" in err

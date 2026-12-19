@@ -508,3 +508,17 @@ def test_a_commit_that_is_not_a_hash_is_plain_text_not_a_link():
         r["repo"] = {"url_template": "https://h.example/{commit}/{file}#{lines}"}
         soup = soup_of(render(r))
         assert not soup.select("a.cite") and soup.select("span.cite"), commit
+
+
+def test_sample_page_with_one_skipped_file():
+    """A skip adds only the escaped list immediately before the footer."""
+    report = load()
+    report["run"]["skipped"] = [{"file": "vendor/a&b.js", "reason": "matches vendor/**"}]
+    jsonschema.validate(report, SCHEMA)
+    golden = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+    footer = '<div class="foot">'
+    skipped = (
+        '<div class="tsec"><h2 class="th">Not explained</h2>\n'
+        "<ul>\n<li><code>vendor/a&amp;b.js</code> (matches vendor/**)</li>\n</ul>\n</div>\n"
+    )
+    assert render(report) == golden.replace(footer, skipped + footer)
