@@ -1,36 +1,43 @@
 <img src="docs/assets/cover.svg" width="100%" alt="code-manifest cover: the question 'What does this change really do?', the four labels Added, Changed, Removed and Unchanged, and an example explanation of a changed function with its citation.">
 # Code manifest
-**What this change does, in plain English.** Code manifest is a Claude Code plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
+**What this change does, in plain English.** Code manifest is a coding-agent plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
 Use it when you review a pull request and want to understand what will happen after the merge.
 
 ![Report showing a function before and after a change, the condition that changed and its source lines](docs/assets/report.png)
 
 ## Install
 
-You need Python 3.10 or later and Git. The Python commands use the standard library. Claude Code runs the agent that writes the explanations.
-
-### In Claude Code
-
-```text
-/plugin marketplace add open-coder-ai/code-manifest
-/plugin install code-manifest@code-manifest
-```
-
-### In a terminal
-
-Install the command-line tools, then list the functions and regions touched by a committed change. Run the second command in the repository under review.
+You need Python 3.10 or later and Git. Install the standard-library CLI so `code-manifest` is on the agent's `PATH`.
 
 ```sh
 python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
+```
+
+| Agent | Install | Run in the repository under review | Status |
+| --- | --- | --- | --- |
+| Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`, then `/plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | tested |
+| Codex | `codex plugin marketplace add open-coder-ai/code-manifest`, then `codex plugin add code-manifest@code-manifest` | Select the Code manifest skill and ask it to explain `main..HEAD`. | tested |
+| Cursor | In Customize, choose **From GitHub Repository**, import `open-coder-ai/code-manifest`, and install Code manifest. | `/code-manifest main..HEAD` | tested |
+| Devin | `devin plugins install 'open-coder-ai/code-manifest#plugins/code-manifest'` | `/code-manifest:code-manifest main..HEAD` | tested |
+| Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | tested |
+| Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | tested |
+
+**Tested** means the automated suite checks the agent's package files and skill wiring. The suite runs outside the agent clients.
+
+### In a terminal
+
+List the functions and regions touched by a committed change from the repository under review.
+
+```sh
 code-manifest changed . main..HEAD
 ```
 
-This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the Claude Code skill for a written explanation.
+This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the agent skill for a written explanation.
 
 ## Try it
 
-1. Open a feature branch in Claude Code. Replace `main` below with your base branch if it differs.
-2. Run `/code-manifest main..HEAD`. The skill starts a separate agent to compare the two revisions.
+1. Open a feature branch in your agent. Replace `main` below with your base branch if it differs.
+2. Run the Code manifest skill as shown in the table. The skill hands the comparison to a fresh agent context.
 3. Open `.code-manifest/run/report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For a change to one Python function and one Go region, `save` prints the following lines.
 
 ```text

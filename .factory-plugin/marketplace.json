@@ -1,0 +1,14 @@
+{
+  "name": "code-manifest",
+  "owner": {
+    "name": "open-coder-ai"
+  },
+  "description": "Explains what a change does, in plain English, per changed function or region, with citations.",
+  "plugins": [
+    {
+      "name": "code-manifest",
+      "source": "./plugins/code-manifest",
+      "description": "Explains what a change does, in plain English, per changed function or region, with citations."
+    }
+  ]
+}

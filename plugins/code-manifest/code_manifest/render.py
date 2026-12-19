@@ -24,7 +24,11 @@ class ReportError(ValueError):
 def _template(name: str) -> str:
     """Read a template file once and keep it."""
     if name not in _templates:
-        _templates[name] = (TEMPLATE_DIR / name).read_text(encoding="utf-8")
+        template = (TEMPLATE_DIR / name).read_text(encoding="utf-8")
+        if name == "explainer_launch.txt":
+            instructions = TEMPLATE_DIR.parent / "prompt_templates" / "explainer.md"
+            template += "\n" + instructions.read_text(encoding="utf-8")
+        _templates[name] = template
     return _templates[name]
 
 
