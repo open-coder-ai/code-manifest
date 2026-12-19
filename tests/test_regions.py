@@ -202,6 +202,49 @@ def test_binary_lock_generated_and_oversized_files_are_skipped(tmp_path, capsys)
     assert all(file not in patch for file in skipped)
 
 
+def test_gitattributes_ndiff_skips_text_file_with_named_reason(tmp_path, capsys):
+    before = "export function n() { return 1; }\n"
+    after = "export function n() { return 2; }\n"
+    attrs = "app.js -diff\n"
+    base, head = commit_pair(
+        tmp_path,
+        {"app.js": before, ".gitattributes": attrs},
+        {"app.js": after, ".gitattributes": attrs},
+    )
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["regions"] == []
+    assert impact["skipped"] == [{"file": "app.js", "reason": "marked binary by .gitattributes"}]
+    assert "Skipped app.js (marked binary by .gitattributes)." in output.err
+
+
+def test_nul_bytes_still_skip_as_binary(tmp_path, capsys):
+    base, head = commit_pair(
+        tmp_path,
+        {"blob.bin": b"head\x00tail"},
+        {"blob.bin": b"head\x00next"},
+    )
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["regions"] == []
+    assert impact["skipped"] == [{"file": "blob.bin", "reason": "binary"}]
+    assert "Skipped blob.bin (binary)." in output.err
+
+
+def test_range_that_adds_gitattributes_warns_and_lists_the_file(tmp_path, capsys):
+    js = "export function n() { return 1; }\n"
+    base, head = commit_pair(
+        tmp_path,
+        {"app.js": js},
+        {"app.js": js, ".gitattributes": "app.js -diff\n"},
+    )
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert "The range changes .gitattributes; files it marks binary or -diff are not explained." in output.err
+    assert any(region["file"] == ".gitattributes" for region in impact["regions"])
+    assert impact["skipped"] == []
+
+
 def test_attributes_leave_repo_and_git_config_unchanged(tmp_path, capsys):
     base, head = commit_pair(tmp_path, {"auth.go": GO}, {"auth.go": GO_AFTER})
     attributes = tmp_path / ".git" / "info" / "attributes"
