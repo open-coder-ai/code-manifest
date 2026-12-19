@@ -188,12 +188,12 @@ def test_save_writes_the_page_itself(repo, capsys):
     guard = guard_rule(base, head)
     guard["behaviour"] = "changed"
     assert save(path, make_draft(guard, audit_rule(head)), base, head) == 0
-    page = (run_dir(path) / "report.html").read_text()
-    report = json.loads((run_dir(path) / "report.json").read_text())
+    page = (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
     assert page == render(report) and "guard" in page
     (run_dir(path) / "report.html").unlink()
     assert cli.main(["show", str(run_dir(path))]) == 0
-    assert (run_dir(path) / "report.html").read_text() == page
+    assert (run_dir(path) / "report.html").read_text(encoding="utf-8") == page
     assert "Explainer use: unmeasured" in page
 
 
@@ -256,9 +256,11 @@ def test_usage_command_records_what_was_measured_and_shows_it(repo):
         cli.main(["usage", out, "--total-tokens", "123456", "--tool-uses", "7", "--duration-ms", "480000"])
         == 0
     )
-    report = json.loads((run_dir(path) / "report.json").read_text())
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
     assert report["run"]["usage"] == {"total_tokens": 123456, "tool_uses": 7, "duration_ms": 480000}
-    assert "Explainer use: 123,456 tokens, 7 tool calls, 480 s" in (run_dir(path) / "report.html").read_text()
+    assert "Explainer use: 123,456 tokens, 7 tool calls, 480 s" in (run_dir(path) / "report.html").read_text(
+        encoding="utf-8"
+    )
     jsonschema.validate(report, SCHEMA)
 
 
@@ -269,8 +271,8 @@ def test_usage_without_a_report_is_a_clean_error(tmp_path, capsys):
 
 def test_explainer_and_skill_carry_the_new_steps():
     """The explainer sets behaviour; the skill needs no show step and records usage only when reported."""
-    agent = (PLUGIN / "agents" / "explainer.md").read_text()
-    skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text()
+    agent = (PLUGIN / "agents" / "explainer.md").read_text(encoding="utf-8")
+    skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
     assert "`behaviour`" in agent and "`unchanged`" in agent
     assert "no separate render step" in skill and "code-manifest usage" in skill
     assert "Run `code-manifest show" not in skill

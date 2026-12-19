@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .text import say
 
-FLOOR = json.loads((Path(__file__).parent / "data" / "floor.json").read_text())
+FLOOR = json.loads((Path(__file__).parent / "data" / "floor.json").read_text(encoding="utf-8"))
 _WORDS = re.compile(r"\b(" + "|".join(FLOOR["judgement_words"]) + r")\b", re.IGNORECASE)
 _CODE_KEYS = set(FLOOR["code_keys"])
 

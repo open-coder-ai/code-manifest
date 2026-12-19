@@ -25,7 +25,7 @@ from code_manifest.words import scan
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
-SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text())
+SCHEMA = json.loads((PLUGIN / "code_manifest" / "report_schema.json").read_text(encoding="utf-8"))
 BEFORE = "def guard(user):\n    if not user.is_authenticated:\n        return redirect('/login')\n    return user\n"
 AFTER = (
     "def guard(user):\n    if user.is_anonymous:\n        return redirect('/login')\n    return user\n\n\n"
@@ -199,7 +199,9 @@ def test_scan_finds_judgement_words_and_leaves_quoted_code_alone():
 
 def test_every_judgement_word_in_the_list_is_caught():
     """No word of the list slips through the scan, in any letter case."""
-    words = json.loads((PLUGIN / "code_manifest" / "data" / "floor.json").read_text())["judgement_words"]
+    words = json.loads((PLUGIN / "code_manifest" / "data" / "floor.json").read_text(encoding="utf-8"))[
+        "judgement_words"
+    ]
     for w in words:
         assert scan({"explanation": {"text": "It is " + w.upper() + " here."}}), w
 
@@ -289,7 +291,7 @@ def test_save_writes_a_valid_report_that_renders_without_a_verdict(repo, capsys)
     """Save checks and writes report.json; show renders a page with a summary line and no verdict tag."""
     path, base, head = repo
     assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
-    report = json.loads((run_dir(path) / "report.json").read_text())
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
     jsonschema.validate(report, SCHEMA)
     assert [c["label"] for c in report["counts"]] == ["Changed", "Added"] and report["run"]["head"] == head
     assert (
@@ -298,7 +300,7 @@ def test_save_writes_a_valid_report_that_renders_without_a_verdict(repo, capsys)
         and all(re.fullmatch(r"[0-9a-f]{12}", r["id"]) for r in report["rules"])
     )
     assert cli.main(["show", str(run_dir(path))]) == 0
-    html = (run_dir(path) / "report.html").read_text()
+    html = (run_dir(path) / "report.html").read_text(encoding="utf-8")
     assert "guard now tests user.is_anonymous" in html and "vtag" not in html and "Added" in html
     assert render_page(report) == html
     assert "functions explained" in capsys.readouterr().out
@@ -361,13 +363,13 @@ def test_save_reads_a_draft_only_from_the_run_folder(repo, tmp_path_factory):
     run = run_dir(path)
     good = write_draft(path, make_draft(guard_rule(base, head)))
     outside = tmp_path_factory.mktemp("d") / "draft-2.json"
-    outside.write_text(good.read_text())
+    outside.write_text(good.read_text(encoding="utf-8"), encoding="utf-8")
     link = run / "draft-3.json"
     link.symlink_to(outside)
     other = write_draft(path, make_draft(guard_rule(base, head)), "notes.json")
     sub = run / "sub"
     sub.mkdir()
-    (sub / "draft-4.json").write_text(good.read_text())
+    (sub / "draft-4.json").write_text(good.read_text(encoding="utf-8"), encoding="utf-8")
     for bad in (outside, link, other, sub / "draft-4.json", path / "draft-5.json", run / "report.json"):
         argv = ["save", str(run), "--repo", str(path), "--range", RANGE, "--from", str(bad)]
         assert cli.main(argv) == 1, bad
@@ -391,7 +393,7 @@ def test_launch_refuses_bad_inputs_and_prints_only_the_two_inputs(repo, tmp_path
     for bad in ("HEAD", "", "nosuch..HEAD", base + "..nosuch"):
         assert launch(path, bad) == 1, bad
     assert "git repository" in capsys.readouterr().err
-    template = (PLUGIN / "code_manifest" / "templates" / "explainer_launch.txt").read_text()
+    template = (PLUGIN / "code_manifest" / "templates" / "explainer_launch.txt").read_text(encoding="utf-8")
     assert set(re.findall(r"__([A-Z]+)__", template)) == {t.upper() for t in cli.LAUNCH_INPUTS}
     one, two = cli.launch_prompt("AAA", "BBB"), cli.launch_prompt("xx", "yyyy")
     assert one.replace("AAA", "").replace("BBB", "") == two.replace("xx", "").replace("yyyy", "")
@@ -410,13 +412,15 @@ def test_schema_command_prints_the_schema_and_docs(capsys):
 
 def test_skill_and_agent_files():
     """The skill passes two inputs; the explainer has read tools, a scoped Write and the floor; no verdict."""
-    skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text()
+    skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
     assert skill.startswith("---\nname: code-manifest\n")
     assert "never by this session" in skill and "code-manifest launch --repo REPO --range RANGE" in skill
     assert "Never write or edit a\n   draft or a report yourself" in skill
     for gone in ("baseline", "slot", "combine", "Hold", "Block"):
-        assert gone not in skill and gone not in (PLUGIN / "agents" / "explainer.md").read_text(), gone
-    agent = (PLUGIN / "agents" / "explainer.md").read_text()
+        assert gone not in skill and gone not in (PLUGIN / "agents" / "explainer.md").read_text(
+            encoding="utf-8"
+        ), gone
+    agent = (PLUGIN / "agents" / "explainer.md").read_text(encoding="utf-8")
     head = agent.split("---")[1]
     tools = [t.strip() for t in re.search(r"^tools: (.*)$", head, re.MULTILINE).group(1).split(",")]
     assert tools == [
@@ -439,7 +443,7 @@ def test_skill_and_agent_files():
 
 def test_readme_leads_with_the_explanation_and_states_the_limits():
     """The README opens with what the change does and says what it does not promise."""
-    readme = (ROOT / "README.md").read_text()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert readme.split("\n")[2].startswith("**What this change does, in plain English.**")
     assert "## What it does not promise" in readme and "gives no verdict" in readme
     assert (
@@ -449,8 +453,8 @@ def test_readme_leads_with_the_explanation_and_states_the_limits():
 
 def test_plugin_manifests():
     """The plugin and marketplace manifests name the plugin and point at this folder."""
-    plugin = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    plugin = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert plugin["name"] == "code-manifest"
     assert (
         market["plugins"][0]["name"] == plugin["name"]
@@ -484,7 +488,11 @@ def test_no_model_name_in_the_plugin_files():
 
 def test_the_removed_machinery_is_gone():
     """No approvals, baselines, Hold/Block, consistency voting or hash-signing code remains in the floor."""
-    code = " ".join(p.read_text() for p in (PLUGIN / "code_manifest").glob("*.py") if p.name != "render.py")
+    code = " ".join(
+        p.read_text(encoding="utf-8")
+        for p in (PLUGIN / "code_manifest").glob("*.py")
+        if p.name != "render.py"
+    )
     for gone in ("apply_baseline", "combine", "sha256", "baseline", "unsure", "egress"):
         assert gone not in code, gone
     assert not (PLUGIN / "code_manifest" / "compare.py").exists()
