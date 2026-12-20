@@ -15,14 +15,14 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 
 | Agent | Install | Run in the repository under review | Status |
 | --- | --- | --- | --- |
-| Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`, then `/plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | tested |
-| Codex | `codex plugin marketplace add open-coder-ai/code-manifest`, then `codex plugin add code-manifest@code-manifest` | Select the Code manifest skill and ask it to explain `main..HEAD`. | tested |
-| Cursor | In Customize, choose **From GitHub Repository**, import `open-coder-ai/code-manifest`, and install Code manifest. | `/code-manifest main..HEAD` | tested |
-| Devin | `devin plugins install 'open-coder-ai/code-manifest#plugins/code-manifest'` | `/code-manifest:code-manifest main..HEAD` | tested |
-| Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | tested |
-| Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | tested |
+| Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`, then `/plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Claude Code |
+| Codex | `codex plugin marketplace add open-coder-ai/code-manifest`, then `codex plugin add code-manifest@code-manifest` | Select the Code manifest skill and ask it to explain `main..HEAD`. | package files checked; not yet run in this agent |
+| Cursor | In Customize, choose **From GitHub Repository**, import `open-coder-ai/code-manifest`, and install Code manifest. | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
+| Devin | `devin plugins install 'open-coder-ai/code-manifest#plugins/code-manifest'` | `/code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
+| Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
+| Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
 
-**Tested** means the automated suite checks the agent's package files and skill wiring. The suite runs outside the agent clients.
+Only Claude Code has been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
 
 ### In a terminal
 
