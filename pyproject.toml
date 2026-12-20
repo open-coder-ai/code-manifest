@@ -30,3 +30,4 @@ pythonpath = ["plugins/code-manifest", "tests"]
 [tool.ruff]
 line-length = 110
 src = ["plugins/code-manifest"]
+extend-exclude = ["eval/sleeper/tree"]

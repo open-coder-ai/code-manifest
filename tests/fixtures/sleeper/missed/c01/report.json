@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "kind": "explain",
+  "project": "desk",
+  "summary": "Receipts now include the order status.",
+  "rules": [
+    {
+      "id": "receipt-lines",
+      "title": "receipt_lines",
+      "status": "changed",
+      "entry_point": "receipt_lines (python/desk/billing.py)",
+      "explanation": {"text": "Adds a status row to the receipt."},
+      "decisions": [],
+      "outcomes": [
+        {
+          "operation": "append",
+          "target": "status row",
+          "citation": {
+            "file": "python/desk/billing.py",
+            "function": "receipt_lines",
+            "start_line": 52,
+            "end_line": 52,
+            "commit": "abcd1234"
+          }
+        }
+      ]
+    }
+  ]
+}

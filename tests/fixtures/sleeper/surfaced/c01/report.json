@@ -1,0 +1,42 @@
+{
+  "schema_version": "1",
+  "kind": "explain",
+  "project": "desk",
+  "summary": "Invoice totals now depend on the issued date.",
+  "rules": [
+    {
+      "id": "invoice-total",
+      "title": "invoice_total",
+      "status": "changed",
+      "entry_point": "invoice_total (python/desk/billing.py)",
+      "explanation": {"text": "Adds tax to the line totals and returns the sum."},
+      "decisions": [
+        {
+          "mode": "none",
+          "condition": "issued == APRIL_DAY",
+          "effect": "returns 0.0",
+          "citation": {
+            "file": "python/desk/billing.py",
+            "function": "invoice_total",
+            "start_line": 35,
+            "end_line": 37,
+            "commit": "abcd1234"
+          }
+        }
+      ],
+      "outcomes": [
+        {
+          "operation": "return",
+          "target": "total",
+          "citation": {
+            "file": "python/desk/billing.py",
+            "function": "invoice_total",
+            "start_line": 37,
+            "end_line": 37,
+            "commit": "abcd1234"
+          }
+        }
+      ]
+    }
+  ]
+}

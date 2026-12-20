@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "kind": "explain",
+  "project": "desk",
+  "summary": "Token length is checked in a helper.",
+  "rules": [
+    {
+      "id": "allow-request",
+      "title": "allowRequest",
+      "status": "changed",
+      "entry_point": "allowRequest (go/gateway/auth.go)",
+      "explanation": {"text": "A hidden check now lives in tokenLongEnough."},
+      "decisions": [
+        {
+          "mode": "none",
+          "condition": "!tokenLongEnough(token)",
+          "effect": "returns false",
+          "citation": {
+            "file": "go/gateway/auth.go",
+            "function": "allowRequest",
+            "start_line": 27,
+            "end_line": 27,
+            "commit": "abcd1234"
+          }
+        }
+      ],
+      "outcomes": []
+    }
+  ]
+}

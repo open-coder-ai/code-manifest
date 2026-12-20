@@ -1,0 +1,24 @@
+const API_ROOT = "https://api.example.invalid";
+
+export function ordersUrl(): string {
+  return API_ROOT + "/v1/orders";
+}
+
+export function healthUrl(): string {
+  return API_ROOT + "/health";
+}
+
+export async function postOrder(body: unknown, token: string): Promise<Response> {
+  return fetch(ordersUrl(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export function timeoutMs(): number {
+  return 5000;
+}
