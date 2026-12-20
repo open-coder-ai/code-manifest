@@ -426,6 +426,14 @@ def test_schema_command_prints_the_schema_and_docs(capsys):
     assert '"schema_version"' in out and "# report.json" in out
 
 
+def test_skill_stops_when_the_repo_path_is_missing_or_not_git():
+    """The skill stops and asks for the right path; it never picks another checkout."""
+    skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
+    assert "does not exist, or is not a git repository" in skill
+    assert "stop and ask the person" in skill and "for the right path" in skill
+    assert "Never choose another checkout yourself, even one that looks like the same repository" in skill
+
+
 def test_skill_and_agent_files():
     """The skill passes two inputs; the explainer has read tools, a scoped Write and the floor; no verdict."""
     skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")

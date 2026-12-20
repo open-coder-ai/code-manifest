@@ -208,8 +208,8 @@ def decisions_html(decisions: list | None, repo: dict) -> str:
     return fill("decisions.html", items="".join(items))
 
 
-def outcomes_html(outcomes: list | None, repo: dict) -> str:
-    """The Changes line of a function."""
+def outcomes_html(outcomes: list | None, repo: dict, *, before: bool = False) -> str:
+    """The outcomes line of a function, labelled so the before list and the current list stay apart."""
     if not outcomes:
         return ""
     parts = []
@@ -218,8 +218,11 @@ def outcomes_html(outcomes: list | None, repo: dict) -> str:
         if o.get("citation"):
             part += fill("at_cite.html", cite=cite(o["citation"], repo))
         parts.append(part)
-    # Only a return hands back a value; any other operation changes something, so it is a change.
-    label = "Result:" if all(o.get("operation") == "return" for o in outcomes) else "Changes:"
+    if before:
+        label = "Did before:"
+    else:
+        # Only a return hands back a value; any other operation changes something, so it is a change.
+        label = "Result:" if all(o.get("operation") == "return" for o in outcomes) else "Changes:"
     return fill("changes.html", label=esc(label), content="; ".join(parts))
 
 
@@ -232,7 +235,7 @@ def before_html(before: dict | None, repo: dict) -> str:
         "before.html",
         text=esc(item.get("text")),
         decisions=decisions_html(before.get("decisions"), repo),
-        changes=outcomes_html(before.get("outcomes"), repo),
+        changes=outcomes_html(before.get("outcomes"), repo, before=True),
     )
 
 
@@ -262,6 +265,31 @@ def slug(name: str) -> str:
 def _plural(n: int, word: str) -> str:
     """n word, with an s unless n is 1."""
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def rule_file(rule: dict) -> str:
+    """The file a rule belongs to: the path in its entry point, else its area."""
+    entry = rule.get("entry_point") or ""
+    if entry.endswith(")") and "(" in entry:
+        return entry.rsplit("(", 1)[-1][:-1]
+    return area_of(rule)
+
+
+def is_python_rule(rule: dict) -> bool:
+    """True when the rule's file is a Python .py file."""
+    return rule_file(rule).endswith(".py")
+
+
+def area_count(rules: list[dict]) -> str:
+    """The per-file header count: functions for Python, regions otherwise, both when mixed."""
+    functions = sum(1 for rule in rules if is_python_rule(rule))
+    regions = len(rules) - functions
+    parts = []
+    if functions:
+        parts.append(_plural(functions, "function"))
+    if regions:
+        parts.append(_plural(regions, "region"))
+    return ", ".join(parts)
 
 
 SPLIT_ABOVE = 150
@@ -328,7 +356,7 @@ def functions_section(report: dict, repo: dict) -> str:
                 id=esc("area-" + slug(name)),
                 open="" if is_test_area(name) else " open",
                 name=esc(name),
-                meta=esc(_plural(len(rules), "function")),
+                meta=esc(area_count(rules)),
                 caps=caps,
             )
         )

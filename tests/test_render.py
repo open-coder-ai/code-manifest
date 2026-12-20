@@ -467,6 +467,49 @@ def test_return_only_outcomes_are_a_result_and_side_effects_are_changes():
     assert "Changes:" in text and "Result:" not in text
 
 
+def test_before_outcomes_and_current_outcomes_use_different_labels():
+    """A rule's before outcomes say Did before; its current outcomes keep Result or Changes."""
+    ret = [{"operation": "return", "target": "x", "citation": CITE}]
+    write = [{"operation": "write", "target": "log", "citation": CITE}]
+    returned = soup_of(
+        render(one_rule(before={"explanation": {"text": "was"}, "outcomes": ret}, outcomes=ret))
+    ).get_text()
+    assert "Did before:" in returned and "Result:" in returned
+    changed = soup_of(
+        render(one_rule(before={"explanation": {"text": "was"}, "outcomes": write}, outcomes=write))
+    ).get_text()
+    assert "Did before:" in changed and "Changes:" in changed
+    assert changed.index("Did before:") < changed.index("Changes:")
+
+
+def test_file_header_counts_functions_regions_and_mixed_kinds():
+    """A Python file header counts functions; another text file counts regions; a mixed group counts both."""
+    import copy
+
+    def headed(area, entry, n):
+        rule = copy.deepcopy(minimal()["rules"][0])
+        rule.update(id=f"r{n}", area=area, entry_point=entry)
+        return rule
+
+    report = minimal()
+    report["rules"] = [
+        headed("m.py", "f (m.py)", 0),
+        headed("app.go", "guard (app.go)", 1),
+        headed("mixed", "f (lib.py)", 2),
+        headed("mixed", "region (lib.go)", 3),
+        headed("one.go", "only (one.go)", 4),
+    ]
+    soup = soup_of(render(report))
+    counts = {
+        g.select_one(".aname").get_text(): g.select_one(".ameta").get_text()
+        for g in soup.select("details.area")
+    }
+    assert counts["m.py"] == "1 function"
+    assert counts["app.go"] == "1 region"
+    assert counts["one.go"] == "1 region"
+    assert counts["mixed"] == "1 function, 1 region"
+
+
 def test_test_files_come_last_and_start_collapsed_but_stay_listed():
     """Source areas come first and open; test areas come last, collapsed, and every function is still there."""
     import copy
