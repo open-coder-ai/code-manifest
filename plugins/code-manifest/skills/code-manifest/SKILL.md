@@ -14,6 +14,8 @@ gives no verdict and does not claim to catch every change.
 1. Settle two inputs and nothing else:
    - `REPO`: the absolute repository path;
    - `RANGE`: `BASE..HEAD`, the commits the change covers.
+   If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
+   for the right path. Never choose another checkout yourself, even one that looks like the same repository.
 2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
    that is not a git repository and a range git cannot resolve.
 3. Start a fresh, write-capable agent using the current host's delegation feature:
