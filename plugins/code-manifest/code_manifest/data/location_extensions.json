@@ -1,0 +1,7 @@
+{
+  "extensions": [
+    "py", "go", "ts", "tsx", "js", "jsx", "java", "kt", "rb", "rs",
+    "c", "h", "cpp", "cs", "php", "swift", "scala", "sh", "sql",
+    "yaml", "yml", "json", "toml", "md", "txt", "html", "css"
+  ]
+}

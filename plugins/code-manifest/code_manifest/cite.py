@@ -14,9 +14,14 @@ from .text import say
 
 _SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
 _CONTEXT_LINES = _SYNTAX["context_lines"]
+_LOCATION_EXTENSIONS = frozenset(
+    json.loads((Path(__file__).parent / "data" / "location_extensions.json").read_text(encoding="utf-8"))[
+        "extensions"
+    ]
+)
 # A file token with an extension, then :N or line/lines N. A file name with no line number is allowed.
 _PLAIN_LOCATION = re.compile(
-    r"[^\s]*\.[A-Za-z][A-Za-z0-9]*(?::\d+|\s+lines?\s+\d+)",
+    r"(?P<token>[^\s]*\.(?P<ext>[A-Za-z][A-Za-z0-9]*))(?::\d+|\s+lines?\s+\d+)",
     re.IGNORECASE,
 )
 
@@ -58,6 +63,17 @@ def _section_label(index: int, section: dict) -> str:
     return label + ' "' + heading + '"' if heading else label
 
 
+def _has_plain_location(text: str) -> bool:
+    """True when text holds a source or text file location that is not part of a URL."""
+    for match in _PLAIN_LOCATION.finditer(text):
+        token = match.group("token")
+        if "://" in token:
+            continue
+        if match.group("ext").lower() in _LOCATION_EXTENSIONS:
+            return True
+    return False
+
+
 def plain_location_problems(report: dict) -> list[str]:
     """Refuse file-and-line locations written as plain text in table cells or text sections."""
     problems = []
@@ -77,7 +93,7 @@ def plain_location_problems(report: dict) -> list[str]:
         label = _section_label(index, section)
         for value in texts:
             for text in _plain_strings(value):
-                if _PLAIN_LOCATION.search(text):
+                if _has_plain_location(text):
                     problems.append(say("problem_plain_location", section=label, text=repr(text)))
     return problems
 

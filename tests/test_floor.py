@@ -736,6 +736,20 @@ def test_save_allows_a_file_name_without_a_line_number(repo):
     assert save(path, _draft_with_section(base, head, section), base, head) == 0
 
 
+def test_save_allows_a_host_with_a_port(repo):
+    """A host and port in reach text is not treated as a file location."""
+    path, base, head = repo
+    section = {"type": "text", "heading": "Notes", "text": "posts to collect.example.invalid:443"}
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
+def test_save_allows_a_url_with_a_port(repo):
+    """A URL with a port is not treated as a file location."""
+    path, base, head = repo
+    section = {"type": "text", "heading": "Notes", "text": "https://example.invalid:8443/x"}
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
 def test_save_allows_a_cite_object_in_a_table_cell(repo):
     """A table cell may hold a cite object."""
     path, base, head = repo
