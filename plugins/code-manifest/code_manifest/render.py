@@ -12,6 +12,9 @@ from urllib.parse import quote, urlparse
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 _TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
 _templates: dict[str, str] = {}
+_OUTCOME_OPENERS = set(
+    json.loads((Path(__file__).parent / "data" / "outcome_openers.json").read_text(encoding="utf-8"))
+)
 
 
 class ReportError(ValueError):
@@ -208,13 +211,24 @@ def decisions_html(decisions: list | None, repo: dict) -> str:
     return fill("decisions.html", items="".join(items))
 
 
+def outcome_target(target: object) -> str:
+    """The outcome target, with a common opening word lower-cased and every other capital kept."""
+    text = "" if target is None else str(target)
+    if not text:
+        return text
+    word, sep, rest = text.partition(" ")
+    if word.lower() in _OUTCOME_OPENERS:
+        word = word.lower()
+    return word + sep + rest
+
+
 def outcomes_html(outcomes: list | None, repo: dict, *, before: bool = False) -> str:
     """The outcomes line of a function, labelled so the before list and the current list stay apart."""
     if not outcomes:
         return ""
     parts = []
     for o in outcomes:
-        part = esc(" ".join(x for x in (o.get("operation"), o.get("target")) if x))
+        part = esc(" ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x))
         if o.get("citation"):
             part += fill("at_cite.html", cite=cite(o["citation"], repo))
         parts.append(part)
@@ -241,6 +255,9 @@ def before_html(before: dict | None, repo: dict) -> str:
 
 def rule_html(rule: dict, repo: dict) -> str:
     """One changed function: now, before, example, conditions, outcomes."""
+    decisions = decisions_html(rule.get("decisions"), repo)
+    if rule.get("before") and decisions:
+        decisions = fill("now.html") + decisions
     return fill(
         "rule.html",
         id=esc(rule["id"]),
@@ -249,7 +266,7 @@ def rule_html(rule: dict, repo: dict) -> str:
         explanation=labelled_p("explanation.html", rule.get("explanation")),
         before=before_html(rule.get("before"), repo),
         example=labelled_p("example.html", rule.get("example")),
-        decisions=decisions_html(rule.get("decisions"), repo),
+        decisions=decisions,
         changes=outcomes_html(rule.get("outcomes"), repo),
     )
 

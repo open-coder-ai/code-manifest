@@ -565,3 +565,58 @@ def test_sample_page_with_one_skipped_file():
         "<ul>\n<li><code>vendor/a&amp;b.js</code> (matches vendor/**)</li>\n</ul>\n</div>\n"
     )
     assert render(report) == golden.replace(footer, skipped + footer)
+
+
+def test_a_changed_rule_labels_the_current_conditions_now():
+    """A Changed rule with a before block puts Now: after Did before: and ahead of the current conditions."""
+    html = render(
+        one_rule(
+            before={
+                "explanation": {"text": "was"},
+                "decisions": [{"mode": "none", "condition": "old_check", "citation": CITE}],
+                "outcomes": [{"operation": "write", "target": "log", "citation": CITE}],
+            },
+            decisions=[{"mode": "none", "condition": "new_check", "citation": CITE}],
+            outcomes=[{"operation": "write", "target": "log", "citation": CITE}],
+        )
+    )
+    text = soup_of(html).get_text()
+    assert "Now:" in text
+    assert text.index("Did before:") < text.index("Now:") < text.index("new_check")
+
+
+def test_a_rule_without_a_before_block_has_no_now_label():
+    """A rule with no before block renders with no Now: label."""
+    html = render(
+        one_rule(
+            decisions=[{"mode": "none", "condition": "new_check", "citation": CITE}],
+            outcomes=[{"operation": "write", "target": "log", "citation": CITE}],
+        )
+    )
+    assert "Now:" not in soup_of(html).get_text()
+
+
+@pytest.mark.parametrize(
+    ("target", "shown"),
+    [
+        ("All Git output", "all Git output"),
+        ("An inspection error", "an inspection error"),
+        ("Git output", "Git output"),
+        ("NUL byte", "NUL byte"),
+    ],
+)
+def test_outcome_targets_lowercase_only_common_opening_words(target, shown):
+    """Common opening words lose their capital; names such as Git and NUL keep theirs."""
+    before = render(
+        one_rule(
+            before={
+                "explanation": {"text": "was"},
+                "outcomes": [{"operation": "read", "target": target, "citation": CITE}],
+            },
+            outcomes=[{"operation": "read", "target": target, "citation": CITE}],
+        )
+    )
+    text = soup_of(before).get_text()
+    assert f"read {shown}" in text
+    if shown != target:
+        assert f"read {target}" not in text

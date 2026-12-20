@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from .text import say
 from .words import scan
 
 SCHEMA = json.loads((Path(__file__).parent / "report_schema.json").read_text(encoding="utf-8"))
+OUTPUT_GITIGNORE = json.loads(
+    (Path(__file__).parent / "data" / "output_gitignore.json").read_text(encoding="utf-8")
+)["text"]
 LAUNCH_INPUTS = ("repo", "range")
 
 
@@ -38,6 +42,34 @@ def input_problems(repo: str, range_: str) -> list[str]:
 def run_dir(repo: str) -> Path:
     """The one folder the floor writes: REPO/.code-manifest/run."""
     return Path(repo).resolve() / ".code-manifest" / "run"
+
+
+def ensure_output_gitignore(manifest_dir: Path) -> None:
+    """Write REPO/.code-manifest/.gitignore once so git status stays clear of the report folder.
+
+    An existing file is left as it is. A symlink is left alone and is not followed.
+    """
+    path = Path(manifest_dir) / ".gitignore"
+    if path.is_symlink() or path.exists():
+        return
+    Path(manifest_dir).mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags, 0o644)
+    except FileExistsError:
+        return
+    except OSError:
+        if path.is_symlink() or path.exists():
+            return
+        raise
+    try:
+        os.write(fd, OUTPUT_GITIGNORE.encode("utf-8"))
+    finally:
+        os.close(fd)
 
 
 def out_problem(out: str, repo: str) -> str | None:
@@ -75,6 +107,7 @@ def counts(report: dict) -> list[dict]:
 def write_report(path: Path, report: dict) -> None:
     """Write a report as UTF-8 with LF line endings on every platform."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_output_gitignore(path.parent.parent)
     path.write_bytes((json.dumps(report, indent=1) + "\n").encode("utf-8"))
 
 
@@ -140,6 +173,7 @@ def show(out: str) -> int:
     for old in Path(out).glob("report-*.html"):  # file pages left by an earlier, larger run
         if old.name not in pages:
             old.unlink()
+    ensure_output_gitignore(Path(out).resolve().parent)
     for name, page in pages.items():
         (Path(out) / name).write_bytes(page.encode("utf-8"))
     print("report.html" + (f" and {len(pages) - 1} file pages" if len(pages) > 1 else ""), "written")
