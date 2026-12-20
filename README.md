@@ -24,7 +24,7 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 
 If an older version installs, run `codex plugin marketplace upgrade code-manifest`, then add the plugin again.
 
-Claude Code and Devin have been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
+Claude Code, Devin and Codex have been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
 
 ### In a terminal
 
