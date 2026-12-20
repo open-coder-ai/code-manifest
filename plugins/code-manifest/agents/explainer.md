@@ -8,6 +8,8 @@ You explain what a change does, in plain English, for a person who has not read 
 repository and the range in your prompt and no other input. Read the code yourself; do not look for specs, task
 text or commit messages to explain it. Another explainer may be working on other code; you cannot see its work.
 
+Use your host's file-writing tool where these instructions say Write, and its shell tool where they say Bash.
+
 ## What to find out
 
 Run `code-manifest changed REPO RANGE` first. It prints the base and head commits, the changed Python functions

@@ -8,12 +8,23 @@ from pathlib import Path
 
 import pytest
 
+from code_manifest import cli
+
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
 # The folder name is spelled in two parts so the repository-wide model-name scan does not trip on it.
 META = ".claude" + "-plugin"
 META_PLUGIN = "plugins/code-manifest/" + META + "/plugin.json"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+SKILL = "skills/code-manifest/SKILL.md"
+AGENT_PACKAGES = [
+    (META + "/plugin.json", META + "/marketplace.json", "code-manifest:explainer"),
+    (".codex-plugin/plugin.json", ".agents/plugins/marketplace.json", "with context forking off"),
+    (".cursor-plugin/plugin.json", ".cursor-plugin/marketplace.json", "`code-manifest-explainer` subagent"),
+    (".devin-plugin/plugin.json", None, "`subagent_general` profile"),
+    (".factory-plugin/plugin.json", ".factory-plugin/marketplace.json", "`subagent_type` `worker`"),
+    ("kimi.plugin.json", None, "`coder` subagent"),
+]
 
 
 def load(rel):
@@ -53,6 +64,54 @@ def test_skill_and_agent_are_where_the_plugin_loader_looks():
     )
     assert skill["name"] == "code-manifest" and skill["description"]
     assert agent["name"] == "explainer" and agent["description"] and agent["tools"]
+
+
+@pytest.mark.parametrize(("manifest_path", "marketplace_path", "handoff"), AGENT_PACKAGES)
+def test_agent_package(manifest_path, marketplace_path, handoff):
+    """Each package identifies the same release and exposes the skill and its host's handoff."""
+    plugin = load(PLUGIN.relative_to(ROOT) / manifest_path)
+    canonical = load(META_PLUGIN)
+    assert plugin["name"] == "code-manifest"
+    assert plugin["version"] == canonical["version"]
+    assert plugin["description"] == canonical["description"]
+    if marketplace_path:
+        market = load(marketplace_path)
+        (entry,) = market["plugins"]
+        assert market["name"] == entry["name"] == plugin["name"]
+        source = entry["source"]
+        if marketplace_path == ".agents/plugins/marketplace.json":
+            assert source["source"] == "local"
+            assert entry["policy"] == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
+            source = source["path"]
+        assert source == "./plugins/code-manifest"
+        assert (ROOT / source / manifest_path).is_file()
+
+    skill_dir = PLUGIN / plugin.get("skills", "skills")
+    (skill_file,) = skill_dir.glob("*/SKILL.md")
+    assert skill_file == PLUGIN / SKILL
+    assert front(skill_file.relative_to(ROOT))["name"] == plugin["name"]
+    skill = skill_file.read_text(encoding="utf-8")
+    assert "code-manifest launch --repo REPO --range RANGE" in skill
+    assert "code-manifest save" in skill
+    assert handoff in skill
+
+
+def test_cursor_package_has_a_write_capable_explainer():
+    plugin = load(PLUGIN.relative_to(ROOT) / ".cursor-plugin/plugin.json")
+    (agent_file,) = (PLUGIN / plugin["agents"]).glob("*.md")
+    agent = front(agent_file.relative_to(ROOT))
+    assert agent["name"] == "code-manifest-explainer"
+    assert agent.get("readonly", "false") == "false"
+
+
+def test_launch_and_agent_have_identical_explainer_instructions():
+    """The agent's body mirrors the packaged instructions printed by launch."""
+    agent = (PLUGIN / "agents/explainer.md").read_text(encoding="utf-8")
+    _, _, agent_body = agent.partition("\n---\n\n")
+    header, _, instructions = cli.launch_prompt("test-repo", "base..head").partition("\n\n")
+    assert "Repository: test-repo\nRange: base..head\n" in header
+    assert "## Explain, never judge" in instructions and "## Save" in instructions
+    assert instructions == agent_body
 
 
 def test_bin_command_is_runnable_on_every_platform():

@@ -21,7 +21,7 @@ LAUNCH_INPUTS = ("repo", "range")
 
 
 def launch_prompt(repo: str, range_: str) -> str:
-    """The whole prompt for the explainer: the repository and the range, nothing else."""
+    """The whole explainer prompt, with only the repository and range as inputs."""
     return fill("explainer_launch.txt", repo=repo, range=range_)
 
 
