@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
   <title id="t">code-manifest: What does this change really do?</title>
-  <desc id="d">Cover for code-manifest, a Claude Code plugin. Headline: What does this change really do? It explains changes to Python functions in plain English. Added, Changed and Removed describe functions. Unchanged refers to behaviour. The example shows the guard function and a citation to m.py, lines 2 and 3.</desc>
+  <desc id="d">Cover for code-manifest, a plugin for coding agents. Headline: What does this change really do? It explains changed functions and regions in plain English. Added, Changed and Removed describe functions. Unchanged refers to behaviour. The example shows the guard function and a citation to m.py, lines 2 and 3.</desc>
   <defs>
     <style>
       .sans{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
@@ -9,10 +9,10 @@
   </defs>
   <rect width="1280" height="440" fill="#111826"/>
   <rect width="10" height="440" fill="#2dd4bf"/>
-  <text x="64" y="82" class="mono" font-size="15" letter-spacing="3" fill="#2dd4bf" font-weight="600">A CLAUDE CODE PLUGIN</text>
+  <text x="64" y="82" class="mono" font-size="15" letter-spacing="3" fill="#2dd4bf" font-weight="600">A PLUGIN FOR CODING AGENTS</text>
   <text x="64" y="138" class="mono" font-size="30" fill="#e6edf4" font-weight="600">code-manifest</text>
   <text x="64" y="206" class="sans" font-size="44" font-weight="700" fill="#ffffff">What does this change <tspan fill="#2dd4bf">really do</tspan>?</text>
-  <text x="64" y="252" class="sans" font-size="18" fill="#c3ccd8">Compare what Python functions did before with what they do now.</text>
+  <text x="64" y="252" class="sans" font-size="18" fill="#c3ccd8">Compare what changed code did before with what it does now.</text>
   <text x="64" y="280" class="sans" font-size="18" fill="#c3ccd8">Follow citations to the code and decide what needs a closer look.</text>
   <g class="sans" font-size="17" font-weight="600">
     <rect x="64" y="310" width="112" height="40" rx="12" fill="none" stroke="#6ee7a8" stroke-width="2"/>
