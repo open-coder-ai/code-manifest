@@ -54,14 +54,22 @@ def _blob_is_text(repo: str, oid: str) -> bool | None:
     """True when the blob has no NUL in its first 8000 bytes; None when that side is absent."""
     if set(oid) <= {"0"}:
         return None
-    done = subprocess.run(
+    proc = subprocess.Popen(
         ["git", "-C", repo, "cat-file", "-p", oid],
-        capture_output=True,
-        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
     )
-    if done.returncode:
+    stdout = proc.stdout
+    try:
+        prefix = stdout.read(8000) if stdout else b""
+    finally:
+        if stdout:
+            stdout.close()
+        proc.wait()
+    # Closing stdout after 8000 bytes can make Git exit non-zero on a large blob.
+    if proc.returncode and len(prefix) < 8000:
         raise InspectionError("git cat-file could not read a changed file.")
-    return b"\0" not in done.stdout[:8000]
+    return b"\0" not in prefix
 
 
 def _binary_skip_reason(repo: str, old: str, new: str) -> str:
@@ -101,7 +109,7 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
     while records and records[0].startswith(":"):
         old_mode, new_mode, old, new, status = records.popleft()[1:].split()
         file = records.popleft()
-        blobs[file] = old, new, status
+        blobs[file] = old, new, status, old_mode, new_mode
         if file == ".gitattributes" or file.endswith("/.gitattributes"):
             result.attributes_changed = True
         if not file.endswith(".py"):
@@ -113,7 +121,11 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
     files = {}
     for row in records:
         added, _, file = row.split("\t", 2)
-        old, new, status = blobs[file]
+        old, new, status, old_mode, new_mode = blobs[file]
+        # Gitlink ids are submodule commits, not blobs in this repository.
+        if "160000" in (old_mode, new_mode):
+            result.skipped.append({"file": file, "reason": "submodule"})
+            continue
         if added == "-":
             result.skipped.append({"file": file, "reason": _binary_skip_reason(repo, old, new)})
             continue

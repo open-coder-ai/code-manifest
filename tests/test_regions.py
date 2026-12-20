@@ -231,6 +231,91 @@ def test_nul_bytes_still_skip_as_binary(tmp_path, capsys):
     assert "Skipped blob.bin (binary)." in output.err
 
 
+def test_large_gitattributes_binary_skips_as_binary(tmp_path, capsys):
+    blob = b"\x00" + b"x" * (5 * 1024 * 1024)
+    attrs = "asset.bin binary\n"
+    base, head = commit_pair(
+        tmp_path,
+        {"asset.bin": blob, ".gitattributes": attrs},
+        {"asset.bin": blob + b"y", ".gitattributes": attrs},
+    )
+    output = floor("changed", tmp_path, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["regions"] == []
+    assert impact["skipped"] == [{"file": "asset.bin", "reason": "binary"}]
+    assert "Skipped asset.bin (binary)." in output.err
+
+
+def test_submodule_commit_change_is_skipped(tmp_path, capsys, monkeypatch):
+    lib = tmp_path / "lib"
+    parent = tmp_path / "parent"
+    lib.mkdir()
+    parent.mkdir()
+    git(lib, "init", "-q")
+    (lib / "readme.txt").write_text("one\n")
+    git(lib, "add", "-A")
+    git(lib, "commit", "-qm", "one")
+    git(parent, "init", "-q")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(parent),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            lib.resolve().as_posix(),
+            "vendor",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    git(parent, "commit", "-qm", "base")
+    base = git(parent, "rev-parse", "HEAD")
+    vendor = parent / "vendor"
+    (vendor / "readme.txt").write_text("two\n")
+    git(vendor, "add", "-A")
+    git(vendor, "commit", "-qm", "two")
+    git(parent, "add", "vendor")
+    git(parent, "commit", "-qm", "head")
+    head = git(parent, "rev-parse", "HEAD")
+    submodule_oids = {
+        git(parent, "rev-parse", "HEAD~1:vendor"),
+        git(parent, "rev-parse", "HEAD:vendor"),
+    }
+    seen = []
+    real_popen = subprocess.Popen
+    real_run = subprocess.run
+
+    def track_popen(cmd, *args, **kwargs):
+        seen.append(cmd)
+        return real_popen(cmd, *args, **kwargs)
+
+    def track_run(cmd, *args, **kwargs):
+        seen.append(cmd)
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", track_popen)
+    monkeypatch.setattr(subprocess, "run", track_run)
+    output = floor("changed", parent, base, head, capsys)
+    impact = json.loads(output.out)
+    assert impact["regions"] == []
+    assert impact["skipped"] == [{"file": "vendor", "reason": "submodule"}]
+    assert "Skipped vendor (submodule)." in output.err
+    assert save(parent, draft(), base, head) == 0
+    assert not any(
+        "cat-file" in cmd and any(oid in cmd for oid in submodule_oids)
+        for cmd in seen
+        if isinstance(cmd, list)
+    )
+
+
 def test_range_that_adds_gitattributes_warns_and_lists_the_file(tmp_path, capsys):
     js = "export function n() { return 1; }\n"
     base, head = commit_pair(
