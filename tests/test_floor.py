@@ -642,3 +642,51 @@ def test_a_citation_may_cover_the_decorators_of_the_function(tmp_path):
         ]
     }
     assert any("not inside the function test_a" in p for p in check_report(wrong, str(tmp_path), *full))
+
+
+def test_save_hides_the_output_folder_from_git_status(repo):
+    """A normal save writes .code-manifest/.gitignore so git status lists nothing under that folder."""
+    path, base, head = repo
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    status = git(path, "status", "--porcelain")
+    assert ".code-manifest" not in status
+    assert (path / ".code-manifest" / ".gitignore").read_bytes() == b"*\n"
+
+
+def test_save_leaves_an_existing_output_gitignore_unchanged(repo):
+    """A pre-existing .code-manifest/.gitignore keeps its own bytes."""
+    path, base, head = repo
+    custom = b"keep this ignore list\n"
+    (path / ".code-manifest").mkdir()
+    gitignore = path / ".code-manifest" / ".gitignore"
+    gitignore.write_bytes(custom)
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    assert gitignore.read_bytes() == custom
+
+
+def test_save_does_not_create_or_change_the_repo_gitignore(repo):
+    """The repository's own .gitignore is neither created nor modified."""
+    path, base, head = repo
+    assert not (path / ".gitignore").exists()
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    assert not (path / ".gitignore").exists()
+    original = b"secret.txt\n"
+    (path / ".gitignore").write_bytes(original)
+    git(path, "add", ".gitignore")
+    git(path, "commit", "-q", "-m", "ignore")
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    assert (path / ".gitignore").read_bytes() == original
+
+
+@pytest.mark.skipif(os.name == "nt", reason="creating a symlink is a POSIX check; skipped on Windows")
+def test_save_does_not_follow_a_symlinked_output_gitignore(repo, tmp_path_factory):
+    """A symlinked .code-manifest/.gitignore is left alone and its target stays unchanged."""
+    path, base, head = repo
+    target = tmp_path_factory.mktemp("gitignore-target") / "outside"
+    target.write_bytes(b"original target\n")
+    (path / ".code-manifest").mkdir()
+    link = path / ".code-manifest" / ".gitignore"
+    link.symlink_to(target)
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    assert link.is_symlink()
+    assert target.read_bytes() == b"original target\n"
