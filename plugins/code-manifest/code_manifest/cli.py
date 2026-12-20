@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from .changes import InspectionError, inspect_range
-from .cite import check_report
+from .cite import check_report, plain_location_problems
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
 from .render import ReportError, fill, render_pages
@@ -125,7 +125,10 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         ]
     changes = inspect_range(repo, base, head)
     problems = (
-        schema_problems(report) + scan(report) + check_report(report, repo, base, head, changes.regions)
+        schema_problems(report)
+        + scan(report)
+        + check_report(report, repo, base, head, changes.regions)
+        + plain_location_problems(report)
     )
     if not problems:
         report["counts"] = counts(report)
