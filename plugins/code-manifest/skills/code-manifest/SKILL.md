@@ -26,6 +26,11 @@ gives no verdict and does not claim to catch every change.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
 
+   If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
+   `launch` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`. Only if
+   the host has no fresh subagent with write and shell access, fall back to printing the prompt for the
+   person to paste.
+
    Give it the entire `launch` output as its whole task prompt. Do not add the conversation, the task, a spec,
    commit messages or any hint. That the prompt equals the `launch` output is a convention; the plugin cannot
    enforce it. If the host lacks a fresh subagent with write and shell access, print the entire prompt and ask

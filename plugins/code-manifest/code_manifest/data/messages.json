@@ -15,5 +15,6 @@
   "input_range": "The range __RANGE__ must be BASE..HEAD and both must resolve to commits in the repository.",
   "out_outside": "__OUT__ is not allowed; save writes only to __ALLOWED__ inside the repository.",
   "draft_outside": "__PATH__ is not allowed; drafts are read only from .code-manifest/run/draft-*.json inside the repository.",
-  "problem_cite_commit": "__PATH__: cites commit __COMMIT__, but must cite the __WHICH__ commit __WANT__."
+  "problem_cite_commit": "__PATH__: cites commit __COMMIT__, but must cite the __WHICH__ commit __WANT__.",
+  "problem_plain_location": "__SECTION__: __TEXT__ is a file-and-line location outside a cite object; use a cite object."
 }

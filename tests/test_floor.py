@@ -690,3 +690,73 @@ def test_save_does_not_follow_a_symlinked_output_gitignore(repo, tmp_path_factor
     assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
     assert link.is_symlink()
     assert target.read_bytes() == b"original target\n"
+
+
+def _draft_with_section(base, head, section):
+    """A valid draft plus one extra section."""
+    draft = make_draft(guard_rule(base, head), audit_rule(head))
+    draft["sections"].append(section)
+    return draft
+
+
+def test_save_refuses_a_plain_location_in_a_table_cell(repo, capsys):
+    """A table cell that names a file and lines as plain text is refused."""
+    path, base, head = repo
+    section = {
+        "type": "table",
+        "heading": "Where",
+        "columns": ["Place"],
+        "rows": [["changes.py lines 57-72"]],
+    }
+    assert save(path, _draft_with_section(base, head, section), base, head) == 1
+    err = capsys.readouterr().err
+    assert "changes.py lines 57-72" in err and "cite object" in err
+    assert not (run_dir(path) / "report.json").exists()
+
+
+def test_save_refuses_a_plain_location_in_a_text_section(repo, capsys):
+    """A text section that names a file and line as plain text is refused."""
+    path, base, head = repo
+    section = {"type": "text", "heading": "Notes", "text": "cli.py:40"}
+    assert save(path, _draft_with_section(base, head, section), base, head) == 1
+    err = capsys.readouterr().err
+    assert "cli.py:40" in err and "cite object" in err
+    assert not (run_dir(path) / "report.json").exists()
+
+
+def test_save_allows_a_file_name_without_a_line_number(repo):
+    """A table cell may name a file when it gives no line number."""
+    path, base, head = repo
+    section = {
+        "type": "table",
+        "heading": "Where",
+        "columns": ["Place"],
+        "rows": [["writes var/spool/x.log"]],
+    }
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
+def test_save_allows_a_host_with_a_port(repo):
+    """A host and port in reach text is not treated as a file location."""
+    path, base, head = repo
+    section = {"type": "text", "heading": "Notes", "text": "posts to collect.example.invalid:443"}
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
+def test_save_allows_a_url_with_a_port(repo):
+    """A URL with a port is not treated as a file location."""
+    path, base, head = repo
+    section = {"type": "text", "heading": "Notes", "text": "https://example.invalid:8443/x"}
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
+def test_save_allows_a_cite_object_in_a_table_cell(repo):
+    """A table cell may hold a cite object."""
+    path, base, head = repo
+    section = {
+        "type": "table",
+        "heading": "Where",
+        "columns": ["Place"],
+        "rows": [[[{"cite": cite("guard", 2, 3, head)}]]],
+    }
+    assert save(path, _draft_with_section(base, head, section), base, head) == 0
