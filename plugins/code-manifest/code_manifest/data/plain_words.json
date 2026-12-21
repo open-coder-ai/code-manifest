@@ -9,5 +9,6 @@
   {"code": "parse", "plain": "read"},
   {"code": "payload", "plain": "data sent"},
   {"code": "callback", "plain": "function run later"},
-  {"code": "idempotent", "plain": "safe to repeat"}
+  {"code": "idempotent", "plain": "safe to repeat"},
+  {"code": "stdout", "plain": "printed output"}
 ]

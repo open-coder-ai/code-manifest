@@ -1,10 +1,11 @@
-"""The floor commands: changed, diff, source, launch, schema, save, show, usage."""
+"""The floor commands: changed, diff, source, launch, reader-prompt, schema, save, show, usage."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -23,12 +24,19 @@ OUTPUT_GITIGNORE = json.loads(
 )["text"]
 LAUNCH_INPUTS = ("repo", "range")
 PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
+PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
+_SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 
 
 def launch_prompt(repo: str, range_: str) -> str:
     """The whole explainer prompt, with only the repository and range as inputs."""
     prompt = fill("explainer_launch.txt", repo=repo, range=range_)
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
+
+
+def reader_prompt(repo: str) -> str:
+    """The whole reader prompt, with only the repository as input."""
+    return fill("reader_launch.txt", repo=repo)
 
 
 def _word_count(text: str) -> int:
@@ -69,6 +77,73 @@ def length_warnings(report: dict) -> list[str]:
         if isinstance(before, dict):
             check(title, "before.explanation", _labelled(before.get("explanation")))
         check(title, "example", _labelled(rule.get("example")))
+    return found
+
+
+def _plain_limits() -> dict:
+    """The current limits from plain_limits.json."""
+    return json.loads(PLAIN_LIMITS.read_text(encoding="utf-8"))
+
+
+def _code_terms() -> list[str]:
+    """The code-side words from plain_words.json, splitting pairs such as None/null."""
+    pairs = json.loads(PLAIN_WORDS.read_text(encoding="utf-8"))
+    terms: list[str] = []
+    for item in pairs:
+        terms.extend(part.strip() for part in str(item.get("code") or "").split("/") if part.strip())
+    return terms
+
+
+def _plain_prose(report: dict) -> list[tuple[str, str, str]]:
+    """Prose fields the floor checks for code words and long sentences: title, field, text."""
+    found: list[tuple[str, str, str]] = []
+    summary = report.get("summary")
+    if isinstance(summary, str):
+        found.append((str(report.get("project") or "summary"), "summary", summary))
+    for rule in report.get("rules") or []:
+        if not isinstance(rule, dict):
+            continue
+        title = str(rule.get("title") or "")
+        if isinstance(rule.get("title"), str):
+            found.append((title, "title", rule["title"]))
+        if text := _labelled(rule.get("explanation")):
+            found.append((title, "explanation", text))
+        before = rule.get("before")
+        if isinstance(before, dict) and (text := _labelled(before.get("explanation"))):
+            found.append((title, "before.explanation", text))
+        if text := _labelled(rule.get("example")):
+            found.append((title, "example", text))
+    for section in report.get("sections") or []:
+        if isinstance(section, dict) and isinstance(section.get("text"), str):
+            heading = str(section.get("heading") or "section")
+            found.append((heading, "text", section["text"]))
+    return found
+
+
+def code_word_warnings(report: dict) -> list[str]:
+    """Warnings for prose that holds a code word from plain_words.json; never a refusal."""
+    terms = _code_terms()
+    if not terms:
+        return []
+    pattern = re.compile(r"\b(" + "|".join(re.escape(term) for term in terms) + r")\b", re.IGNORECASE)
+    found: list[str] = []
+    for title, field, text in _plain_prose(report):
+        for match in pattern.finditer(text):
+            found.append(say("warn_code_word", title=title, field=field, word=match.group(1)))
+    return found
+
+
+def sentence_warnings(report: dict) -> list[str]:
+    """Warnings for a prose sentence over the sentence limit; never a refusal."""
+    limit = _plain_limits().get("sentence")
+    if not isinstance(limit, int):
+        return []
+    found: list[str] = []
+    for title, field, text in _plain_prose(report):
+        for sentence in _SENTENCE.findall(text):
+            count = _word_count(sentence)
+            if count > limit:
+                found.append(say("warn_sentence", title=title, field=field, count=count))
     return found
 
 
@@ -194,6 +269,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         + uncovered(report, functions, changes.regions)
         + unparsed_warnings(repo, range_, changes)
         + length_warnings(report)
+        + code_word_warnings(report)
+        + sentence_warnings(report)
     ):
         print(w, file=sys.stderr)
     if problems:
@@ -257,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("launch", help="print the explainer prompt")
     for name in LAUNCH_INPUTS:
         p.add_argument("--" + name, required=True)
+    p = sub.add_parser("reader-prompt", help="print the reader prompt")
+    p.add_argument("--repo", required=True)
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -311,6 +390,11 @@ def _dispatch(a: argparse.Namespace) -> int:
             print("\n".join(bad), file=sys.stderr)
             return 1
         print(launch_prompt(a.repo, a.range), end="")
+    elif a.cmd == "reader-prompt":
+        if not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None:
+            print(say("input_repo", repo=a.repo), file=sys.stderr)
+            return 1
+        print(reader_prompt(a.repo), end="")
     elif a.cmd == "schema":
         print(schema_text())
     elif a.cmd == "save":

@@ -45,7 +45,27 @@ gives no verdict and does not claim to catch every change.
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.
-5. Show the person the one-line summary and the path of `report.html`.
+5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO` and start a fresh
+   reader whose whole prompt is that output:
+   - Claude Code: Agent tool, `subagent_type` `code-manifest:reader`.
+   - Codex: start a general-purpose subagent with context forking off.
+   - Cursor: use the `code-manifest-reader` subagent in the foreground.
+   - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
+   - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
+   - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
+
+   If the named reader fails to start, start the host's fresh general-purpose subagent with the same
+   `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`.
+   Give it the entire `reader-prompt` output as its whole task prompt. Do not add the conversation, the
+   report text, or any hint. If the reader cannot start, show the report and say the reader check did not run.
+   If the verdict is `pass`, continue to show the report.
+   If the verdict is `revise`, send the notes back to the SAME explainer (resume it where the host supports
+   resuming; otherwise start a fresh explainer with the launch output followed by the notes, labelled
+   "Reader notes on your saved report"). The explainer fixes its own report and saves again; the floor
+   re-validates as usual. Then start a fresh reader again.
+   At most 3 reader rounds. If notes remain after round 3, show the report and list the remaining notes to
+   the person under "Reader notes not resolved". The session itself never edits the report.
+6. Show the person the one-line summary and the path of `report.html`.
 
 ## Limits
 
