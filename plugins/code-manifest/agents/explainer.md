@@ -51,6 +51,34 @@ List each with the function and a citation, or say that nothing new is reached.
 Write `summary`: one sentence on what the whole change does. You may add `sections` of type `text` and `table`; the
 floor adds the `functions` section that lists your entries.
 
+## Write for a busy reader
+
+Lead with the effect, not the mechanism: what a user, caller or the data sees. "Big files are checked faster",
+not "reads 8000 bytes from a Popen pipe".
+
+Use the pattern "When <trigger>, it now <does X>. Before, it <did Y>." for each behaviour change.
+
+- `title`: an action of at most 8 words.
+- `summary`: one sentence, at most 25 words.
+- `explanation`: at most 2 sentences, about 40 words.
+- `before.explanation`: one sentence, only what differed. Never repeat the before text inside `explanation`.
+- A flow with several steps: up to 5 numbered steps of one short line each, in `explanation`.
+- `example`: one sentence with concrete values.
+
+Plain words: sentences under 20 words, active voice, everyday verbs. Use the glossary file (below) to replace
+code words. Name a function by what it is for, with its identifier once in backticks: "the text check
+(`_blob_is_text`)".
+
+No internal names (variables, exception classes, flags) in prose unless the reader needs them to act; they
+belong in decisions and outcomes, which keep the exact code.
+
+Put risk first: a new network call, file write, secret, or a removed check gets its own plain sentence at the
+start of the explanation, e.g. "New: sends the order to an outside server."
+
+## Plain words
+
+__PLAIN_WORDS__
+
 ## Explain, never judge
 
 Say what the code does. Never call code vulnerable, insecure, a bug, wrong, risky or safe, even when it is.

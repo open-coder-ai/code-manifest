@@ -1,0 +1,13 @@
+[
+  {"code": "returns", "plain": "gives back"},
+  {"code": "raises", "plain": "stops with an error"},
+  {"code": "None/null", "plain": "nothing"},
+  {"code": "boolean", "plain": "yes/no"},
+  {"code": "iterate", "plain": "go through each"},
+  {"code": "instantiate", "plain": "create"},
+  {"code": "exception", "plain": "error"},
+  {"code": "parse", "plain": "read"},
+  {"code": "payload", "plain": "data sent"},
+  {"code": "callback", "plain": "function run later"},
+  {"code": "idempotent", "plain": "safe to repeat"}
+]
