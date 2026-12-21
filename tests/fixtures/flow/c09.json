@@ -1,0 +1,111 @@
+{
+ "trigger": "What happens when an order request signs in.",
+ "before": [
+  {
+   "from": "Caller",
+   "to": "orders",
+   "text": "POST /orders",
+   "citation": {
+    "file": "go/gateway/main.go",
+    "start_line": 11,
+    "end_line": 11,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "allowRequest",
+   "text": "check the sign-in",
+   "when": "the method is POST",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 21,
+    "end_line": 21,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "allowRequest",
+   "to": "bearerToken",
+   "text": "read the token",
+   "citation": {
+    "file": "go/gateway/auth.go",
+    "start_line": 17,
+    "end_line": 17,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "reply 401 unauthorized",
+   "when": "the sign-in check fails",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 22,
+    "end_line": 22,
+    "commit": "BASE"
+   }
+  }
+ ],
+ "after": [
+  {
+   "from": "Caller",
+   "to": "orders",
+   "text": "POST /orders",
+   "citation": {
+    "file": "go/gateway/main.go",
+    "start_line": 11,
+    "end_line": 11,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "allowRequest",
+   "text": "check the sign-in",
+   "when": "the method is POST",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 21,
+    "end_line": 21,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "allowRequest",
+   "to": "bearerToken",
+   "text": "read the token",
+   "citation": {
+    "file": "go/gateway/auth.go",
+    "start_line": 23,
+    "end_line": 23,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "allowRequest",
+   "to": "tokenLongEnough",
+   "text": "check the token length",
+   "when": "a token was sent",
+   "citation": {
+    "file": "go/gateway/auth.go",
+    "start_line": 27,
+    "end_line": 27,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "unauthorized replies 401",
+   "when": "the sign-in check fails",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 22,
+    "end_line": 22,
+    "commit": "HEAD"
+   }
+  }
+ ]
+}

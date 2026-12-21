@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from .changes import InspectionError, inspect_range
-from .cite import check_report, plain_location_problems
+from .cite import check_flow, check_report, plain_location_problems
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
 from .render import ReportError, fill, plain_words_text, render_pages
@@ -23,6 +23,9 @@ OUTPUT_GITIGNORE = json.loads(
     (Path(__file__).parent / "data" / "output_gitignore.json").read_text(encoding="utf-8")
 )["text"]
 LAUNCH_INPUTS = ("repo", "range")
+FLOW_TRIES = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))[
+    "save_tries"
+]
 PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
@@ -231,6 +234,25 @@ def write_report(path: Path, report: dict) -> None:
     path.write_bytes((json.dumps(report, indent=1) + "\n").encode("utf-8"))
 
 
+def flow_problems(report: dict, flow: object, repo: str, base: str, head: str) -> list[str]:
+    """Every problem of a draft's flow: its schema, its words, then its steps."""
+    if problems := schema_problems({**report, "flow": flow}):
+        return problems
+    assert isinstance(flow, dict)  # the schema has passed
+    prose = {"trigger": flow["trigger"]}
+    for side in ("before", "after"):
+        prose[side] = [{"text": s["text"], "when": s.get("when")} for s in flow[side]]
+    return scan({"flow": prose}) + check_flow(flow, report.get("rules") or [], repo, base, head)
+
+
+def _failed_flow_tries(path: Path, range_: str) -> int:
+    """How many saves of this range have already failed on the flow."""
+    try:
+        return int(json.loads(path.read_text(encoding="utf-8")).get(range_, 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 0
+
+
 def save(out: str, draft: dict, repo: str, range_: str) -> int:
     """Check a draft report and write report.json into out; 1 when a check fails."""
     if bad := out_problem(out, repo) or ("\n".join(input_problems(repo, range_)) or None):
@@ -244,13 +266,25 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             *(report.get("sections") or []),
         ]
     changes = inspect_range(repo, base, head)
+    flow = report.pop("flow", None)
+    report.pop("flow_omitted", None)
+    shaped = not schema_problems(report)
     problems = (
         schema_problems(report)
         + scan(report)
         + check_report(report, repo, base, head, changes.regions)
         + plain_location_problems(report)
     )
+    flow_found = flow_problems(report, flow, repo, base, head) if flow is not None and shaped else []
+    tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
+    failed = _failed_flow_tries(tries_file, key)
+    retry = bool(flow_found) and failed + 1 < FLOW_TRIES
     if not problems:
+        # A diagram that fails, or is withdrawn after failing, never holds the report back.
+        if flow_found or (flow is None and failed):
+            report["flow_omitted"] = True
+        elif flow is not None:
+            report["flow"] = flow
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
         prior = report.get("run") or {}
@@ -263,7 +297,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             run["skipped"] = changes.skipped
         else:
             run.pop("skipped", None)
-    for p in problems:
+    for p in problems + flow_found:
         print(p, file=sys.stderr)
     functions = changed_functions(repo, range_, changes)
     for w in (
@@ -278,8 +312,18 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if problems:
         return 1
     write_report(Path(out) / "report.json", report)
+    if retry:
+        tries_file.write_text(json.dumps({key: failed + 1}) + "\n", encoding="utf-8")
+    else:
+        tries_file.unlink(missing_ok=True)
     print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
-    return show(out)
+    status = show(out)
+    if retry:
+        print(say("flow_retry", n=failed + 1, tries=FLOW_TRIES), file=sys.stderr)
+        return 1
+    if flow_found:
+        print(say("flow_dropped"), file=sys.stderr)
+    return status
 
 
 def schema_text() -> str:

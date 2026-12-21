@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from . import flow as flows
+
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 _TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
 _templates: dict[str, str] = {}
@@ -541,6 +543,133 @@ def gold_html(entries: list[tuple[bool, str]]) -> str:
     return fill("gold.html", items=items, more=more)
 
 
+# ---------------------------------------------------------------- flow
+
+
+def _runs(x: float, y: float, runs: list[tuple[str, bool]]) -> str:
+    """One line of picture text."""
+    parts = "".join(fill("flow_bold.html", text=esc(t)) if bold else esc(t) for t, bold in runs)
+    return fill("flow_text.html", x=str(x), y=str(y), runs=parts)
+
+
+_MARK_CLASS = {
+    "": "",
+    "Changes": " fl-changed",
+    "Changed": " fl-changed",
+    "New": " fl-new",
+    "Gone": " fl-gone",
+}
+
+
+def _mark_class(mark: str) -> str:
+    """The colour class of a mark."""
+    return _MARK_CLASS[mark]
+
+
+def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: str) -> str:
+    """One side: the inline picture and the same steps as a list."""
+    plan = flows.layout(steps, marks, lanes)
+    body = []
+    for head in plan["heads"]:
+        x = head["x"]
+        body.append(fill("flow_lifeline.html", x=str(x), y1=str(head["height"]), y2=str(plan["height"])))
+        first = (head["height"] - len(head["lines"]) * flows.LINE) / 2 + 15
+        lines = "".join(_runs(x, first + i * flows.LINE, runs) for i, runs in enumerate(head["lines"]))
+        body.append(
+            fill(
+                "flow_head.html",
+                x=str(round(x - head["width"] / 2, 1)),
+                width=str(head["width"]),
+                height=str(head["height"]),
+                lines=lines,
+            )
+        )
+    for box in plan["steps"]:
+        middle = round(box["x"] + box["width"] / 2, 1)
+        lines = "".join(
+            _runs(middle, box["y"] + 17 + i * flows.LINE, runs) for i, runs in enumerate(box["lines"])
+        )
+        way = 1 if box["to"] > box["from"] else -1
+        tip, arrow = box["to"] - way, box["arrow"]
+        body.append(
+            fill(
+                "flow_step.html",
+                **{"class": _mark_class(box["mark"])},
+                x=str(box["x"]),
+                y=str(box["y"]),
+                width=str(box["width"]),
+                height=str(box["height"]),
+                lines=lines,
+                back=" fl-back" if box["back"] else "",
+                **{"from": str(box["from"])},
+                arrow=str(arrow),
+                end=str(round(tip - 8 * way, 1)),
+                to=str(round(tip, 1)),
+                barb=str(round(tip - 11 * way, 1)),
+                upper=str(arrow - 7),
+                lower=str(arrow + 7),
+                radius=str(flows.RADIUS),
+                base=str(arrow + 5),
+                number=str(box["number"]),
+            )
+        )
+    items = []
+    for step, mark in zip(steps, marks, strict=True):
+        lead = f"{mark}: " if mark else ""
+        when = f"when {step['when']}: " if step.get("when") else ""
+        items.append(
+            fill(
+                "flow_item.html",
+                **{"class": _mark_class(mark)},
+                head=esc(f"{lead}{step['from']} → {step['to']}"),
+                text=esc(when + step["text"]),
+            )
+        )
+    return fill(
+        "flow_picture.html",
+        width=str(flows.WIDTH),
+        height=str(plan["height"]),
+        label=esc(label),
+        body="".join(body),
+        items="".join(items),
+    )
+
+
+def _flow_steps(flow: object, side: str) -> list[dict]:
+    """The steps of one side, refused when the renderer cannot draw them."""
+    steps = flow.get(side) if isinstance(flow, dict) else None
+    if not isinstance(steps, list) or not all(
+        isinstance(s, dict)
+        and all(isinstance(s.get(k), str) and s[k] for k in ("from", "to", "text"))
+        and isinstance(s.get("when", ""), str)
+        for s in steps
+    ):
+        raise ReportError(f"flow.{side}: each step needs from, to and text")
+    return steps
+
+
+def flow_html(report: dict) -> str:
+    """The before and after fold, the line saying it was left out, or nothing."""
+    flow = report.get("flow")
+    if flow is None:
+        return fill("flow_omitted.html") if report.get("flow_omitted") is True else ""
+    before, after = _flow_steps(flow, "before"), _flow_steps(flow, "after")
+    lanes = flows.lane_order(before, after)
+    old, new = flows.marks(before, after)
+    trigger = str(flow.get("trigger") or "")
+    sides = {}
+    for key, title, steps, marks, empty in (
+        ("before", "Before", before, old, "Nothing ran here before"),
+        ("after", "After this change", after, new, "This no longer runs"),
+    ):
+        if steps:
+            body = flow_picture(steps, marks, lanes, f"{title}: {trigger} The steps are listed after it.")
+        else:
+            body = fill("flow_empty.html", text=esc(empty))
+        sides[key] = fill("flow_side.html", title=esc(title), body=body)
+    return fill("flow.html", trigger=esc(trigger), **sides)
+
+
 def table_html(sec: dict, repo: dict) -> str:
     """A table section's table."""
     head = "".join(fill("th.html", text=esc(c)) for c in sec["columns"])
@@ -675,12 +804,14 @@ def render_one(
         "page.html",
         title=esc(page.get("title") or f"Code manifest: {report.get('project', '')}"),
         meta_description=fill("meta_description.html", content=esc(description)) if description else "",
-        css=_template("styles.css"),
+        # The flow's styles travel only with a flow, so other pages do not change.
+        css=_template("styles.css") + (_template("flow.css") if report.get("flow") is not None else ""),
         word=esc(page.get("word") or "report"),
         header_link=header_link,
         aria_label=esc(page.get("aria_label") or "What this change does"),
         hero=hero,
         gold=gold_html(look_first(report.get("rules") or [], repo) if first is None else first),
+        flow=flow_html(report),
         coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
         note=note,
         files=files_html(report.get("rules") or []),
@@ -726,6 +857,8 @@ def file_page(report: dict, name: str, rules: list[dict]) -> dict:
             {"label": "Behaviour changes", "value": n},
             {"label": "Behaviour unchanged", "value": len(rules) - n},
         ],
+        "flow": None,
+        "flow_omitted": False,
         "rules": rules,
         "sections": [{"type": "functions", "heading": name}],
         "rail": [],

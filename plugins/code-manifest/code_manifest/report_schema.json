@@ -231,6 +231,13 @@
     ],
     "additionalProperties": false
    }
+  },
+  "flow": {
+   "$ref": "#/$defs/flow"
+  },
+  "flow_omitted": {
+   "type": "boolean",
+   "description": "Set by save only: the flow failed its checks and was left out."
   }
  },
  "required": [
@@ -684,6 +691,71 @@
      "additionalProperties": false
     }
    ]
+  },
+  "flow_step": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The function (as the code names it) or an outside lane: Caller, Files, Network, Database, Process."
+    },
+    "to": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The same; a function must be named in the cited lines."
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "description": "At most 8 plain words."
+    },
+    "when": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The condition in plain words with its exact values; the page prints it after \"when\"."
+    },
+    "citation": {
+     "$ref": "#/$defs/citation"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "text",
+    "citation"
+   ],
+   "additionalProperties": false
+  },
+  "flow": {
+   "type": "object",
+   "properties": {
+    "trigger": {
+     "type": "string",
+     "minLength": 1,
+     "description": "One plain sentence: what starts this flow."
+    },
+    "before": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/flow_step"
+     },
+     "description": "The steps at the base commit; empty when nothing ran."
+    },
+    "after": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/flow_step"
+     },
+     "description": "The steps at the head commit; empty when this no longer runs."
+    }
+   },
+   "required": [
+    "trigger",
+    "before",
+    "after"
+   ],
+   "additionalProperties": false
   }
  }
 }

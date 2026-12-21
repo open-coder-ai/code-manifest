@@ -33,6 +33,8 @@ what it must to stay safe.
 | | `outcomes[]` | What the function now returns, changes, sends or writes: `operation`, `target`, `citation`. |
 | | `before` | What it did before: `explanation`, `decisions[]`, `outcomes[]`, with citations at the base commit. |
 | Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. Shown as `file:start-end · function`; the link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
+| Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The page folds two pictures below **Look at this first**, or a numbered list on a narrow screen, and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to`. |
+| | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
 | | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`; absent means unmeasured. |
@@ -52,6 +54,19 @@ function is a closed fold showing its status, title and code name, and the first
 function's name. The page has no script and loads nothing.
 
 The judgement-word list is fixed (`code_manifest/data/floor.json`). Keys such as `condition`, `file`, `function` and `commit` are not scanned, so quoted code may contain those words.
+
+## What is checked in a flow
+
+`save` checks that each step cites the right commit, an existing file and existing lines; that a `to` function is
+named in those lines (`Caller`, `Files`, `Network`, `Database` and `Process` are exempt); that for Python the lines
+sit inside the `from` function; and that there are at most 5 lanes and 10 steps a side. A step without `when` is
+refused when a `decisions[]` condition cited in the same file overlaps its lines, ends on the line just above them,
+or assigns a name they use, unless the condition itself calls the step's `to`. Not checked: the **order** of the
+steps, missing steps, what `text` and `when` say, and, outside Python, that the lines sit inside `from`. A name in a
+comment or string counts as named. A condition that no rule lists, that sits further above a step (an early return
+several lines up, an `else` branch) or in another file is not noticed. The reader agent compares order, conditions
+and steps with the entries, not with the code. A flow that still fails after three saves is left out, and the report
+is saved without it.
 
 ## Large reports
 

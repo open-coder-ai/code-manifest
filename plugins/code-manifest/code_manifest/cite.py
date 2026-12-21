@@ -14,6 +14,9 @@ from .text import say
 
 _SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
 _CONTEXT_LINES = _SYNTAX["context_lines"]
+_FLOW = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))
+# A plain assignment at the start of a line; ":=" and "==" are not one.
+_ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*[-+*/|]?=(?!=)", re.MULTILINE)
 _LOCATION_EXTENSIONS = frozenset(
     json.loads((Path(__file__).parent / "data" / "location_extensions.json").read_text(encoding="utf-8"))[
         "extensions"
@@ -161,5 +164,136 @@ def check_report(
                 if _unquote(quote, python).replace(" ", "") not in cited:
                     problems.append(
                         say("problem_cite_text", path=where, lo=lo, hi=hi, file=c["file"], text=repr(quote))
+                    )
+    return problems
+
+
+def _named(name: str, text: str) -> bool:
+    """True when the last part of a lane name stands in text as a whole word (Class for Class.__init__)."""
+    parts = re.split(r"\.|::", name.removesuffix("()"))
+    last = parts[-2] if parts[-1] == "__init__" and len(parts) > 1 else parts[-1]
+    return bool(last) and re.search(r"(?<![\w$])" + re.escape(last) + r"(?![\w$])", text) is not None
+
+
+def _lines_of(c: dict, lines: list[str]) -> tuple[int, int] | None:
+    """The cited (first, last) line numbers, or None when they are outside the file."""
+    lo, hi = int(c["start_line"]), int(c.get("end_line", c["start_line"]))
+    return (lo, hi) if 1 <= lo <= hi <= len(lines) else None
+
+
+def _unstated_conditions(
+    step: dict, span: tuple[int, int], lines: list[str], decisions: list[tuple[dict, str]]
+) -> list[tuple[dict, str]]:
+    """The conditions a step without when depends on, as (citation, quoted condition).
+
+    A condition counts when its cited lines overlap the step's lines or end on the line just above them,
+    or when they assign a name the step's lines use. A condition that itself calls the step's target does not.
+    """
+    lo, hi = span
+    used = "\n".join(lines[lo - 1 : hi])
+    found = []
+    for c, condition in decisions:
+        first, last = int(c["start_line"]), int(c.get("end_line", c["start_line"]))
+        if step["to"] not in _FLOW["outside_lanes"] and _named(step["to"], condition):
+            continue
+        near = (first <= hi and last >= lo) or last == lo - 1
+        if not near:
+            body = "\n".join(lines[first - 1 : last])
+            names = set(_ASSIGNED.findall(body)) - set(_FLOW["ignored_names"])
+            near = first < lo and any(_named(name, used) for name in names)
+        if near:
+            found.append((c, condition))
+    return found
+
+
+def _lane_problems(side: str, steps: list[dict]) -> list[str]:
+    """Too many steps or lanes on one side."""
+    problems = []
+    if len(steps) > _FLOW["max_steps"]:
+        problems.append(say("problem_flow_steps", side=side, count=len(steps), limit=_FLOW["max_steps"]))
+    names = list(dict.fromkeys(name for step in steps for name in (step["from"], step["to"])))
+    if len(names) > _FLOW["max_lanes"]:
+        listed = ", ".join(names)
+        problems.append(
+            say("problem_flow_lanes", side=side, count=len(names), names=listed, limit=_FLOW["max_lanes"])
+        )
+    return problems
+
+
+def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -> list[str]:
+    """Problems in a schema-valid flow; empty means its steps hold.
+
+    Before steps are read at the base commit and after steps at the head. Unlike check_report, a step may
+    cite lines far from any change. The order of steps is not checked.
+    """
+    if not flow["before"] and not flow["after"]:
+        return [say("problem_flow_empty")]
+    problems = []
+    outside = _FLOW["outside_lanes"]
+    for side, want, which in (("before", base, "base"), ("after", head, "head")):
+        steps = flow[side]
+        problems += _lane_problems(side, steps)
+        decisions: dict[str, list[tuple[dict, str]]] = defaultdict(list)
+        for rule in rules:
+            body = (rule.get("before") or {}) if side == "before" else rule
+            for d in body.get("decisions") or []:
+                c = d.get("citation")
+                if c and d.get("condition") and resolve(repo, c.get("commit")) == want:
+                    decisions[norm_file(c["file"])].append((c, d["condition"]))
+        for n, step in enumerate(steps):
+            where = "flow." + side + "[" + str(n) + "]"
+            c = step["citation"]
+            if step["from"] == step["to"]:
+                problems.append(say("problem_flow_self", path=where, name=step["from"]))
+                continue
+            if resolve(repo, c.get("commit")) != want:
+                problems.append(
+                    say("problem_flow_commit", path=where, commit=c["commit"], which=which, want=want[:12])
+                )
+                continue
+            text = read_source(repo, c["commit"], c["file"])
+            if text is None:
+                problems.append(say("problem_cite_read", path=where, file=c["file"], where=c["commit"]))
+                continue
+            lines = text.splitlines()
+            span = _lines_of(c, lines)
+            if span is None:
+                lo, hi = c["start_line"], c.get("end_line", c["start_line"])
+                problems.append(say("problem_cite_range", path=where, lo=lo, hi=hi, file=c["file"]))
+                continue
+            lo, hi = span
+            file = norm_file(c["file"])
+            if step["to"] not in outside and not _named(step["to"], "\n".join(lines[lo - 1 : hi])):
+                problems.append(
+                    say(
+                        "problem_flow_named",
+                        path=where,
+                        name=step["to"],
+                        file=c["file"],
+                        lo=lo,
+                        hi=hi,
+                        outside=", ".join(outside),
+                    )
+                )
+            caller = step["from"]
+            if (
+                file.endswith(".py")
+                and caller not in outside
+                and not _in_function(text, file, caller, lo, hi)
+            ):
+                problems.append(
+                    say("problem_cite_function", path=where, lo=lo, hi=hi, function=caller, file=c["file"])
+                )
+            if not step.get("when"):
+                for cited, condition in _unstated_conditions(step, span, lines, decisions.get(file, [])):
+                    problems.append(
+                        say(
+                            "problem_flow_condition",
+                            path=where,
+                            text=repr(condition),
+                            file=cited["file"],
+                            lo=cited["start_line"],
+                            hi=cited.get("end_line", cited["start_line"]),
+                        )
                     )
     return problems
