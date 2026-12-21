@@ -19,5 +19,14 @@
   "out_outside": "__OUT__ is not allowed; save writes only to __ALLOWED__ inside the repository.",
   "draft_outside": "__PATH__ is not allowed; drafts are read only from .code-manifest/run/draft-*.json inside the repository.",
   "problem_cite_commit": "__PATH__: cites commit __COMMIT__, but must cite the __WHICH__ commit __WANT__.",
-  "problem_plain_location": "__SECTION__: __TEXT__ is a file-and-line location outside a cite object; use a cite object."
+  "problem_plain_location": "__SECTION__: __TEXT__ is a file-and-line location outside a cite object; use a cite object.",
+  "problem_flow_commit": "__PATH__: cites commit __COMMIT__, but must cite the __WHICH__ commit __WANT__.",
+  "problem_flow_empty": "flow: before and after are both empty; leave flow out.",
+  "problem_flow_steps": "flow.__SIDE__: __COUNT__ steps, at most __LIMIT__. Keep the steps the change touches and the ones needed to follow them; merge neighbouring unchanged steps.",
+  "problem_flow_lanes": "flow: __COUNT__ lanes over before and after together (__NAMES__), at most __LIMIT__. Name a helper in a step's text instead of giving it a lane.",
+  "problem_flow_self": "__PATH__: from and to are both __NAME__; a step goes from one lane to another.",
+  "problem_flow_named": "__PATH__: __NAME__ is not named in __FILE__ lines __LO__-__HI__. Cite the lines that call it, or use an outside lane: __OUTSIDE__.",
+  "problem_flow_condition": "__PATH__: the step has no when, but it depends on the condition __TEXT__ (__FILE__ lines __LO__-__HI__). Say it in when, with its exact values; a result that differs by the condition needs one step per case.",
+  "flow_retry": "NOT FINISHED: report.json was saved without the diagram. Fix flow as listed above and save again (try __N__ of __TRIES__).",
+  "flow_dropped": "The diagram was left out: its steps still fail the checks. The report is saved."
 }

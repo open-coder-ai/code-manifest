@@ -1,0 +1,44 @@
+.fl-trigger{color:var(--muted)}
+.fl-title{margin:8px 0 0;font-size:16px}
+.fl-svg{display:block;width:100%;height:auto;font:15px var(--sans)}
+.fl-svg text{text-anchor:middle;fill:var(--muted)}
+.fl-svg .fl-b,.fl-svg .fl-num,.fl-head text{font-weight:bold}
+.fl-life{stroke:var(--line);stroke-width:2}
+.fl-head rect{fill:var(--ink)}
+.fl-svg .fl-head text{fill:var(--card)}
+.fl-svg .fl-step text:not(.fl-num){paint-order:stroke;stroke:var(--card);stroke-width:6px;stroke-linejoin:round}
+.fl-svg .fl-changed text,.fl-svg .fl-new text,.fl-svg .fl-gone text{stroke:none!important}
+.fl-arrow{stroke-width:2}
+.fl-back{stroke-dasharray:8 6}
+.fl-step line{stroke:var(--muted)}
+.fl-step path,.fl-step circle{fill:var(--muted)}
+.fl-svg .fl-num{fill:var(--card);font-size:13px}
+.fl-changed rect{fill:var(--chg-bg)}
+.fl-changed line{stroke:var(--chg-ink);stroke-width:3}
+.fl-changed path,.fl-changed circle{fill:var(--chg-ink)}
+.fl-svg .fl-changed text:not(.fl-num){fill:var(--chg-ink)}
+.fl-new rect{fill:var(--new-bg)}
+.fl-new line{stroke:var(--new-ink);stroke-width:3}
+.fl-new path,.fl-new circle{fill:var(--new-ink)}
+.fl-svg .fl-new text:not(.fl-num){fill:var(--new-ink)}
+.fl-gone rect{fill:var(--rem-bg)}
+.fl-gone line{stroke:var(--rem-ink);stroke-width:3}
+.fl-gone path,.fl-gone circle{fill:var(--rem-ink)}
+.fl-svg .fl-gone text:not(.fl-num){fill:var(--rem-ink)}
+.fl-list{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0;list-style-position:inside}
+.fl-item{border-left:4px solid var(--line);padding:6px 12px}
+.fl-item b,.fl-item span{display:inline}
+.fl-item span{display:block}
+.fl-item.fl-changed{border-color:var(--chg-ink);background:var(--chg-bg);color:var(--chg-ink)}
+.fl-item.fl-new{border-color:var(--new-ink);background:var(--new-bg);color:var(--new-ink)}
+.fl-item.fl-gone{border-color:var(--rem-ink);background:var(--rem-bg);color:var(--rem-ink)}
+.fl-missing ul{margin:0;padding-left:20px}
+.fl-missing code{background:var(--code);padding:1px 5px;border-radius:5px}
+.fl-more>summary{cursor:pointer;padding:6px 0;font-weight:bold}
+.fl-unlisted{color:var(--muted)}
+.flow .sbody{position:relative}
+@media screen and (max-width:559px){
+  .fl-svg{display:none}
+  .fl-list{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;display:flex;flex-direction:column;gap:8px}
+}
+@media print{.flow .fl-svg{display:block}}

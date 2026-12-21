@@ -25,6 +25,14 @@ Check each entry against the "Write for a busy reader" rules:
 - an outcome whose `target` names a helper function as the object, not the thing and where it goes
   (`outcome-target`).
 
+When the report has `flow`, check it against the entries (`flow`):
+
+- the steps are in the order the entries describe;
+- every condition of an entry's `decisions` that governs a step is in that step's `when`;
+- no call, send, read or write of the flow's functions in the entries' `outcomes` is missing a step.
+
+Give each such note `"id": "flow"`. The explainer fixes the flow; you never edit it.
+
 Never guess what code does and never propose new facts. For an unclear entry, ask a question (`unclear`).
 
 Reply with JSON only: {"verdict": "pass"} or {"verdict": "revise", "notes": [{"id": "<rule id>",

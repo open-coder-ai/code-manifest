@@ -74,6 +74,26 @@ belong in decisions and outcomes, which keep the exact code.
 Put risk first: a new network call, file write, secret, or a removed check gets its own plain sentence at the
 start of the explanation, e.g. "New: sends the order to an outside server."
 
+## The flow
+
+Add `flow` only when the change has at least one call, send, read or write worth drawing. Leave it out for
+settings, docs or a function that only returns a value. Write one flow: the one with the most changed steps.
+
+`flow` is `{"trigger": "What happens when an order comes in.", "before": [...], "after": [...]}`, with the steps
+in the order the code runs them. `before` is read at the base commit and `after` at the head; leave one empty when
+nothing ran before, or nothing runs now. For example:
+
+`{"from": "save_note", "to": "Files", "text": "append the note to notes.txt", "when": "the note is not empty",
+"citation": {"file": "notes.py", "start_line": 12, "end_line": 12, "commit": "<head commit>"}}`
+
+- `from` and `to`: a function as the code names it, or `Caller`, `Files`, `Network`, `Database`, `Process`.
+  The cited lines name a `to` function. For Python they sit inside `from`, so give its qualified name.
+- `text`: at most 8 plain words. A helper on the way is its own step, or `text` names it.
+- `when`: the condition in plain words with its exact values. Never drop one: give `when` on every step under a
+  condition or just after one. When a value differs by a condition, write one step for each case.
+- List an unchanged step in both lists, word for word. Never write Changed, New or Gone; the page does that.
+- At most 10 steps a side, and 5 lanes over before and after together. The same word rules apply.
+
 ## Plain words
 
 __PLAIN_WORDS__
@@ -102,5 +122,6 @@ The floor checks the schema, the judgement words from its fixed list, and the ci
 loosely matched, in its lines. It does not check inline citations, and it does not check that your words mean what the
 code does. Verify that yourself. It warns about a changed Python function that no entry or citation names by file
 and qualified name (`Class.method`), a region with no overlapping citation on its matching side, and a Python
-file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. Reply with
-its last line.
+file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. If it prints NOT
+FINISHED, the report is saved without the diagram: fix `flow` and save again. After the third failed try the
+report is kept and the diagram left out. Reply with its last line.
