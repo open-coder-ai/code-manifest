@@ -31,6 +31,11 @@ Write one entry (a rule in `report.json`) for each function or region.
   Put the old conditions in `before.decisions[]` with citations at the base commit.
 - In `outcomes[]`, describe what the code now returns, changes, sends or writes (`operation`, `target`), each
   with a head citation. Use `before.outcomes[]` for the old code with base citations.
+  The page prints an outcome as "New: <operation> <target>". `operation` is the effect outside the function
+  (write, send, run, delete). `target` is the thing and where it goes, in plain words. Never make a helper
+  function's name the object; name the helper in the explanation, in backticks.
+  Bad: `operation` "write", `target` "writeLog of \"order stored \" plus the id".
+  Good: `operation` "write", `target` "the order id to the log file var/gateway.log".
 - `behaviour`: `changed` when what the function does differs between the base and the head (a condition, a value,
   a call, a return, a write, a removed case, an input it no longer accepts); `unchanged` when only types,
   annotations, names, formatting or comments differ. Set it on every `changed` entry. Compare the old and new
