@@ -42,11 +42,14 @@ There is no verdict, no approval state and no baseline in the file.
 
 ## The page
 
-The headline is `summary`, with `counts` under it. Below it, **Look at this first** repeats two structured facts, each with
-its citation: a current outcome whose `operation` is listed in `code_manifest/data/reach_operations.json` and that
-`before.outcomes` does not hold, and a `before.decisions[]` condition that `decisions[]` no longer quotes. Entries with
+The headline is `summary`, with `counts` under it. Below it, **Look at this first** has one entry per function, named by
+its `title` with the code name under it. It repeats structured facts, each citing file and lines: a current outcome whose
+`operation` is listed in `code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("New:"), a
+`before.decisions[]` condition that `decisions[]` no longer quotes, and, for a removed function, one line with its number
+of conditions. Three functions show; the rest, and every function of a test file, are under "more". Entries with
 `behaviour: unchanged` are left out. With no such fact there is no panel, which says nothing about the change. Each
-function is a closed fold showing its status, name and first sentence. The page has no script and loads nothing.
+function is a closed fold showing its status, title and code name, and the first sentence when the title is only the
+function's name. The page has no script and loads nothing.
 
 The judgement-word list is fixed (`code_manifest/data/floor.json`). Keys such as `condition`, `file`, `function` and `commit` are not scanned, so quoted code may contain those words.
 

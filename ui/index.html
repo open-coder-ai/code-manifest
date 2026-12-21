@@ -52,9 +52,12 @@ h1.lead.xlong{font-size:clamp(18px,2.2vw,21px);letter-spacing:0;line-height:1.4;
 .card>*+*{border-top:1px solid var(--line)}
 .gold{background:var(--gold);padding:18px 26px 20px}
 .gh{color:var(--gold-ink);font:bold 13px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}
-.gold ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
+.gold ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px}
+.gold ul.gfacts{gap:4px;margin-top:2px}
 .gold a,.gold summary{color:var(--ink)}
 .gname{font-weight:bold}
+.ccode{display:block;font:12px/1.5 var(--mono);color:var(--muted);font-weight:normal}
+.gold .ccode{color:var(--gold-ink)}
 .gold .cite{background:var(--card)}
 .more>summary{cursor:pointer;padding:8px 0 2px;font-weight:bold}
 .more>ul{padding-top:8px}
@@ -93,12 +96,13 @@ details.area[open]>summary::before,details.fold[open]>summary::before{content:"�
 details.cap{border-top:1px solid var(--line)}
 details.cap>summary{position:relative;cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:13px 30px 13px 0}
 details.cap>summary::after{position:absolute;right:0;top:16px}
-.ctitle{flex:1 1 180px;min-width:0;font-weight:bold}
+.cname{flex:1 1 180px;min-width:0}
+.ctitle{display:block;font-weight:bold}
+.rentry{font-weight:bold;min-width:0}
 .cfirst{flex:0 0 100%;min-width:0;color:var(--muted);font-size:15px}
 .cbody{padding:4px 0 18px}
 .rule{display:flex;flex-direction:column;gap:10px}
 .rhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.rtitle{font-weight:bold;flex:1 1 200px;min-width:0}
 .ex{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
 .ex b{color:var(--accent)}
 .conds{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -121,6 +125,10 @@ details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
   td{padding:4px 0;border-bottom:0}
   tr{padding:6px 0;border-bottom:1px solid var(--line)}
 }
+@media (max-width:559px){
+  details.cap>summary{flex-direction:column;align-items:flex-start}
+  .cname,.cfirst{flex:none;max-width:100%}
+}
 @media print{
   body{background:#fff}
   .sky{background:none;color:var(--ink);padding-bottom:12px}
@@ -137,35 +145,38 @@ details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
 <main aria-label="What this change does">
 <header class="sky">
 <div class="bar"><div class="word"><i class="mark" aria-hidden="true">‹⋄›</i><span class="brand">Code manifest</span> <span class="kind">change</span></div></div>
-<div class="answer" id="summary"><p class="kicker">code-manifest · ledgerlite · run 9c41e2a..f02b7d1</p><h1 class="lead long"><span class="sline">Refunds subtract store credit instead of adding it, a new function appends each refund to a file, and an unused total function is gone.</span></h1><p class="counts"><span class="count"><b>1</b> Changed</span> · <span class="count"><b>1</b> Added</span> · <span class="count"><b>1</b> Removed</span></p></div>
+<div class="answer" id="summary"><p class="kicker">ledgerlite · 9c41e2a..f02b7d1</p><h1 class="lead long"><span class="sline">Refunds subtract store credit instead of adding it, a new function appends each refund to a file, and an unused total function is gone.</span></h1><p class="counts"><span class="count"><b>1</b> Changed</span> · <span class="count"><b>1</b> Added</span> · <span class="count"><b>1</b> Removed</span></p></div>
 </header>
 <article class="card">
 <section class="gold"><h2 class="gh">Look at this first</h2>
-<ul><li><a class="gname" href="#log-refund">log_refund (billing/audit.py)</a> <span class="gwhat">now: append one line to refunds.log</span> <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13 · log_refund</a></li>
+<ul class="glist"><li><a class="gname" href="#legacy-total">legacy_total</a>
+<ul class="gfacts"><li>Function removed. <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71">billing/amounts.py:70-71</a></li></ul></li>
+<li><a class="gname" href="#log-refund">log_refund</a>
+<ul class="gfacts"><li>New: append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13</a></li></ul></li>
 </ul>
 </section>
 <nav class="files" aria-label="Files"><h2 class="th">Files</h2>
 <ul><li><a href="#area-billing-amounts-py">billing/amounts.py</a> <span class="ameta">2 functions</span></li><li><a href="#area-billing-audit-py">billing/audit.py</a> <span class="ameta">1 function</span></li></ul></nav>
 <div class="tsec browse"><h2 class="th">Changed code</h2>
 <details class="area" open id="area-billing-amounts-py"><summary><span class="aname">billing/amounts.py</span><span class="ameta">2 functions</span></summary>
-<div class="alist"><details class="cap"><summary><span class="tg g-changed">Changed</span><span class="ctitle">refund_amount (billing/amounts.py)</span><span class="cfirst">Works out how much to refund.</span></summary>
-<div class="cbody"><div class="rule" id="refund-amount"><div class="rhead"><span class="fid">refund-amount</span><span class="rtitle">refund_amount</span></div>
+<div class="alist"><details class="cap"><summary><span class="tg g-changed">Changed</span><span class="cname"><span class="ctitle">refund_amount</span></span><span class="cfirst">Works out how much to refund.</span></summary>
+<div class="cbody"><div class="rule" id="refund-amount"><div class="rhead"><span class="fid">refund-amount</span><span class="rentry">refund_amount (billing/amounts.py)</span></div>
 <p class="plain"><b>Now.</b> Works out how much to refund. When the order used store credit, it subtracts that credit from the amount the support user asked for. If the credit is larger than the request, the result is a negative number, and nothing after it changes that.</p>
 <div><span class="sub">Before:</span> Added the store credit to the requested amount.</div>
 <ul class="conds"><li>when <code>order.store_credit_used &gt; 0</code>: adds the store credit to the requested amount <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L39-L41">billing/amounts.py:39-41 · refund_amount</a></li></ul><div><span class="sub">Did before:</span> return requested + order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L41">billing/amounts.py:41 · refund_amount</a></div>
 <p class="ex"><b>Example.</b> A support user refunds 10.00 on an order that used 25.00 of store credit. Before, the function returned 35.00. Now it returns -15.00.</p>
 <div><span class="sub">Now:</span></div>
 <ul class="conds"><li>when <code>order.store_credit_used &gt; 0</code>: subtracts the store credit from the requested amount <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L39-L41">billing/amounts.py:39-41 · refund_amount</a></li></ul><div><span class="sub">Result:</span> return requested - order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41">billing/amounts.py:41 · refund_amount</a></div></div></div></details>
-<details class="cap"><summary><span class="tg g-missing">Removed</span><span class="ctitle">legacy_total (billing/amounts.py)</span><span class="cfirst">The function no longer exists.</span></summary>
-<div class="cbody"><div class="rule" id="legacy-total"><div class="rhead"><span class="fid">legacy-total</span><span class="rtitle">legacy_total</span></div>
+<details class="cap"><summary><span class="tg g-missing">Removed</span><span class="cname"><span class="ctitle">legacy_total</span></span><span class="cfirst">The function no longer exists.</span></summary>
+<div class="cbody"><div class="rule" id="legacy-total"><div class="rhead"><span class="fid">legacy-total</span><span class="rentry">legacy_total (billing/amounts.py)</span></div>
 <p class="plain"><b>Now.</b> The function no longer exists. Nothing in the files of this change calls it.</p>
 <div><span class="sub">Before:</span> Summed the line items of an order and returned the total.</div>
 <div><span class="sub">Did before:</span> return sum(item.price for item in order.items) <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71">billing/amounts.py:70-71 · legacy_total</a></div>
 </div></div></details>
 </div></details>
 <details class="area" open id="area-billing-audit-py"><summary><span class="aname">billing/audit.py</span><span class="ameta">1 function</span></summary>
-<div class="alist"><details class="cap"><summary><span class="tg g-new">Added</span><span class="ctitle">log_refund (billing/audit.py)</span><span class="cfirst">A function that did not exist before.</span></summary>
-<div class="cbody"><div class="rule" id="log-refund"><div class="rhead"><span class="fid">log-refund</span><span class="rtitle">log_refund</span></div>
+<div class="alist"><details class="cap"><summary><span class="tg g-new">Added</span><span class="cname"><span class="ctitle">log_refund</span></span><span class="cfirst">A function that did not exist before.</span></summary>
+<div class="cbody"><div class="rule" id="log-refund"><div class="rhead"><span class="fid">log-refund</span><span class="rentry">log_refund (billing/audit.py)</span></div>
 <p class="plain"><b>Now.</b> A function that did not exist before. It appends one line with the order id and the refund amount to a file named refunds.log.</p>
 <p class="ex"><b>Example.</b> Order 8812 refunded for -15.00 adds the line 8812,-15.00 to refunds.log.</p>
 <div><span class="sub">Changes:</span> append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13 · log_refund</a></div></div></div></details>

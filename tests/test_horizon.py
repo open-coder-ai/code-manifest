@@ -126,8 +126,13 @@ def gold_of(report: dict):
 
 
 def lines(panel) -> list[str]:
-    """The text of each panel item."""
-    return [" ".join(li.get_text(" ").split()) for li in panel.select("li")]
+    """The text of each fact line of the panel."""
+    return [" ".join(li.get_text(" ").split()) for li in panel.select(".gfacts li")]
+
+
+def names(panel) -> list[str]:
+    """The headline of each panel entry."""
+    return [a.get_text() for a in panel.select("a.gname")]
 
 
 def outcome(operation, target):
@@ -135,27 +140,64 @@ def outcome(operation, target):
     return {"operation": operation, "target": target, "citation": CITE}
 
 
-def test_the_panel_repeats_reaching_outcomes_and_links_their_lines():
-    """The sample's one file write is listed with its function and its source lines."""
+def condition(text):
+    """A decision with a citation."""
+    return {"mode": "none", "condition": text, "citation": CITE}
+
+
+def test_the_panel_has_one_entry_per_function_with_its_lines_under_it():
+    """The sample's removed function and new file write are listed, each citing file and lines only."""
     panel = gold_of(load())
     assert panel.h2.get_text() == "Look at this first"
+    assert names(panel) == ["legacy_total", "log_refund"]
     assert lines(panel) == [
-        "log_refund (billing/audit.py) now: append one line to refunds.log at billing/audit.py:12-13 · log_refund"
+        "Function removed. at billing/amounts.py:70-71",
+        "New: append one line to refunds.log at billing/audit.py:12-13",
     ]
-    assert panel.select_one("a.gname")["href"] == "#log-refund"
-    assert panel.select_one("a.cite")["href"].endswith("billing/audit.py#L12-L13")
+    link = panel.select("a.gname")[1]
+    assert link["href"] == "#log-refund"
+    assert panel.select("a.cite")[1]["href"].endswith("billing/audit.py#L12-L13")
+
+
+def test_the_panel_names_a_function_by_its_title_with_the_code_name_under_it():
+    """The plain title leads; the code name follows without the file path or the opening brace."""
+    report = minimal()
+    report["rules"][0].update(
+        title="Accept orders with a hold id",
+        entry_point="func orders(w Writer) { (go/orders.go)",
+        outcomes=[outcome("write", "a"), outcome("write", "b")],
+    )
+    panel = gold_of(report)
+    assert names(panel) == ["Accept orders with a hold id"]
+    assert panel.select_one(".ccode").get_text() == "func orders(w Writer)"
+    assert [line.split(" at ")[0] for line in lines(panel)] == ["New: write a", "New: write b"]
 
 
 def test_the_panel_lists_a_condition_that_is_no_longer_quoted():
     """A condition of the before block that is not quoted now is listed; one that stayed is not."""
     report = minimal()
-    keep = {"mode": "none", "condition": "a  > 0", "citation": CITE}
-    gone = {"mode": "none", "condition": "user.is_admin", "citation": {**CITE, "commit": "def5678"}}
-    report["rules"][0]["before"] = {"decisions": [keep, gone]}
-    report["rules"][0]["decisions"] = [{**keep, "condition": "a > 0"}]
-    assert lines(gold_of(report)) == [
-        "f (m.py) condition before, not quoted now: when user.is_admin at m.py:3-4 · f"
-    ]
+    report["rules"][0]["before"] = {"decisions": [condition("a  > 0"), condition("user.is_admin")]}
+    report["rules"][0]["decisions"] = [condition("a > 0")]
+    assert lines(gold_of(report)) == ["This condition is no longer listed: user.is_admin at m.py:3-4"]
+
+
+@pytest.mark.parametrize(
+    ("count", "line"),
+    [
+        (0, "Function removed."),
+        (1, "Function removed. It had 1 condition."),
+        (4, "Function removed. It had 4 conditions."),
+    ],
+)
+def test_a_removed_function_is_one_line(count, line):
+    """A removed function gives one line with its number of conditions; each stays in its fold."""
+    report = minimal()
+    report["rules"][0].update(
+        status="missing", before={"decisions": [condition(f"c{n}") for n in range(count)]}
+    )
+    soup = BeautifulSoup(render(report), "html.parser")
+    assert [li.split(" at ")[0] for li in lines(soup.select_one(".gold"))] == [line]
+    assert [c.get_text() for c in soup.select(".cbody .conds code")] == [f"c{n}" for n in range(count)]
 
 
 @pytest.mark.parametrize(
@@ -177,14 +219,31 @@ def test_without_such_a_fact_there_is_no_panel_and_no_clean_claim(change):
         assert claim not in BeautifulSoup(html, "html.parser").main.get_text(), claim
 
 
-def test_the_panel_shows_a_few_items_and_folds_the_rest():
-    """Every item stays; only the first ones are in the open."""
-    report = minimal()
-    report["rules"][0]["outcomes"] = [outcome("write", f"f{n}") for n in range(GOLD_SHOWN + 3)]
-    panel = gold_of(report)
-    assert len(panel.find("ul", recursive=False).find_all("li")) == GOLD_SHOWN
+def writer(n, file="a.py"):
+    """A function whose one outcome is a write."""
+    return {**rule(n, file=file), "outcomes": [outcome("write", f"f{n}")]}
+
+
+def test_the_panel_shows_three_functions_and_folds_the_rest():
+    """Three source functions are in the open; other sources and every test file are under more."""
+    rules = [writer(0, "tests/test_a.py"), *(writer(n) for n in range(1, 6))]
+    panel = gold_of(report_of(*rules))
+    assert GOLD_SHOWN == 3
+    assert [a.get_text() for a in panel.find("ul", recursive=False).select("a.gname")] == [
+        "fn1",
+        "fn2",
+        "fn3",
+    ]
     assert panel.select_one("details summary").get_text() == "3 more"
-    assert len(panel.select("li")) == GOLD_SHOWN + 3
+    assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5", "fn0"]
+
+
+def test_facts_from_test_files_alone_are_all_folded():
+    """With only test files the panel holds just the fold."""
+    panel = gold_of(report_of(writer(1, "tests/test_a.py"), writer(2, "pkg/test/b.py")))
+    assert panel.find("ul", recursive=False) is None
+    assert panel.select_one("details summary").get_text() == "2 more in test files"
+    assert names(panel) == ["fn1", "fn2"]
 
 
 def test_a_split_index_links_panel_items_to_the_file_pages():
@@ -206,19 +265,46 @@ def test_panel_text_is_escaped():
         before={"decisions": [{"mode": "none", "condition": EVIL, "citation": CITE}]},
     )
     panel = gold_of(report)
-    assert len(panel.select("li")) == 2 and not panel.find(["script", "img"])
-    assert panel.select_one("a.gname").get_text() == EVIL and panel.code.get_text() == EVIL
+    assert len(panel.select(".gfacts li")) == 2 and not panel.find(["script", "img"])
+    assert panel.select_one(".ccode").get_text() == EVIL and panel.code.get_text() == EVIL
 
 
-def test_a_closed_row_shows_name_status_and_first_sentence():
-    """Each function is a closed fold whose row carries its status, name and first sentence."""
-    cap = BeautifulSoup(render(load()), "html.parser").select_one("details.cap")
+def row(report: dict) -> list[str]:
+    """The texts of the first function's closed row."""
+    cap = BeautifulSoup(render(report), "html.parser").select_one("details.cap")
     assert not cap.has_attr("open")
-    assert [c.get_text() for c in cap.summary.find_all(recursive=False)] == [
-        "Changed",
-        "refund_amount (billing/amounts.py)",
-        "Works out how much to refund.",
-    ]
+    return list(cap.summary.stripped_strings)
+
+
+def test_a_closed_row_leads_with_the_title_and_puts_the_code_name_under_it():
+    """A plain title leads; the file path and brace are dropped, and the sentence stays in the fold."""
+    report = minimal()
+    entry = "func orders(w Writer) { (go/orders.go)"
+    report["rules"][0].update(title="Accept orders with a hold id", entry_point=entry)
+    assert row(report) == ["Changed", "Accept orders with a hold id", "func orders(w Writer)"]
+    inside = BeautifulSoup(render(report), "html.parser").select_one(".cbody")
+    assert inside.select_one(".rentry").get_text() == entry
+    assert inside.select_one(".plain").get_text() == "does a thing"
+
+
+def test_a_title_that_is_only_the_name_gets_the_first_sentence():
+    """When the title says no more than the name, the first sentence shows and the name is not repeated."""
+    assert row(load()) == ["Changed", "refund_amount", "Works out how much to refund."]
+    report = minimal()
+    report["rules"][0].update(title="add", entry_point="Cart.add (cart.py)")
+    assert row(report) == ["Changed", "add", "Cart.add", "does a thing"]
+
+
+def test_the_line_above_the_headline_names_the_project_once():
+    """It holds the project and the range; the tool is named in the bar."""
+    report = minimal()
+    report["project"] = "code-manifest"
+    report["run"] = {"id": "abc..def"}
+    assert BeautifulSoup(render(report), "html.parser").select_one(".kicker").get_text() == (
+        "code-manifest · abc..def"
+    )
+    kicker = BeautifulSoup(render(load()), "html.parser").select_one(".kicker")
+    assert kicker.get_text() == "ledgerlite · 9c41e2a..f02b7d1"
 
 
 @pytest.mark.parametrize(

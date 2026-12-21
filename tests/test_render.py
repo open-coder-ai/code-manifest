@@ -440,7 +440,7 @@ def test_citation_is_a_link_only_when_it_has_a_safe_one():
     soup = soup_of(render(plain))
     assert not soup.select("a.cite")
     assert [s.get_text() for s in soup.select(".cbody span.cite")] == ["m.py:3-4 · f"]
-    assert {s.get_text() for s in soup.select("span.cite")} == {"m.py:3-4 · f"}
+    assert [s.get_text() for s in soup.select(".gold span.cite")] == ["m.py:3-4"]  # no function name again
     assert all(a.get("href") for a in soup_of(render(hostile())).select("a.cite"))
 
 

@@ -19,7 +19,7 @@ _OUTCOME_OPENERS = set(
 _REACH_OPERATIONS = set(
     json.loads((Path(__file__).parent / "data" / "reach_operations.json").read_text(encoding="utf-8"))
 )
-GOLD_SHOWN = 5
+GOLD_SHOWN = 3
 SKIPPED_SHOWN = 5
 
 
@@ -278,7 +278,7 @@ def rule_html(rule: dict, repo: dict) -> str:
     return fill(
         "rule.html",
         id=esc(rule["id"]),
-        title=esc(rule.get("title")),
+        entry=esc(rule["entry_point"]),
         explanation=labelled_p("explanation.html", rule.get("explanation")),
         before=before_html(rule.get("before"), repo),
         example=labelled_p("example.html", rule.get("example")),
@@ -358,13 +358,38 @@ def first_sentence(text: object) -> str:
     return joined
 
 
+def code_name(rule: dict) -> str:
+    """The function's name in the code: the entry point without its file and without an opening brace."""
+    entry = str(rule.get("entry_point") or "")
+    name = entry.rpartition(" (")[0] if entry.endswith(")") else ""
+    return (name or entry).rstrip().removesuffix("{").rstrip()
+
+
+def shown_names(rule: dict) -> tuple[str, str, bool]:
+    """(headline, code name to put under it, whether the title only repeats the function's own name)."""
+    name = code_name(rule)
+    title = str(rule.get("title") or "").strip()
+    own = title.strip("`").removesuffix("()") in ("", name, name.rsplit(".", 1)[-1])
+    return title or name, "" if title in ("", name) else name, own
+
+
+def code_html(name: str) -> str:
+    """The small code name under a headline, or nothing."""
+    return fill("codename.html", text=esc(name)) if name else ""
+
+
 def cap_html(rule: dict, repo: dict) -> str:
-    """One function as a fold, closed: its status, name and first sentence show on the closed row."""
-    first = first_sentence((rule.get("explanation") or {}).get("text"))
+    """One function as a fold, closed: its status, plain title and code name.
+
+    The first sentence of its explanation shows too when the title says no more than the function's name.
+    """
+    title, name, own = shown_names(rule)
+    first = first_sentence((rule.get("explanation") or {}).get("text")) if own else ""
     return fill(
         "capability.html",
         tags=status_tag(rule["status"], rule.get("status_label")),
-        title=esc(rule["entry_point"]),
+        title=esc(title),
+        code=code_html(name),
         first=fill("first.html", text=esc(first)) if first else "",
         body=rule_html(rule, repo).rstrip("\n"),
     )
@@ -448,51 +473,72 @@ def _outcome_key(o: dict) -> tuple[str, str]:
     return tuple(" ".join(str(o.get(k) or "").split()).lower() for k in ("operation", "target"))
 
 
-def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = None) -> list[str]:
-    """Panel items from structured fields only: outcomes that reach out, and conditions no longer quoted.
+def gold_fact(what: str, citation: dict | None, repo: dict) -> str:
+    """One line of the panel; its citation shows the file and lines, the function being named above it."""
+    at = fill("at_cite.html", cite=cite({**citation, "function": None}, repo)) if citation else ""
+    return fill("gold_fact.html", what=what, at=at)
+
+
+def rule_facts(rule: dict, repo: dict) -> list[str]:
+    """The panel lines of one function, from structured fields only."""
+    before = rule.get("before") or {}
+    if rule["status"] == "missing":
+        conditions = before.get("decisions") or []
+        had = f" It had {_plural(len(conditions), 'condition')}." if conditions else ""
+        cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
+        return [gold_fact(esc("Function removed." + had), cited[0] if cited else None, repo)]
+    old = {_outcome_key(o) for o in before.get("outcomes") or []}
+    now = {" ".join(str(d.get("condition") or "").split()) for d in rule.get("decisions") or []}
+    facts = []
+    for o in rule.get("outcomes") or []:
+        key = _outcome_key(o)
+        if key[0] in _REACH_OPERATIONS and key not in old:
+            text = " ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x)
+            facts.append(gold_fact(fill("gold_reach.html", text=esc(text)), o.get("citation"), repo))
+    for d in before.get("decisions") or []:
+        if " ".join(str(d.get("condition") or "").split()) not in now:
+            what = fill("gold_check.html", condition=esc(d.get("condition")))
+            facts.append(gold_fact(what, d.get("citation"), repo))
+    return facts
+
+
+def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = None) -> list[tuple[bool, str]]:
+    """One panel entry per function that has a fact: (whether its file is a test file, the entry).
 
     pages maps a file to the page that holds it, for the index of a split report.
     """
-    items = []
+    entries = []
     for area, group in ordered_areas(rules):
         for rule in group:
-            if folded(rule):
+            facts = [] if folded(rule) else rule_facts(rule, repo)
+            if not facts:
                 continue
-            before = rule.get("before") or {}
+            title, name, _ = shown_names(rule)
             href = f"{(pages or {}).get(area, '')}#{quote(rule['id'], safe='')}"
-            old = {_outcome_key(o) for o in before.get("outcomes") or []}
-            now = {" ".join(str(d.get("condition") or "").split()) for d in rule.get("decisions") or []}
-            facts = []
-            for o in rule.get("outcomes") or []:
-                key = _outcome_key(o)
-                if key[0] in _REACH_OPERATIONS and key not in old:
-                    text = " ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x)
-                    facts.append((fill("gold_reach.html", text=esc(text)), o.get("citation")))
-            for d in before.get("decisions") or []:
-                if " ".join(str(d.get("condition") or "").split()) not in now:
-                    what = fill("gold_check.html", condition=esc(d.get("condition")))
-                    facts.append((what, d.get("citation")))
-            for what, citation in facts:
-                items.append(
-                    fill(
-                        "gold_item.html",
-                        href=esc(href),
-                        name=esc(rule["entry_point"]),
-                        what=what,
-                        at=fill("at_cite.html", cite=cite(citation, repo)) if citation else "",
-                    )
-                )
-    return items
+            entry = fill(
+                "gold_item.html",
+                href=esc(href),
+                title=esc(title),
+                code=code_html(name),
+                facts="".join(facts),
+            )
+            entries.append((is_test_area(area) or is_test_area(rule_file(rule)), entry))
+    return entries
 
 
-def gold_html(items: list[str]) -> str:
-    """The panel, or nothing when the report holds no such fact."""
-    if not items:
+def gold_html(entries: list[tuple[bool, str]]) -> str:
+    """The panel, or nothing when the report holds no such fact. Test files never take an open place."""
+    if not entries:
         return ""
-    rest = items[GOLD_SHOWN:]
-    label = esc(f"{len(rest)} more")
-    more = fill("gold_more.html", label=label, items="".join(rest)) if rest else ""
-    return fill("gold.html", items="".join(items[:GOLD_SHOWN]), more=more)
+    source = [entry for test, entry in entries if not test]
+    shown = source[:GOLD_SHOWN]
+    rest = source[GOLD_SHOWN:] + [entry for test, entry in entries if test]
+    items = fill("gold_list.html", items="".join(shown)) if shown else ""
+    more = ""
+    if rest:
+        label = f"{len(rest)} more" if shown else f"{len(rest)} more in test files"
+        more = fill("gold_more.html", label=esc(label), items=fill("gold_list.html", items="".join(rest)))
+    return fill("gold.html", items=items, more=more)
 
 
 def table_html(sec: dict, repo: dict) -> str:
@@ -559,9 +605,8 @@ def panel_html(panel: dict, repo: dict) -> str:
 
 
 def tbar_right(report: dict) -> str:
-    """The run text on the right of the title bar."""
-    run = report.get("run") or {}
-    return f"run {run['id']}" if run.get("id") else ""
+    """The range of the run, shown after the project."""
+    return str((report.get("run") or {}).get("id") or "")
 
 
 def usage_text(run: dict) -> str:
@@ -597,7 +642,9 @@ def summary_size(summary: object) -> str:
     return " xlong" if length > 220 else " long" if length > 90 else ""
 
 
-def render_one(report: dict, *, show_skipped: bool = True, first: list[str] | None = None) -> str:
+def render_one(
+    report: dict, *, show_skipped: bool = True, first: list[tuple[bool, str]] | None = None
+) -> str:
     """Render report (already parsed from report.json) to one HTML page."""
     repo = report.get("repo") or {}
     ids = [r["id"] for r in report.get("rules") or []]
@@ -608,7 +655,8 @@ def render_one(report: dict, *, show_skipped: bool = True, first: list[str] | No
         fill("count.html", value=esc(c["value"]), label=esc(c["label"])) for c in report.get("counts") or []
     )
     note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
-    left = page.get("tbar_left") or f"code-manifest · {report.get('project', '')}"
+    # The bar above already names the tool, so the line starts at the project.
+    left = str(page.get("tbar_left") or report.get("project") or "").removeprefix("code-manifest · ")
     kicker = " · ".join(x for x in (left, tbar_right(report)) if x)
     summary = report.get("summary")
     hero = fill(

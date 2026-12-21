@@ -44,9 +44,12 @@ h1.lead.xlong{font-size:clamp(18px,2.2vw,21px);letter-spacing:0;line-height:1.4;
 .card>*+*{border-top:1px solid var(--line)}
 .gold{background:var(--gold);padding:18px 26px 20px}
 .gh{color:var(--gold-ink);font:bold 13px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}
-.gold ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
+.gold ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px}
+.gold ul.gfacts{gap:4px;margin-top:2px}
 .gold a,.gold summary{color:var(--ink)}
 .gname{font-weight:bold}
+.ccode{display:block;font:12px/1.5 var(--mono);color:var(--muted);font-weight:normal}
+.gold .ccode{color:var(--gold-ink)}
 .gold .cite{background:var(--card)}
 .more>summary{cursor:pointer;padding:8px 0 2px;font-weight:bold}
 .more>ul{padding-top:8px}
@@ -85,12 +88,13 @@ details.area[open]>summary::before,details.fold[open]>summary::before{content:"â
 details.cap{border-top:1px solid var(--line)}
 details.cap>summary{position:relative;cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:13px 30px 13px 0}
 details.cap>summary::after{position:absolute;right:0;top:16px}
-.ctitle{flex:1 1 180px;min-width:0;font-weight:bold}
+.cname{flex:1 1 180px;min-width:0}
+.ctitle{display:block;font-weight:bold}
+.rentry{font-weight:bold;min-width:0}
 .cfirst{flex:0 0 100%;min-width:0;color:var(--muted);font-size:15px}
 .cbody{padding:4px 0 18px}
 .rule{display:flex;flex-direction:column;gap:10px}
 .rhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.rtitle{font-weight:bold;flex:1 1 200px;min-width:0}
 .ex{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
 .ex b{color:var(--accent)}
 .conds{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -112,6 +116,10 @@ details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
   thead{display:none}
   td{padding:4px 0;border-bottom:0}
   tr{padding:6px 0;border-bottom:1px solid var(--line)}
+}
+@media (max-width:559px){
+  details.cap>summary{flex-direction:column;align-items:flex-start}
+  .cname,.cfirst{flex:none;max-width:100%}
 }
 @media print{
   body{background:#fff}
