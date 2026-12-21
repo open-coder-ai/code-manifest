@@ -6,7 +6,8 @@
 .fl-life{stroke:var(--line);stroke-width:2}
 .fl-head rect{fill:var(--ink)}
 .fl-svg .fl-head text{fill:var(--card)}
-.fl-step rect{fill:var(--card)}
+.fl-svg .fl-step text:not(.fl-num){paint-order:stroke;stroke:var(--card);stroke-width:6px;stroke-linejoin:round}
+.fl-svg .fl-changed text,.fl-svg .fl-new text,.fl-svg .fl-gone text{stroke:none!important}
 .fl-arrow{stroke-width:2}
 .fl-back{stroke-dasharray:8 6}
 .fl-step line{stroke:var(--muted)}
@@ -31,6 +32,10 @@
 .fl-item.fl-changed{border-color:var(--chg-ink);background:var(--chg-bg);color:var(--chg-ink)}
 .fl-item.fl-new{border-color:var(--new-ink);background:var(--new-bg);color:var(--new-ink)}
 .fl-item.fl-gone{border-color:var(--rem-ink);background:var(--rem-bg);color:var(--rem-ink)}
+.fl-missing ul{margin:0;padding-left:20px}
+.fl-missing code{background:var(--code);padding:1px 5px;border-radius:5px}
+.fl-more>summary{cursor:pointer;padding:6px 0;font-weight:bold}
+.fl-unlisted{color:var(--muted)}
 .flow .sbody{position:relative}
 @media screen and (max-width:559px){
   .fl-svg{display:none}

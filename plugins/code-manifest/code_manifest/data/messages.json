@@ -23,7 +23,7 @@
   "problem_flow_commit": "__PATH__: cites commit __COMMIT__, but must cite the __WHICH__ commit __WANT__.",
   "problem_flow_empty": "flow: before and after are both empty; leave flow out.",
   "problem_flow_steps": "flow.__SIDE__: __COUNT__ steps, at most __LIMIT__. Keep the steps the change touches and the ones needed to follow them; merge neighbouring unchanged steps.",
-  "problem_flow_lanes": "flow.__SIDE__: __COUNT__ lanes (__NAMES__), at most __LIMIT__. Name a helper in a step's text instead of giving it a lane.",
+  "problem_flow_lanes": "flow: __COUNT__ lanes over before and after together (__NAMES__), at most __LIMIT__. Name a helper in a step's text instead of giving it a lane.",
   "problem_flow_self": "__PATH__: from and to are both __NAME__; a step goes from one lane to another.",
   "problem_flow_named": "__PATH__: __NAME__ is not named in __FILE__ lines __LO__-__HI__. Cite the lines that call it, or use an outside lane: __OUTSIDE__.",
   "problem_flow_condition": "__PATH__: the step has no when, but it depends on the condition __TEXT__ (__FILE__ lines __LO__-__HI__). Say it in when, with its exact values; a result that differs by the condition needs one step per case.",

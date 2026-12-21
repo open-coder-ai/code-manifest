@@ -15,6 +15,13 @@ FONT = 15
 LINE = 20
 RADIUS = 11
 _PAD = RADIUS + 1
+# A lane name is drawn smaller before any part of it is cut.
+_SIZES = (FONT, 13, 12, 11)
+_ADVANCE = json.loads((Path(__file__).parent / "data" / "text_widths.json").read_text(encoding="utf-8"))
+# Room for a fallback font a little wider than Arial.
+_SLACK = 1.04
+# Where an identifier may break: camelCase, "_", "." and "::".
+_PARTS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[_.])(?=[^_.])|(?<=::)")
 # A space before a closing quote or bracket is not a place to break a line.
 _BREAK = re.compile(r"\s+(?![”’)\]\s])")
 
@@ -60,44 +67,54 @@ def lane_order(before: list[dict], after: list[dict]) -> list[str]:
     return sorted(names, key=rank)
 
 
-def _width(text: str, bold: bool = False) -> float:
-    """An upper estimate of a text's width in Arial at FONT, in picture units."""
-    total = 0.0
-    for c in text:
-        if c in "il.,:;'|!jI ()[]/ft\"-":
-            total += 0.36
-        elif c in "mwMW@%_—" or unicodedata.east_asian_width(c) in "WF":
-            total += 1.02
-        elif c.isupper() or c.isdigit() or c in "“”+=<>~&#$?":
-            total += 0.7
-        else:
-            total += 0.57
-    return total * FONT * (1.08 if bold else 1.0)
+def _width(text: str, bold: bool = False, size: int = FONT) -> float:
+    """A text's width in picture units, from Arial's measured advances."""
+    table = _ADVANCE["bold" if bold else "regular"]
+    total = sum(table.get(c, 1000 if unicodedata.east_asian_width(c) in "WF" else 667) for c in text)
+    return total * size / 1000 * _SLACK
 
 
-def wrap(words: list[tuple[str, bool]], limit: float) -> list[list[tuple[str, bool]]]:
-    """Lines of (text, bold) runs no wider than limit; a word too long for a line is cut."""
+def _pieces(word: str, bold: bool, limit: float, size: int) -> list[str]:
+    """A word as it may be broken: whole, else at its parts, else cut."""
+    if _width(word, bold, size) <= limit:
+        return [word]
+    pieces = []
+    for part in filter(None, _PARTS.split(word)):
+        while _width(part, bold, size) > limit and len(part) > 1:
+            cut = len(part) - 1
+            while cut > 1 and _width(part[:cut], bold, size) > limit:
+                cut -= 1
+            pieces.append(part[:cut])
+            part = part[cut:]
+        pieces.append(part)
+    return pieces
+
+
+def wrap(words: list[tuple[str, bool]], limit: float, size: int = FONT) -> list[list[tuple[str, bool]]]:
+    """Lines of (text, bold) runs no wider than limit."""
     lines: list[list[tuple[str, bool]]] = [[]]
     used = 0.0
     for word, bold in words:
-        gap = _width(" ") if lines[-1] else 0.0
-        if lines[-1] and used + gap + _width(word, bold) > limit:
-            lines.append([])
-            used = gap = 0.0
-        while _width(word, bold) > limit and len(word) > 1:
-            cut = len(word) - 1
-            while cut > 1 and _width(word[:cut], bold) > limit:
-                cut -= 1
-            lines[-1].append((word[:cut], bold))
-            lines.append([])
-            word, used = word[cut:], 0.0
-        text = (" " if lines[-1] else "") + word
-        if lines[-1] and lines[-1][-1][1] == bold:
-            lines[-1][-1] = (lines[-1][-1][0] + text, bold)
-        else:
-            lines[-1].append((text, bold))
-        used += gap + _width(word, bold)
+        for n, piece in enumerate(_pieces(word, bold, limit, size)):
+            space = " " if n == 0 and lines[-1] else ""
+            if lines[-1] and used + _width(space + piece, bold, size) > limit:
+                lines.append([])
+                space, used = "", 0.0
+            text = space + piece
+            used += _width(text, bold, size)
+            if lines[-1] and lines[-1][-1][1] == bold:
+                lines[-1][-1] = (lines[-1][-1][0] + text, bold)
+            else:
+                lines[-1].append((text, bold))
     return [line for line in lines if line]
+
+
+def head_lines(name: str, limit: float) -> tuple[int, list[list[tuple[str, bool]]]]:
+    """(size, lines) of a lane name: the largest size at which no part of it has to be cut."""
+    for size in _SIZES:
+        if all(_width(part, True, size) <= limit for part in _PARTS.split(name) for part in part.split()):
+            break
+    return size, wrap([(word, True) for word in name.split()], limit, size)
 
 
 def step_words(step: dict, mark: str) -> list[tuple[str, bool]]:
@@ -108,15 +125,22 @@ def step_words(step: dict, mark: str) -> list[tuple[str, bool]]:
 
 
 def layout(steps: list[dict], step_marks: list[str], lanes: list[str]) -> dict:
-    """Where the lane heads, label boxes, lines and arrows of one picture sit."""
+    """Where the lane heads, label boxes, lines and arrows of one picture sit.
+
+    lanes holds both sides' lanes, so a lane keeps its place; only those this side uses are drawn.
+    """
     used = {name for s in steps for name in (s["from"], s["to"])}
-    lanes = [name for name in lanes if name in used]
     gap = WIDTH / len(lanes)
     x = {name: round(gap * (i + 0.5), 1) for i, name in enumerate(lanes)}
     head_width = round(min(gap - 10, 150), 1)
-    names = {name: wrap([(name, True)], head_width - 12) for name in lanes}
-    head_height = max(len(n) for n in names.values()) * LINE + 18
-    heads = [{"x": x[n], "width": head_width, "height": head_height, "lines": names[n]} for n in lanes]
+    # Every lane sets the head height, so both pictures share it.
+    names = {name: head_lines(name, head_width - 10) for name in lanes}
+    head_height = max(len(lines) for _, lines in names.values()) * LINE + 18
+    heads = [
+        {"x": x[n], "width": head_width, "height": head_height, "size": names[n][0], "lines": names[n][1]}
+        for n in lanes
+        if n in used
+    ]
     top = head_height + 14
     boxes = []
     for number, (step, mark) in enumerate(zip(steps, step_marks, strict=True), 1):

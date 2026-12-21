@@ -98,7 +98,7 @@
   {
    "from": "orders",
    "to": "Caller",
-   "text": "unauthorized replies 401",
+   "text": "the new helper unauthorized replies 401",
    "when": "the sign-in check fails",
    "citation": {
     "file": "go/gateway/orders.go",

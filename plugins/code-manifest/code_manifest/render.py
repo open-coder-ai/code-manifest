@@ -327,6 +327,7 @@ def area_count(rules: list[dict]) -> str:
     return ", ".join(parts)
 
 
+FLOW_SHOWN = 3
 SPLIT_ABOVE = 150
 INDEX_PAGE = "report.html"
 
@@ -566,6 +567,11 @@ def _mark_class(mark: str) -> str:
     return _MARK_CLASS[mark]
 
 
+def _flow_box(box: dict) -> str:
+    """The tinted box behind a marked step; an unchanged step has none, so the lane lines stay whole."""
+    return fill("flow_box.html", **{key: str(box[key]) for key in ("x", "y", "width", "height")})
+
+
 def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: str) -> str:
     """One side: the inline picture and the same steps as a list."""
     plan = flows.layout(steps, marks, lanes)
@@ -574,6 +580,7 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
         x = head["x"]
         body.append(fill("flow_lifeline.html", x=str(x), y1=str(head["height"]), y2=str(plan["height"])))
         first = (head["height"] - len(head["lines"]) * flows.LINE) / 2 + 15
+        size = str(head["size"])
         lines = "".join(_runs(x, first + i * flows.LINE, runs) for i, runs in enumerate(head["lines"]))
         body.append(
             fill(
@@ -581,6 +588,7 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
                 x=str(round(x - head["width"] / 2, 1)),
                 width=str(head["width"]),
                 height=str(head["height"]),
+                size=size,
                 lines=lines,
             )
         )
@@ -595,10 +603,7 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
             fill(
                 "flow_step.html",
                 **{"class": _mark_class(box["mark"])},
-                x=str(box["x"]),
-                y=str(box["y"]),
-                width=str(box["width"]),
-                height=str(box["height"]),
+                box=_flow_box(box) if box["mark"] else "",
                 lines=lines,
                 back=" fl-back" if box["back"] else "",
                 **{"from": str(box["from"])},
@@ -635,6 +640,25 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
     )
 
 
+def flow_missing(notes: dict | None, repo: dict) -> str:
+    """The conditions a side's words leave out, the first few open, and the functions no rule describes."""
+    if not notes:
+        return ""
+    items = []
+    for d in notes.get("missing") or []:
+        at = fill("at_cite.html", cite=cite(d["citation"], repo))
+        items.append(fill("flow_condition.html", condition=esc(d["condition"]), at=at))
+    out = ""
+    if items:
+        more = ""
+        if rest := items[FLOW_SHOWN:]:
+            more = fill("flow_more.html", label=esc(f"{len(rest)} more"), items="".join(rest))
+        out = fill("flow_missing.html", items="".join(items[:FLOW_SHOWN]), more=more)
+    if names := notes.get("unlisted"):
+        out += fill("flow_unlisted.html", names=esc(", ".join(names)))
+    return out
+
+
 def _flow_steps(flow: object, side: str) -> list[dict]:
     """The steps of one side, refused when the renderer cannot draw them."""
     steps = flow.get(side) if isinstance(flow, dict) else None
@@ -666,6 +690,7 @@ def flow_html(report: dict) -> str:
             body = flow_picture(steps, marks, lanes, f"{title}: {trigger} The steps are listed after it.")
         else:
             body = fill("flow_empty.html", text=esc(empty))
+        body += flow_missing((report.get("flow_notes") or {}).get(key), report.get("repo") or {})
         sides[key] = fill("flow_side.html", title=esc(title), body=body)
     return fill("flow.html", trigger=esc(trigger), **sides)
 
@@ -858,6 +883,7 @@ def file_page(report: dict, name: str, rules: list[dict]) -> dict:
             {"label": "Behaviour unchanged", "value": len(rules) - n},
         ],
         "flow": None,
+        "flow_notes": None,
         "flow_omitted": False,
         "rules": rules,
         "sections": [{"type": "functions", "heading": name}],

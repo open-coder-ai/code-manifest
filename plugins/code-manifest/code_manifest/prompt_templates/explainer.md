@@ -92,7 +92,7 @@ nothing ran before, or nothing runs now. For example:
 - `when`: the condition in plain words with its exact values. Never drop one: give `when` on every step under a
   condition or just after one. When a value differs by a condition, write one step for each case.
 - List an unchanged step in both lists, word for word. Never write Changed, New or Gone; the page does that.
-- At most 5 lanes and 10 steps a side. The same word rules apply.
+- At most 10 steps a side, and 5 lanes over before and after together. The same word rules apply.
 
 ## Plain words
 
@@ -122,6 +122,6 @@ The floor checks the schema, the judgement words from its fixed list, and the ci
 loosely matched, in its lines. It does not check inline citations, and it does not check that your words mean what the
 code does. Verify that yourself. It warns about a changed Python function that no entry or citation names by file
 and qualified name (`Class.method`), a region with no overlapping citation on its matching side, and a Python
-file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. If it prints NOT FINISHED, the report is saved without the diagram: fix `flow` and save again. After the
-third failed try the report is kept and the diagram left out. Reply with
-its last line.
+file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. If it prints NOT
+FINISHED, the report is saved without the diagram: fix `flow` and save again. After the third failed try the
+report is kept and the diagram left out. Reply with its last line.

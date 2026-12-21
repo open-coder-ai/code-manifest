@@ -15,6 +15,9 @@ from .text import say
 _SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
 _CONTEXT_LINES = _SYNTAX["context_lines"]
 _FLOW = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))
+_QUOTED = re.compile(r""""((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`""")
+_NUMBER = re.compile(r"(?<![\w.])\d(?:[\d_]*\d)(?![\w.])")
+_ASSIGNED_TEXT = re.compile(r"""^\s*[A-Za-z_]\w*\s*=(?!=)\s*(["'])((?:(?!\1)[^\\])*)\1""", re.MULTILINE)
 # A plain assignment at the start of a line; ":=" and "==" are not one.
 _ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*[-+*/|]?=(?!=)", re.MULTILINE)
 _LOCATION_EXTENSIONS = frozenset(
@@ -181,10 +184,10 @@ def _lines_of(c: dict, lines: list[str]) -> tuple[int, int] | None:
     return (lo, hi) if 1 <= lo <= hi <= len(lines) else None
 
 
-def _unstated_conditions(
+def _tied_conditions(
     step: dict, span: tuple[int, int], lines: list[str], decisions: list[tuple[dict, str]]
 ) -> list[tuple[dict, str]]:
-    """The conditions a step without when depends on, as (citation, quoted condition).
+    """The conditions a step depends on, as (citation, quoted condition).
 
     A condition counts when its cited lines overlap the step's lines or end on the line just above them,
     or when they assign a name the step's lines use. A condition that itself calls the step's target does not.
@@ -206,18 +209,37 @@ def _unstated_conditions(
     return found
 
 
-def _lane_problems(side: str, steps: list[dict]) -> list[str]:
-    """Too many steps or lanes on one side."""
+def _step_problems(side: str, steps: list[dict]) -> list[str]:
+    """Too many steps on one side."""
     problems = []
     if len(steps) > _FLOW["max_steps"]:
         problems.append(say("problem_flow_steps", side=side, count=len(steps), limit=_FLOW["max_steps"]))
-    names = list(dict.fromkeys(name for step in steps for name in (step["from"], step["to"])))
-    if len(names) > _FLOW["max_lanes"]:
-        listed = ", ".join(names)
-        problems.append(
-            say("problem_flow_lanes", side=side, count=len(names), names=listed, limit=_FLOW["max_lanes"])
-        )
     return problems
+
+
+def _lane_problems(flow: dict) -> list[str]:
+    """Too many lanes over both sides together, which share one set of positions."""
+    steps = (*flow["before"], *flow["after"])
+    names = list(dict.fromkeys(name for step in steps for name in (step["from"], step["to"])))
+    if len(names) <= _FLOW["max_lanes"]:
+        return []
+    listed = ", ".join(names)
+    return [say("problem_flow_lanes", count=len(names), names=listed, limit=_FLOW["max_lanes"])]
+
+
+def _decisions_by_file(bodies: list[dict], repo: str, want: str) -> dict[str, list[tuple[dict, str]]]:
+    """(citation, condition) of each decision cited at the commit want, by file."""
+    found: dict[str, list[tuple[dict, str]]] = defaultdict(list)
+    for body in bodies:
+        for d in body.get("decisions") or []:
+            c = d.get("citation")
+            if c and d.get("condition") and resolve(repo, c.get("commit")) == want:
+                found[norm_file(c["file"])].append((c, d["condition"]))
+    return found
+
+
+def _rule_body(rule: dict, side: str) -> dict:
+    return (rule.get("before") or {}) if side == "before" else rule
 
 
 def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -> list[str]:
@@ -228,18 +250,12 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
     """
     if not flow["before"] and not flow["after"]:
         return [say("problem_flow_empty")]
-    problems = []
+    problems = _lane_problems(flow)
     outside = _FLOW["outside_lanes"]
     for side, want, which in (("before", base, "base"), ("after", head, "head")):
         steps = flow[side]
-        problems += _lane_problems(side, steps)
-        decisions: dict[str, list[tuple[dict, str]]] = defaultdict(list)
-        for rule in rules:
-            body = (rule.get("before") or {}) if side == "before" else rule
-            for d in body.get("decisions") or []:
-                c = d.get("citation")
-                if c and d.get("condition") and resolve(repo, c.get("commit")) == want:
-                    decisions[norm_file(c["file"])].append((c, d["condition"]))
+        problems += _step_problems(side, steps)
+        decisions = _decisions_by_file([_rule_body(rule, side) for rule in rules], repo, want)
         for n, step in enumerate(steps):
             where = "flow." + side + "[" + str(n) + "]"
             c = step["citation"]
@@ -285,7 +301,7 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
                     say("problem_cite_function", path=where, lo=lo, hi=hi, function=caller, file=c["file"])
                 )
             if not step.get("when"):
-                for cited, condition in _unstated_conditions(step, span, lines, decisions.get(file, [])):
+                for cited, condition in _tied_conditions(step, span, lines, decisions.get(file, [])):
                     problems.append(
                         say(
                             "problem_flow_condition",
@@ -297,3 +313,71 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
                         )
                     )
     return problems
+
+
+def _describes(rule: dict, name: str) -> bool:
+    """True when a rule's entry point or one of its cited functions names the lane."""
+    entry = str(rule.get("entry_point") or "").rpartition(" (")[0]
+    cited = [c.get("function") or "" for _, c, _, _ in rule_citations(rule)]
+    return any(_named(name, text) for text in (entry, *cited))
+
+
+def _values(condition: str) -> tuple[list[str], list[str]]:
+    """The quoted strings (2+ characters) and the numbers (2+ digits) of a condition."""
+    strings = [next(filter(None, m.groups()), "") for m in _QUOTED.finditer(condition)]
+    numbers = _NUMBER.findall(_QUOTED.sub(" ", condition))
+    return [s for s in strings if len(s) >= 2], numbers
+
+
+def _is_shown(cited: dict, condition: str, lines: list[str], said: str, tied: set) -> bool:
+    """True when the words of one side's steps carry a condition.
+
+    Each quoted string and number of the condition, and each string its cited lines assign, must stand in
+    said. A condition with no value of its own also needs a step with when that depends on it.
+    """
+    strings, numbers = _values(condition)
+    first, last = int(cited["start_line"]), int(cited.get("end_line", cited["start_line"]))
+    assigned = [s for s in _ASSIGNED_TEXT.findall("\n".join(lines[first - 1 : last])) if len(s[1]) >= 2]
+    if not all(s in said for s in (*strings, *(value for _, value in assigned))):
+        return False
+    if not all(re.search(r"(?<!\d)" + n + r"(?!\d)", said) for n in numbers):
+        return False
+    return bool(strings or numbers) or (cited["file"], first, last, condition) in tied
+
+
+def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -> dict:
+    """What a checked flow leaves out, per side: conditions not in its words and functions no rule describes.
+
+    The page prints both, so a condition the checks cannot require still reaches the reader.
+    """
+    notes = {}
+    for side, want in (("before", base), ("after", head)):
+        steps = flow[side]
+        names = dict.fromkeys(name for step in steps for name in (step["from"], step["to"]))
+        drawn = [name for name in names if name not in _FLOW["outside_lanes"]]
+        described = {name: [r for r in rules if _describes(r, name)] for name in drawn}
+        used = {id(r): r for found in described.values() for r in found}
+        decisions = _decisions_by_file([_rule_body(r, side) for r in used.values()], repo, want)
+        tied = set()
+        for step in steps:
+            c = step["citation"]
+            lines = (read_source(repo, c["commit"], c["file"]) or "").splitlines()
+            span = _lines_of(c, lines)
+            if step.get("when") and span:
+                for cited, condition in _tied_conditions(
+                    step, span, lines, decisions.get(norm_file(c["file"]), [])
+                ):
+                    first = int(cited["start_line"])
+                    tied.add((cited["file"], first, int(cited.get("end_line", first)), condition))
+        said = "\n".join(step.get("when", "") + "\n" + step["text"] for step in steps)
+        missing = {}
+        for found in decisions.values():
+            for cited, condition in found:
+                lines = (read_source(repo, cited["commit"], cited["file"]) or "").splitlines()
+                if not _is_shown(cited, condition, lines, said, tied):
+                    key = (cited["file"], cited["start_line"], condition)
+                    missing[key] = {"condition": condition, "citation": cited}
+        unlisted = [name for name, found in described.items() if not found]
+        if missing or unlisted:
+            notes[side] = {"missing": list(missing.values()), "unlisted": unlisted}
+    return notes

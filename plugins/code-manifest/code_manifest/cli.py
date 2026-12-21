@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from .changes import InspectionError, inspect_range
-from .cite import check_flow, check_report, plain_location_problems
+from .cite import check_flow, check_report, flow_notes, plain_location_problems
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
 from .render import ReportError, fill, plain_words_text, render_pages
@@ -268,6 +268,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     changes = inspect_range(repo, base, head)
     flow = report.pop("flow", None)
     report.pop("flow_omitted", None)
+    report.pop("flow_notes", None)
     shaped = not schema_problems(report)
     problems = (
         schema_problems(report)
@@ -285,6 +286,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             report["flow_omitted"] = True
         elif flow is not None:
             report["flow"] = flow
+            if notes := flow_notes(flow, report.get("rules") or [], repo, base, head):
+                report["flow_notes"] = notes
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
         prior = report.get("run") or {}

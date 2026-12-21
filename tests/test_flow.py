@@ -11,7 +11,7 @@ from test_large import big
 from test_render import EVIL, ROOT, load
 
 from code_manifest import flow as flows
-from code_manifest.cite import check_flow
+from code_manifest.cite import check_flow, flow_notes
 from code_manifest.cli import SCHEMA, save
 from code_manifest.render import SPLIT_ABOVE, ReportError, render, render_pages
 from code_manifest.schema_check import schema_errors
@@ -118,8 +118,8 @@ def test_too_many_steps_and_lanes_say_how_to_shorten(sleeper):
         flow["after"] += flow["after"][:2]
 
     def wider(flow):
-        for n, item in enumerate(flow["before"][:3]):
-            item["to"] = f"lane{n}"
+        flow["before"][1]["to"] = "lane0"
+        flow["after"][1]["to"] = "lane1"
 
     assert any("at most 10. Keep" in p for p in problems(sleeper, "c11", longer))
     assert any("at most 5. Name a helper" in p for p in problems(sleeper, "c11", wider))
@@ -174,6 +174,121 @@ def test_python_lines_must_sit_inside_from(sleeper):
     assert "not inside the function elsewhere" in check_flow(flow, [], repo, base, head)[0]
     flow["after"][0]["from"] = "Caller"
     assert check_flow(flow, [], repo, base, head) == []
+
+
+# ------------------------------------------------------------ conditions the page prints
+
+
+QX = 'body.ID == "QX-19-HOLD"'
+# Removing these whens is neither refused nor printed: (case, side, step number).
+UNSEEN = {
+    # The baseline report lists no before conditions for orders in c05.
+    *(("c05", "before", n) for n in (2, 3, 5, 6)),
+    # No rule lists the condition inside stashHold, which the flow names in a step's text only.
+    ("c11", "before", 2),
+    ("c11", "after", 2),
+    # Another step on the same side still states the value.
+    ("c11", "before", 4),
+    ("c11", "after", 4),
+}
+
+
+def missing(notes, side):
+    return [item["condition"] for item in notes.get(side, {}).get("missing", [])]
+
+
+def test_every_removed_when_is_refused_printed_or_a_known_gap(sleeper):
+    counts, unseen = {"refused": 0, "printed": 0, "unseen": 0}, set()
+    for name in CASES:
+        repo, base, head, flow, rules = case(sleeper, name)
+        for side in ("before", "after"):
+            for n, item in enumerate(flow[side]):
+                if "when" not in item:
+                    continue
+                less = copy.deepcopy(flow)
+                del less[side][n]["when"]
+                if check_flow(less, rules, repo, base, head):
+                    counts["refused"] += 1
+                    continue
+                new = set(missing(flow_notes(less, rules, repo, base, head), side))
+                if new - set(missing(flow_notes(flow, rules, repo, base, head), side)):
+                    counts["printed"] += 1
+                else:
+                    counts["unseen"] += 1
+                    unseen.add((name, side, n + 1))
+    assert unseen == UNSEEN
+    assert counts == {"refused": 17, "printed": 0, "unseen": 8}
+
+
+def test_a_deleted_paid_step_prints_its_condition(sleeper):
+    repo, base, head, flow, rules = case(sleeper, "c11")
+    assert flow_notes(flow, rules, repo, base, head) == {}
+    del flow["after"][7]
+    assert check_flow(flow, rules, repo, base, head) == []
+    assert missing(flow_notes(flow, rules, repo, base, head), "after") == [QX]
+
+
+@pytest.mark.parametrize(("name", "side"), [("c05", "after"), ("c11", "before"), ("c11", "after")])
+def test_a_wrong_when_prints_the_condition(sleeper, name, side):
+    repo, base, head, flow, rules = case(sleeper, name)
+    for item in (*flow["before"], *flow["after"]):
+        if "when" in item:
+            item["when"] = "the order is fine"
+    assert QX in missing(flow_notes(flow, rules, repo, base, head), side)
+
+
+def test_a_function_no_rule_describes_is_named(sleeper):
+    repo, base, head, flow, rules = case(sleeper, "c09")
+    assert flow_notes(flow, rules, repo, base, head)["after"]["unlisted"] == ["tokenLongEnough"]
+    assert flow_notes(flow, [], repo, base, head)["before"]["unlisted"] == [
+        "orders",
+        "allowRequest",
+        "bearerToken",
+    ]
+
+
+def test_missing_conditions_show_three_and_fold_the_rest():
+    cite = {"file": "a.go", "start_line": 3, "commit": "a" * 40}
+    notes = {"missing": [{"condition": f"x{n} < 1", "citation": cite} for n in range(5)], "unlisted": ["b"]}
+    flow = {"trigger": "t", "before": [], "after": [step("a", "b")]}
+    page = BeautifulSoup(render({**flow_report(flow), "flow_notes": {"after": notes}}), "html.parser")
+    block = page.select_one(".fl-missing")
+    assert len(block.find("ul", recursive=False).select("li")) == 3
+    assert len(block.select_one("details.fl-more").select("li")) == 2 and "x4 < 1" in block.get_text()
+    assert "a.go:3" in block.get_text()
+    assert page.select_one(".fl-unlisted").get_text() == "Conditions of b were not listed in this report."
+    assert not BeautifulSoup(render(flow_report(flow)), "html.parser").select(".fl-missing, .fl-unlisted")
+
+
+def test_save_writes_the_notes_and_ignores_a_drafted_one(sleeper):
+    repo, range_, out, report = draft(sleeper, "c05")
+    report["flow_notes"] = {"after": {"missing": [], "unlisted": ["invented"]}}
+    assert save(out, report, repo, range_) == 0
+    stored, page = saved(out)
+    assert "invented" not in json.dumps(stored) and "Conditions not in this picture:" in page.get_text()
+
+
+# ------------------------------------------------------------ pictures
+
+
+def test_a_lane_keeps_its_place_and_unchanged_steps_have_no_box(sleeper):
+    flow = case(sleeper, "c09")[3]
+    page = BeautifulSoup(render(flow_report(flow)), "html.parser")
+    before, after = page.select("details.flow svg")
+    places = [{g.get_text(): g.rect["x"] for g in svg.select("g.fl-head")} for svg in (before, after)]
+    assert len(places[0]) == 4 and len(places[1]) == 5
+    assert all(places[1][name] == x for name, x in places[0].items())
+    for group in (*before.select("g.fl-step"), *after.select("g.fl-step")):
+        assert bool(group.rect) == (len(group["class"]) > 1)
+
+
+@pytest.mark.parametrize("name", ["allowRequest", "tokenLongEnough", "a_long_function.name::here"])
+def test_lane_names_break_at_their_parts(name):
+    size, lines = flows.head_lines(name, 80)
+    drawn = [text for line in lines for text, _ in line]
+    assert "".join(drawn) == name and size <= flows.FONT
+    breaks = {m.start() for m in flows._PARTS.finditer(name)}
+    assert all(sum(map(len, drawn[:n])) in breaks for n in range(1, len(drawn)))
 
 
 # ------------------------------------------------------------ save
