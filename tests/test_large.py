@@ -89,7 +89,8 @@ def test_added_and_removed_functions_never_fold(status):
 def test_a_rule_without_the_field_is_shown_in_full():
     """Older reports have no behaviour field and read as before."""
     page = soup(render(report_of(rule(1), rule(2))))
-    assert not page.select("details.fold") and len(page.select("details.cap[open]")) == 2
+    assert not page.select("details.fold") and len(page.select("details.cap")) == 2
+    assert not page.select("details.cap[open]")  # every function is a closed row
 
 
 def test_behaviour_changes_come_first_in_each_file():

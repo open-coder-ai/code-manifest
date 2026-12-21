@@ -15,6 +15,12 @@ _templates: dict[str, str] = {}
 _OUTCOME_OPENERS = set(
     json.loads((Path(__file__).parent / "data" / "outcome_openers.json").read_text(encoding="utf-8"))
 )
+# The outcome operations the top panel repeats; every other operation stays in its function's entry only.
+_REACH_OPERATIONS = set(
+    json.loads((Path(__file__).parent / "data" / "reach_operations.json").read_text(encoding="utf-8"))
+)
+GOLD_SHOWN = 5
+SKIPPED_SHOWN = 5
 
 
 class ReportError(ValueError):
@@ -272,7 +278,6 @@ def rule_html(rule: dict, repo: dict) -> str:
     return fill(
         "rule.html",
         id=esc(rule["id"]),
-        tag=status_tag(rule["status"], rule.get("status_label")),
         title=esc(rule.get("title")),
         explanation=labelled_p("explanation.html", rule.get("explanation")),
         before=before_html(rule.get("before"), repo),
@@ -342,13 +347,25 @@ def by_file(rules: list[dict]) -> dict[str, list[dict]]:
     return files
 
 
-def cap_html(rule: dict, repo: dict, open_: bool) -> str:
-    """One function as a collapsible entry."""
+def first_sentence(text: object) -> str:
+    """The first sentence of a text; the whole text when no clear sentence end is found."""
+    joined = " ".join(str(text or "").split())
+    for end in re.finditer(r"[.!?](?=\s+[A-Z0-9`(\"'])", joined):
+        head = joined[: end.end()]
+        # A very short head is a list number or an abbreviation, not a sentence.
+        if len(head) >= 15 and not head.endswith(("e.g.", "i.e.", "vs.")) and not re.search(r"\b\d\.$", head):
+            return head
+    return joined
+
+
+def cap_html(rule: dict, repo: dict) -> str:
+    """One function as a fold, closed: its status, name and first sentence show on the closed row."""
+    first = first_sentence((rule.get("explanation") or {}).get("text"))
     return fill(
         "capability.html",
-        open=" open" if open_ else "",
         tags=status_tag(rule["status"], rule.get("status_label")),
         title=esc(rule["entry_point"]),
+        first=fill("first.html", text=esc(first)) if first else "",
         body=rule_html(rule, repo).rstrip("\n"),
     )
 
@@ -362,26 +379,45 @@ def is_test_area(name: str) -> bool:
     return bool({"tests", "test"} & set(re.split(r"[\\/]", name)[:-1]))
 
 
+def ordered_areas(rules: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The rules grouped by file, source files first and test files last."""
+    # sorted is stable, so areas keep their order within source files and within test files.
+    return sorted(by_file(rules).items(), key=lambda kv: is_test_area(kv[0]))
+
+
+def area_ids(names: list[str]) -> dict[str, str]:
+    """An anchor id per file, unique after slugging."""
+    ids: dict[str, str] = {}
+    for name in names:
+        base = "area-" + slug(name)
+        anchor, n = base, 1
+        while anchor in ids.values():
+            n += 1
+            anchor = f"{base}-{n}"
+        ids[name] = anchor
+    return ids
+
+
 def functions_section(report: dict, repo: dict) -> str:
     """The changed functions, grouped by file: source files first, test files last and collapsed."""
     out = []
-    # sorted is stable, so areas keep their order within source files and within test files.
-    areas = sorted(by_file(report.get("rules") or []).items(), key=lambda kv: is_test_area(kv[0]))
+    areas = ordered_areas(report.get("rules") or [])
+    anchors = area_ids([name for name, _ in areas])
     for name, rules in areas:
         shown = [r for r in rules if not folded(r)]
         quiet = [r for r in rules if folded(r)]
-        caps = "".join(cap_html(r, repo, True) for r in shown)
+        caps = "".join(cap_html(r, repo) for r in shown)
         if quiet:
             caps += fill(
                 "fold.html",
                 label=esc("Behaviour unchanged"),
                 meta=esc(_plural(len(quiet), "function")),
-                items="".join(cap_html(r, repo, False) for r in quiet),
+                items="".join(cap_html(r, repo) for r in quiet),
             )
         out.append(
             fill(
                 "group.html",
-                id=esc("area-" + slug(name)),
+                id=esc(anchors[name]),
                 open="" if is_test_area(name) else " open",
                 name=esc(name),
                 meta=esc(area_count(rules)),
@@ -389,6 +425,74 @@ def functions_section(report: dict, repo: dict) -> str:
             )
         )
     return "".join(out)
+
+
+def files_html(rules: list[dict]) -> str:
+    """The list of files at the top of the card, when the page holds more than one."""
+    areas = ordered_areas(rules)
+    if len(areas) < 2:
+        return ""
+    anchors = area_ids([name for name, _ in areas])
+    items = "".join(
+        fill("file_link.html", id=esc(anchors[name]), name=esc(name), meta=esc(area_count(group)))
+        for name, group in areas
+    )
+    return fill("files.html", items=items)
+
+
+# ---------------------------------------------------------------- look at this first
+
+
+def _outcome_key(o: dict) -> tuple[str, str]:
+    """What makes two outcomes the same: operation and target, whatever their case and spacing."""
+    return tuple(" ".join(str(o.get(k) or "").split()).lower() for k in ("operation", "target"))
+
+
+def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = None) -> list[str]:
+    """Panel items from structured fields only: outcomes that reach out, and conditions no longer quoted.
+
+    pages maps a file to the page that holds it, for the index of a split report.
+    """
+    items = []
+    for area, group in ordered_areas(rules):
+        for rule in group:
+            if folded(rule):
+                continue
+            before = rule.get("before") or {}
+            href = f"{(pages or {}).get(area, '')}#{quote(rule['id'], safe='')}"
+            old = {_outcome_key(o) for o in before.get("outcomes") or []}
+            now = {" ".join(str(d.get("condition") or "").split()) for d in rule.get("decisions") or []}
+            facts = []
+            for o in rule.get("outcomes") or []:
+                key = _outcome_key(o)
+                if key[0] in _REACH_OPERATIONS and key not in old:
+                    text = " ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x)
+                    facts.append((fill("gold_reach.html", text=esc(text)), o.get("citation")))
+            for d in before.get("decisions") or []:
+                if " ".join(str(d.get("condition") or "").split()) not in now:
+                    what = fill("gold_check.html", condition=esc(d.get("condition")))
+                    facts.append((what, d.get("citation")))
+            for what, citation in facts:
+                items.append(
+                    fill(
+                        "gold_item.html",
+                        href=esc(href),
+                        name=esc(rule["entry_point"]),
+                        what=what,
+                        at=fill("at_cite.html", cite=cite(citation, repo)) if citation else "",
+                    )
+                )
+    return items
+
+
+def gold_html(items: list[str]) -> str:
+    """The panel, or nothing when the report holds no such fact."""
+    if not items:
+        return ""
+    rest = items[GOLD_SHOWN:]
+    label = esc(f"{len(rest)} more")
+    more = fill("gold_more.html", label=label, items="".join(rest)) if rest else ""
+    return fill("gold.html", items="".join(items[:GOLD_SHOWN]), more=more)
 
 
 def table_html(sec: dict, repo: dict) -> str:
@@ -405,7 +509,7 @@ def table_html(sec: dict, repo: dict) -> str:
 
 
 def section_html(sec: dict, report: dict, repo: dict) -> str:
-    """One section of the page."""
+    """One section of the page: the functions in the open, any other section as a fold."""
     kind = sec.get("type")
     extra, intro_template = "", "intro_sub.html"
     if kind == "table":
@@ -422,7 +526,10 @@ def section_html(sec: dict, report: dict, repo: dict) -> str:
     heading = sec.get("heading")
     if kind == "functions" and heading == "Changed functions":
         heading = "Changed code"
-    return fill("section.html", extra_class=extra, heading=esc(heading), intro=intro, body=body)
+    if kind == "functions":
+        return fill("section.html", extra_class=extra, heading=esc(heading), intro=intro, body=body)
+    open_ = " open" if sec.get("open") else ""
+    return fill("section_fold.html", open=open_, heading=esc(heading), intro=intro, body=body)
 
 
 # ---------------------------------------------------------------- rail
@@ -472,56 +579,45 @@ def usage_text(run: dict) -> str:
     return "Explainer use: " + (", ".join(parts) or "unmeasured")
 
 
-def nav_html(rules: list[dict]) -> str:
-    """The side list: the summary, then one group per file with its functions; test files last and collapsed."""
-    if not rules:
+def coverage_html(skipped: list[dict]) -> str:
+    """The files the report does not explain: a visible heading with their count, then the list."""
+    if not skipped:
         return ""
-    groups = []
-    for name, group in sorted(by_file(rules).items(), key=lambda kv: is_test_area(kv[0])):
-        items = "".join(
-            fill(
-                "nav_item.html",
-                id=esc(r["id"]),
-                kind=STATUS[r["status"]][0],
-                text=esc(r.get("title") or r["entry_point"]),
-            )
-            for r in group
-        )
-        if is_test_area(name):
-            groups.append(
-                fill("nav_fold.html", name=esc(name), meta=esc(_plural(len(group), "function")), items=items)
-            )
-        else:
-            groups.append(fill("nav_group.html", name=esc(name), items=items))
-    return fill("nav.html", groups="".join(groups))
+    count = _plural(len(skipped), "file")
+    items = "".join(
+        fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
+    )
+    template = "skipped.html" if len(skipped) <= SKIPPED_SHOWN else "skipped_fold.html"
+    return fill(template, count=esc(count), items=items)
 
 
-def render_one(report: dict, *, show_skipped: bool = True) -> str:
+def summary_size(summary: object) -> str:
+    """A class suffix that sets a long summary in a smaller size; the text is never cut."""
+    length = len(str(summary or ""))
+    return " xlong" if length > 220 else " long" if length > 90 else ""
+
+
+def render_one(report: dict, *, show_skipped: bool = True, first: list[str] | None = None) -> str:
     """Render report (already parsed from report.json) to one HTML page."""
     repo = report.get("repo") or {}
     ids = [r["id"] for r in report.get("rules") or []]
     if len(set(ids)) != len(ids):
         raise ReportError("duplicate rule id")
     page = report.get("page") or {}
-    counts = "".join(
+    counts = " · ".join(
         fill("count.html", value=esc(c["value"]), label=esc(c["label"])) for c in report.get("counts") or []
     )
     note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
     left = page.get("tbar_left") or f"code-manifest · {report.get('project', '')}"
     kicker = " · ".join(x for x in (left, tbar_right(report)) if x)
-    summary_box = fill(
-        "summary_box.html", kicker=esc(kicker), summary=esc(report.get("summary")), counts=counts, note=note
+    summary = report.get("summary")
+    hero = fill(
+        "hero.html", kicker=esc(kicker), size=summary_size(summary), summary=esc(summary), counts=counts
     )
     sections = "".join(section_html(s, report, repo) for s in report.get("sections") or [])
     lines = [rich(x, repo) for x in report.get("footer") or []]
     lines.append(esc(usage_text(report.get("run") or {})))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
-    skipped = (report.get("run") or {}).get("skipped")
-    if show_skipped and skipped:
-        items = "".join(
-            fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
-        )
-        foot = fill("skipped.html", items=items) + foot
     link = page.get("header_link")
     header_link = ""
     if link and safe_href(link.get("href")):
@@ -535,8 +631,11 @@ def render_one(report: dict, *, show_skipped: bool = True) -> str:
         word=esc(page.get("word") or "report"),
         header_link=header_link,
         aria_label=esc(page.get("aria_label") or "What this change does"),
-        nav=nav_html(report.get("rules") or []),
-        summary_box=summary_box,
+        hero=hero,
+        gold=gold_html(look_first(report.get("rules") or [], repo) if first is None else first),
+        coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
+        note=note,
+        files=files_html(report.get("rules") or []),
         sections=sections,
         foot=foot,
         rail="".join(panel_html(p, repo) for p in report.get("rail") or []),
@@ -611,12 +710,14 @@ def index_sections(report: dict, files: dict[str, list[dict]], names: dict[str, 
         *keep,
         {
             "type": "table",
+            "open": True,
             "heading": f"Functions with a behaviour change ({len(shown)})",
             "columns": ["Function", "Status"],
             "rows": shown,
         },
         {
             "type": "table",
+            "open": True,
             "heading": f"Files ({len(files)})",
             "intro": f"{_plural(len(report['rules']), 'function')} in all; each file has its own page.",
             "columns": ["File", "Functions", "Behaviour changes", "Behaviour unchanged"],
@@ -635,10 +736,9 @@ def render_pages(report: dict) -> dict[str, str]:
         raise ReportError("duplicate rule id")
     files = by_file(rules)
     names = page_name(list(files))
-    # The index lists files, not functions: its side list stays empty and every link lands on a page.
-    pages = {
-        INDEX_PAGE: render_one({**report, "rules": [], "sections": index_sections(report, files, names)})
-    }
+    # The index lists files, not functions: the panel and every other link lands on a file page.
+    index = {**report, "rules": [], "sections": index_sections(report, files, names)}
+    pages = {INDEX_PAGE: render_one(index, first=look_first(rules, report.get("repo") or {}, names))}
     for f, rs in files.items():
         pages[names[f]] = render_one(file_page(report, f, rs), show_skipped=False)
     return pages
