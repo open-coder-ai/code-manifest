@@ -15,6 +15,7 @@ Check each entry against the "Write for a busy reader" rules:
 - can the change be understood without the code (`understand`);
 - is the effect stated before the mechanism (`effect-first`);
 - any code jargon, internal names or unexplained terms in prose (`jargon`);
+- an everyday word that replaced a term but means something else (`meaning`); a term explained once is not jargon;
 - length over the limits (`length`): `title` at most 8 words, `summary` one sentence of at most 25 words,
   `explanation` at most 2 sentences and about 40 words, `before.explanation` one sentence, `example` one
   sentence, and every sentence under 20 words;

@@ -1,0 +1,88 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "demo",
+ "summary": "guard tests another flag, and audit is new.",
+ "sections": [],
+ "rules": [
+  {
+   "title": "Test a different flag before letting users in",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "guard (m.py)",
+   "explanation": {
+    "text": "The gate now asks whether the account is anonymous."
+   },
+   "example": {
+    "text": "Someone browsing without signing up gets the sign-in form."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "user.is_anonymous",
+     "effect": "sends them to login page",
+     "citation": {
+      "file": "m.py",
+      "function": "guard",
+      "start_line": 2,
+      "end_line": 3,
+      "commit": "__HEAD__"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the visitor on to /login instead",
+     "citation": {
+      "file": "m.py",
+      "function": "guard",
+      "start_line": 3,
+      "end_line": 3,
+      "commit": "__HEAD__"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "It used to ask whether the account had proved who it was."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "not user.is_authenticated",
+      "effect": "turns away anyone not yet authenticated",
+      "citation": {
+       "file": "m.py",
+       "function": "guard",
+       "start_line": 2,
+       "end_line": 3,
+       "commit": "__BASE__"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "title": "Add a helper that logs users",
+   "status": "new",
+   "entry_point": "audit (m.py)",
+   "explanation": {
+    "text": "Calling it puts one line about the user into the log."
+   },
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "one entry holding the user object, to log",
+     "citation": {
+      "file": "m.py",
+      "function": "audit",
+      "start_line": 8,
+      "end_line": 8,
+      "commit": "__HEAD__"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -17,7 +17,10 @@ gives no verdict and does not claim to catch every change.
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
    for the right path. Never choose another checkout yourself, even one that looks like the same repository.
 2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
-   that is not a git repository and a range git cannot resolve.
+   that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
+   from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
+   start `code-manifest:` are notes for you, not part of the prompt. If it reports a failed move, tell the
+   person and stop.
 3. Start a fresh, write-capable agent using the current host's delegation feature:
    - Claude Code: Agent tool, `subagent_type` `code-manifest:explainer`.
    - Codex: start a general-purpose subagent with context forking off.
@@ -35,7 +38,8 @@ gives no verdict and does not claim to catch every change.
    commit messages or any hint. That the prompt equals the `launch` output is a convention; the plugin cannot
    enforce it. If the host lacks a fresh subagent with write and shell access, print the entire prompt and ask
    the person to paste it into a new session in `REPO`. Ask them to return with the result before continuing.
-   If the explainer returns without a saved report, start it again with the same prompt. Never write or edit a
+   If the explainer returns without a saved report, run `launch` again, which moves its files aside, and start
+   a new one with that output. Never write or edit a
    draft or a report yourself.
 4. After the explainer confirms `code-manifest save` succeeded, read `summary` from
    `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/report.html`; no separate render step is needed.
@@ -60,9 +64,11 @@ gives no verdict and does not claim to catch every change.
    report text, or any hint. If the reader cannot start, show the report and say the reader check did not run.
    If the verdict is `pass`, continue to show the report.
    If the verdict is `revise`, send the notes back to the SAME explainer (resume it where the host supports
-   resuming; otherwise start a fresh explainer with the launch output followed by the notes, labelled
-   "Reader notes on your saved report"). The explainer fixes its own report and saves again; the floor
-   re-validates as usual. Then start a fresh reader again.
+   resuming; this runs no `launch`). Otherwise a fresh explainer takes over: run
+   `code-manifest launch --continue --repo REPO --range RANGE`, which moves nothing, and give it that output
+   followed by the notes, labelled "Reader notes on your saved report". This is the only use of `--continue`.
+   The explainer fixes its own report and saves again; the floor re-validates as usual. Then start a fresh
+   reader again.
    At most 3 reader rounds. If notes remain after round 3, show the report and list the remaining notes to
    the person under "Reader notes not resolved". The session itself never edits the report.
 6. Show the person the one-line summary and the path of `report.html`.

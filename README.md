@@ -51,6 +51,14 @@ report.html written
 
 For two Python functions alone, the first line reads `2 functions explained`.
 
+Before it prints the explainer prompt, `code-manifest launch` moves an earlier run's report and drafts from
+`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes nothing. `launch --continue` moves nothing.
+
+`save` compares the new report with each earlier one of the same two commits. It counts texts of five words or more
+that are word for word the same. At 10% or more, and at least three, it warns and the page says so in its foot. It
+does not catch a full rewording. It also warns when a command's target uses no word of the cited lines, or when a
+report with a new effect has no diagram. These warnings never stop the save.
+
 ## What it explains and what it can miss
 
 The agent aims to write one entry per changed Python function and changed region in other text files. It describes conditions, return values and side effects. It never judges whether the code is good or safe.

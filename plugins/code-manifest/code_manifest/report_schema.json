@@ -51,6 +51,25 @@
       "additionalProperties": false
      }
     },
+    "copied": {
+     "description": "Set by save: distinct long texts that an earlier report of this change also holds.",
+     "type": "object",
+     "properties": {
+      "same": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "of": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "required": [
+      "same",
+      "of"
+     ],
+     "additionalProperties": false
+    },
     "usage": {
      "description": "The explainer's own use, when it was measured; absent means unmeasured.",
      "type": "object",

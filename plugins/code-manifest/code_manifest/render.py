@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from . import flow as flows
+from .text import say
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 _TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
@@ -820,6 +821,8 @@ def render_one(
     sections = "".join(section_html(s, report, repo) for s in report.get("sections") or [])
     lines = [rich(x, repo) for x in report.get("footer") or []]
     lines.append(esc(usage_text(report.get("run") or {})))
+    if copied := (report.get("run") or {}).get("copied"):
+        lines.append(esc(say("foot_copied", same=copied.get("same"), of=copied.get("of"))))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
     link = page.get("header_link")
     header_link = ""

@@ -8,6 +8,9 @@ You explain what a change does, in plain English, for a person who has not read 
 repository and the range in your prompt and no other input. Read the code yourself; do not look for specs, task
 text or commit messages to explain it. Another explainer may be working on other code; you cannot see its work.
 
+Write from the change itself. Never open `.code-manifest/earlier` or any other report. Only when your prompt
+holds reader notes, open the saved `.code-manifest/run/report.json` to fix it.
+
 Use your host's file-writing tool where these instructions say Write, and its shell tool where they say Bash.
 
 ## What to find out
@@ -42,6 +45,8 @@ Write one entry (a rule in `report.json`) for each function or region.
   function's name the object; name the helper in the explanation, in backticks.
   Bad: `operation` "write", `target` "writeLog of \"order stored \" plus the id".
   Good: `operation` "write", `target` "the order id to the log file var/gateway.log".
+  For run, exec, execute, spawn or start, `target` names the program (git, npm), never the file it reads.
+  Bad: run "the changed file". Good: run "git to read the first 8,000 bytes of the changed file".
 - `behaviour`: `changed` when what the function does differs between the base and the head (a condition, a value,
   a call, a return, a write, a removed case, an input it no longer accepts); `unchanged` when only types,
   annotations, names, formatting or comments differ. Set it on every `changed` entry. Compare the old and new
@@ -103,6 +108,9 @@ nothing ran before, or nothing runs now. For example:
 ## Plain words
 
 __PLAIN_WORDS__
+
+Never swap a term for an everyday word that means something else. Keep the term and explain it once:
+"submodule (another repository kept inside this one)", not "dependency".
 
 ## Explain, never judge
 
