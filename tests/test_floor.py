@@ -760,3 +760,41 @@ def test_save_allows_a_cite_object_in_a_table_cell(repo):
         "rows": [[[{"cite": cite("guard", 2, 3, head)}]]],
     }
     assert save(path, _draft_with_section(base, head, section), base, head) == 0
+
+
+def test_save_warns_on_a_long_explanation_but_still_saves(repo, capsys):
+    """An explanation over the word limit is a warning; the report still saves."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = " ".join(["word"] * 61)
+    draft = make_draft(rule, audit_rule(head))
+    assert save(path, draft, base, head) == 0
+    err = capsys.readouterr().err
+    assert "guard" in err and "explanation" in err and "61" in err
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
+    assert report["rules"][0]["explanation"]["text"] == rule["explanation"]["text"]
+
+
+def test_save_prints_no_length_warning_when_fields_are_within_limits(repo, capsys):
+    """A report whose prose is within the limits prints no length warning."""
+    path, base, head = repo
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "has " not in err or " words" not in err
+    assert "explanation has" not in err and "summary has" not in err and "title has" not in err
+
+
+def test_length_limits_come_from_the_json_file(repo, tmp_path, monkeypatch, capsys):
+    """Changing a temp copy of plain_limits.json changes the warning that save prints."""
+    path, base, head = repo
+    limits = json.loads(cli.PLAIN_LIMITS.read_text(encoding="utf-8"))
+    limits["explanation"] = 3
+    copy = tmp_path / "plain_limits.json"
+    copy.write_text(json.dumps(limits), encoding="utf-8")
+    monkeypatch.setattr(cli, "PLAIN_LIMITS", copy)
+    rule = guard_rule(base, head)
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    count = len(rule["explanation"]["text"].split())
+    assert count > 3
+    assert "guard" in err and "explanation" in err and str(count) in err

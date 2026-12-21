@@ -12,7 +12,7 @@ from .changes import InspectionError, inspect_range
 from .cite import check_report, plain_location_problems
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, split_range, uncovered, unparsed_warnings
-from .render import ReportError, fill, render_pages
+from .render import ReportError, fill, plain_words_text, render_pages
 from .schema_check import schema_errors
 from .text import say
 from .words import scan
@@ -22,11 +22,54 @@ OUTPUT_GITIGNORE = json.loads(
     (Path(__file__).parent / "data" / "output_gitignore.json").read_text(encoding="utf-8")
 )["text"]
 LAUNCH_INPUTS = ("repo", "range")
+PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 
 
 def launch_prompt(repo: str, range_: str) -> str:
     """The whole explainer prompt, with only the repository and range as inputs."""
-    return fill("explainer_launch.txt", repo=repo, range=range_)
+    prompt = fill("explainer_launch.txt", repo=repo, range=range_)
+    return prompt.replace("__PLAIN_WORDS__", plain_words_text())
+
+
+def _word_count(text: str) -> int:
+    """Words in a prose field, split on whitespace."""
+    return len(text.split())
+
+
+def _labelled(value: object) -> str | None:
+    """The text of a labelled prose field, or None when it is missing."""
+    if isinstance(value, dict) and isinstance(value.get("text"), str):
+        return value["text"]
+    if isinstance(value, str):
+        return value
+    return None
+
+
+def length_warnings(report: dict) -> list[str]:
+    """Warnings for prose fields over the limits in plain_limits.json; never a refusal."""
+    limits = json.loads(PLAIN_LIMITS.read_text(encoding="utf-8"))
+    found: list[str] = []
+
+    def check(title: str, field: str, text: str | None) -> None:
+        if text is None or field not in limits:
+            return
+        count = _word_count(text)
+        if count > limits[field]:
+            found.append(say("warn_length", title=title, field=field, count=count))
+
+    summary = report.get("summary")
+    check(str(report.get("project") or "summary"), "summary", summary if isinstance(summary, str) else None)
+    for rule in report.get("rules") or []:
+        if not isinstance(rule, dict):
+            continue
+        title = str(rule.get("title") or "")
+        check(title, "title", rule.get("title") if isinstance(rule.get("title"), str) else None)
+        check(title, "explanation", _labelled(rule.get("explanation")))
+        before = rule.get("before")
+        if isinstance(before, dict):
+            check(title, "before.explanation", _labelled(before.get("explanation")))
+        check(title, "example", _labelled(rule.get("example")))
+    return found
 
 
 def input_problems(repo: str, range_: str) -> list[str]:
@@ -150,6 +193,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         changes.warnings()
         + uncovered(report, functions, changes.regions)
         + unparsed_warnings(repo, range_, changes)
+        + length_warnings(report)
     ):
         print(w, file=sys.stderr)
     if problems:

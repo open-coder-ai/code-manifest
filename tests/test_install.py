@@ -108,10 +108,20 @@ def test_launch_and_agent_have_identical_explainer_instructions():
     """The agent's body mirrors the packaged instructions printed by launch."""
     agent = (PLUGIN / "agents/explainer.md").read_text(encoding="utf-8")
     _, _, agent_body = agent.partition("\n---\n\n")
+    packaged = (PLUGIN / "code_manifest" / "prompt_templates" / "explainer.md").read_text(encoding="utf-8")
+    assert packaged == agent_body
     header, _, instructions = cli.launch_prompt("test-repo", "base..head").partition("\n\n")
     assert "Repository: test-repo\nRange: base..head\n" in header
     assert "## Explain, never judge" in instructions and "## Save" in instructions
-    assert instructions == agent_body
+    assert "## Write for a busy reader" in instructions
+    filled = agent_body.replace("__PLAIN_WORDS__", cli.plain_words_text())
+    assert instructions == filled
+    assert "__PLAIN_WORDS__" not in instructions
+    glossary = json.loads(
+        (PLUGIN / "code_manifest" / "data" / "plain_words.json").read_text(encoding="utf-8")
+    )
+    for pair in glossary:
+        assert pair["code"] + " -> " + pair["plain"] in instructions
 
 
 def test_bin_command_is_runnable_on_every_platform():

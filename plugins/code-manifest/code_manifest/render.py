@@ -35,9 +35,17 @@ def _template(name: str) -> str:
     return _templates[name]
 
 
+def plain_words_text() -> str:
+    """The glossary list from data/plain_words.json, one pair per line."""
+    pairs = json.loads((Path(__file__).parent / "data" / "plain_words.json").read_text(encoding="utf-8"))
+    return "\n".join(item["code"] + " -> " + item["plain"] for item in pairs)
+
+
 def fill(_template_name: str, **values: str) -> str:
     """Fill templates/<name> with values keyed by lower-case token name."""
     template = _template(_template_name)
+    if "__PLAIN_WORDS__" in template:
+        template = template.replace("__PLAIN_WORDS__", plain_words_text())
     wanted = set(_TOKEN.findall(template))
     given = {k.upper() for k in values}
     if wanted != given:
