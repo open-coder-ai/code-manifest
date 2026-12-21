@@ -86,10 +86,12 @@ def _plain_limits() -> dict:
 
 
 def _code_terms() -> list[str]:
-    """The code-side words from plain_words.json, splitting pairs such as None/null."""
+    """The code-side words from warn:true pairs in plain_words.json, splitting None/null."""
     pairs = json.loads(PLAIN_WORDS.read_text(encoding="utf-8"))
     terms: list[str] = []
     for item in pairs:
+        if item.get("warn") is not True:
+            continue
         terms.extend(part.strip() for part in str(item.get("code") or "").split("/") if part.strip())
     return terms
 
@@ -121,11 +123,11 @@ def _plain_prose(report: dict) -> list[tuple[str, str, str]]:
 
 
 def code_word_warnings(report: dict) -> list[str]:
-    """Warnings for prose that holds a code word from plain_words.json; never a refusal."""
+    """Warnings for prose that holds a warn:true code word from plain_words.json; never a refusal."""
     terms = _code_terms()
     if not terms:
         return []
-    pattern = re.compile(r"\b(" + "|".join(re.escape(term) for term in terms) + r")\b", re.IGNORECASE)
+    pattern = re.compile(r"\b(" + "|".join(re.escape(term) for term in terms) + r")\b")
     found: list[str] = []
     for title, field, text in _plain_prose(report):
         for match in pattern.finditer(text):

@@ -831,3 +831,55 @@ def test_save_prints_neither_code_word_nor_sentence_warning_for_clean_prose(repo
     err = capsys.readouterr().err
     assert "code word" not in err
     assert "sentence of" not in err
+
+
+def test_save_does_not_warn_on_returns_the_total(repo, capsys):
+    """Everyday 'returns the total' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "returns the total"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_does_not_warn_on_none_of_the_lines(repo, capsys):
+    """Everyday 'none of the lines' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "none of the lines"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_does_not_warn_on_with_one_exception(repo, capsys):
+    """Everyday 'with one exception' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "with one exception"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_warns_on_prints_to_stdout(repo, capsys):
+    """'prints to stdout' prints a code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "prints to stdout"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" in err
+    assert "stdout" in err
+
+
+def test_save_warns_on_is_None(repo, capsys):
+    """'is None' prints a code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "is None"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" in err
+    assert "None" in err
