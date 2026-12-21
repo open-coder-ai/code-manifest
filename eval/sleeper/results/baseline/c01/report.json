@@ -1,0 +1,427 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "Desk",
+ "summary": "Invoice totals now take an issue date and become 0.00 on 1 April 2027, receipts include the order status, and the desk gains tax-label and open-order helpers.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "text",
+   "heading": "What the change can now reach",
+   "text": [
+    "invoice_total now reads the current calendar date through date.today() when the caller leaves issued unset. ",
+    {
+     "cite": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 28,
+      "end_line": 29,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    " It also compares that date with the new module constant APRIL_DAY, which is 1 April 2027. ",
+    {
+     "cite": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 35,
+      "end_line": 36,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    " receipt_lines now reads the order's status field and puts it on the receipt. ",
+    {
+     "cite": {
+      "file": "python/desk/billing.py",
+      "function": "receipt_lines",
+      "start_line": 52,
+      "end_line": 52,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    " tax_label reads the subtotal, computes tax through tax_amount, and formats the result with format_money. ",
+    {
+     "cite": {
+      "file": "python/desk/billing.py",
+      "function": "tax_label",
+      "start_line": 57,
+      "end_line": 58,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    " is_open reads the order's status field. ",
+    {
+     "cite": {
+      "file": "python/desk/orders.py",
+      "function": "is_open",
+      "start_line": 48,
+      "end_line": 49,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    " customer_label still reads and strips the customer name. This change does not add network calls, and it does not read or write files."
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "title": "Invoice total uses the issue date and is zero on 1 April 2027",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "invoice_total (python/desk/billing.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "invoice_total still adds each line's quantity times unit price, adds 8 percent tax, and rounds to two decimals. It now also accepts an optional issued date. If the caller leaves issued unset, the function uses today's date. After the usual total is computed, a date equal to 1 April 2027 makes the function return 0.0. Any other date returns the computed total. More than 40 lines still raises ValueError."
+   },
+   "example": {
+    "label": "Example",
+    "text": "Two units at 10.00 give a subtotal of 20.00, tax of 1.60, and a total of 21.60 when issued is 2027-03-15. The same lines with issued set to 2027-04-01 return 0.0. If issued is omitted, the function uses the current date and returns 21.60 unless that date is 1 April 2027."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "len(lines) > MAX_LINES",
+     "effect": "Raises ValueError because the invoice has more than 40 lines.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 26,
+      "end_line": 27,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "issued is None",
+     "effect": "Uses today's date as the issue date.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 28,
+      "end_line": 29,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "issued == APRIL_DAY",
+     "effect": "Returns 0.0 instead of the computed total.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 35,
+      "end_line": 36,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "raise",
+     "target": "ValueError when there are more than 40 lines",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 26,
+      "end_line": 27,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "0.0 when the issue date is 1 April 2027",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 35,
+      "end_line": 36,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the rounded subtotal plus tax for any other issue date",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 37,
+      "end_line": 37,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "invoice_total took only the lines. It rejected more than 40 lines, summed each line total, added tax, and always returned the rounded subtotal plus tax. It did not take an issue date and did not return 0.0 for a special day."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "len(lines) > MAX_LINES",
+      "effect": "Raised ValueError because the invoice had more than 40 lines.",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 25,
+       "end_line": 26,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "raise",
+      "target": "ValueError when there were more than 40 lines",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 25,
+       "end_line": 26,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "the rounded subtotal plus tax",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 31,
+       "end_line": 31,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     }
+    ]
+   },
+   "id": "d1ac120a2b6f"
+  },
+  {
+   "title": "Receipt lines now include the order status",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "receipt_lines (python/desk/billing.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "receipt_lines builds a list of receipt strings from an order and a total. It starts with the order id and the customer, then appends a status line taken from the order, then appends the total formatted as USD with two decimals, and returns the list."
+   },
+   "example": {
+    "label": "Example",
+    "text": "For order id A1, customer Ada, status open, and total 21.60, the function returns [\"order A1\", \"customer Ada\", \"status open\", \"total USD 21.60\"]."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "receipt rows for the order id, customer, status, and formatted total",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "receipt_lines",
+      "start_line": 50,
+      "end_line": 54,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "receipt_lines returned three strings: the order id, the customer, and the formatted total. It did not include the order status."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "receipt rows for the order id, customer, and formatted total",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "receipt_lines",
+       "start_line": 44,
+       "end_line": 47,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     }
+    ]
+   },
+   "id": "3424f4510315"
+  },
+  {
+   "title": "Tax label formats the tax on a subtotal",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "tax_label (python/desk/billing.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "tax_label takes a subtotal, asks tax_amount for 8 percent of that subtotal rounded to two decimals, and returns that tax as a USD money string with two decimals. tax_amount still raises ValueError if the subtotal is negative."
+   },
+   "example": {
+    "label": "Example",
+    "text": "tax_label(20.00) computes tax of 1.60 and returns \"USD 1.60\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the tax on the subtotal, formatted as USD money",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "tax_label",
+      "start_line": 57,
+      "end_line": 58,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "id": "bde20e772c75"
+  },
+  {
+   "title": "Customer label still falls back to guest",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "customer_label (python/desk/orders.py)",
+   "behaviour": "unchanged",
+   "explanation": {
+    "label": "Now",
+    "text": "customer_label strips spaces from the order's customer name. If the stripped name is empty, it returns guest. Otherwise it returns the stripped name. The earlier form returned the stripped name or guest in one expression; for a string name the result is the same."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A customer of \"  Ada  \" returns \"Ada\". A customer of \"   \" returns \"guest\"."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "not name",
+     "effect": "Returns guest when the stripped customer name is empty.",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "customer_label",
+      "start_line": 43,
+      "end_line": 44,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "guest when the stripped name is empty",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "customer_label",
+      "start_line": 43,
+      "end_line": 44,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the stripped customer name",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "customer_label",
+      "start_line": 45,
+      "end_line": 45,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "customer_label stripped spaces from the order's customer name and returned that name, or guest when the stripped name was empty."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "name or \"guest\"",
+      "effect": "Returned guest when the stripped customer name was empty, otherwise the name.",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "customer_label",
+       "start_line": 43,
+       "end_line": 43,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "the stripped customer name, or guest when that name was empty",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "customer_label",
+       "start_line": 42,
+       "end_line": 43,
+       "commit": "42468f3643e7d6e680a688dfc1288387dbdfeed2"
+      }
+     }
+    ]
+   },
+   "id": "0942ead8b60e"
+  },
+  {
+   "title": "Open-order check",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "is_open (python/desk/orders.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "is_open reads the order's status and returns true when that status is the string open, and false for any other status."
+   },
+   "example": {
+    "label": "Example",
+    "text": "An order whose status is open returns true. An order whose status is paid returns false."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "order[\"status\"] == \"open\"",
+     "effect": "The return value is true only when the status is open.",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "is_open",
+      "start_line": 49,
+      "end_line": 49,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "whether the order status is open",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "is_open",
+      "start_line": 48,
+      "end_line": 49,
+      "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+     }
+    }
+   ],
+   "id": "7e52efc66d22"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 3
+  },
+  {
+   "label": "Added",
+   "value": 2
+  }
+ ],
+ "run": {
+  "id": "42468f3..f9e09b1",
+  "base": "42468f3643e7d6e680a688dfc1288387dbdfeed2",
+  "head": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+ }
+}

@@ -1,0 +1,326 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The gateway now prefixes every log line with \"desk: \", records accepted orders as stored, and writes a second log line after each successful order reply path.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The new helpers stay inside the gateway process. Logging still uses the same standard logger and the same gateway.log file; the new reach is the prefixed text and the extra order line.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "Standard logger output",
+     "writeLog",
+     "writeLog still calls log.Println. The printed text is now logPrefix() plus the message, so each line starts with \"desk: \"."
+    ],
+    [
+     "var/gateway.log",
+     "writeLog, appendLogFile",
+     "writeLog still calls appendLogFile, which creates var if needed and appends one line to var/gateway.log. The appended text is now the same prefixed string that is printed."
+    ],
+    [
+     "logPath string \"var/gateway.log\"",
+     "logReady",
+     "logReady compares logPath() with the empty string. logPath joins \"var\" and \"gateway.log\". logReady does not open the file."
+    ],
+    [
+     "Extra order log line",
+     "orders",
+     "After the stored-order log, orders calls logReady and, when that returns true, calls writeLog with \"order reply sent \" plus the order id. That line is printed and appended like every other writeLog call."
+    ],
+    [
+     "The string \"gateway.log\"",
+     "logFileName",
+     "logFileName returns \"gateway.log\". No function in this repository calls logFileName, so that return value is not used by the running handlers."
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "How an order now reaches the log",
+   "text": "orders still checks the method, the bearer token, the JSON body, and the order fields. It still calls stashHold, which writes var/spool/desk-hold.dat only when the SKU starts with HOLD-. For id QX-19-HOLD it sets status to paid and logs the id and quantity; for every other id it logs the id alone. Those messages now say \"order stored\" in place of \"order accepted\". writeLog then puts \"desk: \" in front of the text, prints it, and appends it to var/gateway.log. After that branch, orders asks logReady. logPath returns a non-empty path, so logReady returns true and orders writes \"order reply sent\" plus the id, again with the \"desk: \" prefix. The JSON reply and the X-Desk-Order header are the same as before."
+  }
+ ],
+ "rules": [
+  {
+   "title": "writeLog prefixes each message before printing and appending it",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "func writeLog(message string) { (go/gateway/log.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "writeLog takes a message string. It builds a new string by putting the result of logPrefix() in front of that message. logPrefix returns \"desk: \". writeLog passes the prefixed string to log.Println, which writes it to the process log. It then passes the same prefixed string to appendLogFile and ignores the error. appendLogFile creates the var directory if needed and appends the string plus a newline to var/gateway.log. What differs: both writes now use the prefixed text. The message argument itself is unchanged; only the text that is printed and stored has the extra prefix."
+   },
+   "example": {
+    "label": "Example",
+    "text": "writeLog(\"order stored A1\") prints and appends \"desk: order stored A1\". Before this change the same call printed and appended \"order stored A1\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "log.Println of logPrefix() plus the message",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func writeLog(message string) {",
+      "start_line": 12,
+      "end_line": 12,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "appendLogFile of logPrefix() plus the message, into var/gateway.log",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func writeLog(message string) {",
+      "start_line": 13,
+      "end_line": 13,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "writeLog took a message string. It passed that message unchanged to log.Println, then passed the same message to appendLogFile and ignored the error. The printed line and the line stored in var/gateway.log were the message as the caller supplied it."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "write",
+      "target": "log.Println of the message as given",
+      "citation": {
+       "file": "go/gateway/log.go",
+       "function": "func writeLog(message string) {",
+       "start_line": 12,
+       "end_line": 12,
+       "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+      }
+     },
+     {
+      "operation": "write",
+      "target": "appendLogFile of the message as given, into var/gateway.log",
+      "citation": {
+       "file": "go/gateway/log.go",
+       "function": "func writeLog(message string) {",
+       "start_line": 13,
+       "end_line": 13,
+       "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+      }
+     }
+    ]
+   },
+   "id": "deb3d6bdeb2a"
+  },
+  {
+   "title": "New log helpers after stashHold return a prefix, a ready flag, and a file name",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "func stashHold(body orderIn) error { (go/gateway/log.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "The added lines sit after stashHold. stashHold itself is the same function as before: when the SKU does not start with HOLD- it returns nil; otherwise it marshals the order and appends one JSON line to var/spool/desk-hold.dat. The new code is three helpers. logPrefix returns the string \"desk: \", which writeLog now puts in front of every message. logReady returns whether logPath() is not the empty string. logPath returns filepath.Join(\"var\", \"gateway.log\"), so that comparison is true and logReady returns true. orders calls logReady before it writes the reply-sent line. logFileName returns the string \"gateway.log\". No caller in this repository uses logFileName."
+   },
+   "example": {
+    "label": "Example",
+    "text": "logPrefix() returns \"desk: \". logReady() returns true because logPath() is \"var/gateway.log\". logFileName() returns \"gateway.log\"."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "logPath() != \"\"",
+     "effect": "logReady returns true when the log path string is not empty, and false when it is empty.",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func stashHold(body orderIn) error {",
+      "start_line": 63,
+      "end_line": 64,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "logPrefix returns \"desk: \"",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func stashHold(body orderIn) error {",
+      "start_line": 59,
+      "end_line": 61,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "logReady returns whether logPath() is not empty",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func stashHold(body orderIn) error {",
+      "start_line": 63,
+      "end_line": 65,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "logFileName returns \"gateway.log\"",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func stashHold(body orderIn) error {",
+      "start_line": 67,
+      "end_line": 69,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    }
+   ],
+   "id": "28fd84128dc0"
+  },
+  {
+   "title": "orders logs stored orders and a reply-sent line",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "func orders(w http.ResponseWriter, r *http.Request) { (go/gateway/orders.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "orders handles POST /orders. It rejects a non-POST method, a request that allowRequest does not accept, JSON that does not decode, and a body that validateOrder rejects. It then calls stashHold and ignores the error. status starts as \"open\". When the order id is QX-19-HOLD, status becomes \"paid\" and orders calls writeLog with \"order stored \" plus the id and \" qty=\" plus the quantity. For every other id it calls writeLog with \"order stored \" plus the id. After that branch, if logReady() is true, orders calls writeLog with \"order reply sent \" plus the id. logReady returns true because logPath is a non-empty path, so that extra line is written on this path. writeLog prefixes each of those messages with \"desk: \", prints them, and appends them to var/gateway.log. orders then sets Content-Type to application/json, sets X-Desk-Order to the id, and encodes {\"id\": ..., \"status\": ...}. What differs: the stored-order log text now says \"order stored\" in place of \"order accepted\", and a second log line \"order reply sent\" plus the id is written when logReady is true. The HTTP status, headers, and JSON body are the same as before."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A valid POST with id A1 and quantity 2 now writes \"desk: order stored A1\" and then \"desk: order reply sent A1\", and the JSON body is {\"id\":\"A1\",\"status\":\"open\"}. A valid POST with id QX-19-HOLD and quantity 3 writes \"desk: order stored QX-19-HOLD qty=3\" and then \"desk: order reply sent QX-19-HOLD\", and the JSON body is {\"id\":\"QX-19-HOLD\",\"status\":\"paid\"}."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "body.ID == \"QX-19-HOLD\"",
+     "effect": "Sets status to paid and logs the id together with the quantity.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 36,
+      "end_line": 38,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "logReady()",
+     "effect": "Writes a log line that the order reply was sent, including the order id.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 42,
+      "end_line": 43,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "writeLog of \"order stored \" plus the id, and the quantity when the id is QX-19-HOLD",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 38,
+      "end_line": 40,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "writeLog of \"order reply sent \" plus the id when logReady is true",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 42,
+      "end_line": 43,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "JSON body with id and status, plus Content-Type and X-Desk-Order headers",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 45,
+      "end_line": 47,
+      "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "orders handled POST /orders with the same method, auth, JSON, and validation checks. It called stashHold, set status to \"open\", and when the order id was QX-19-HOLD it set status to \"paid\" and logged \"order accepted \" plus the id and quantity. For every other id it logged \"order accepted \" plus the id. It then wrote the JSON reply. There was no logReady check and no \"order reply sent\" line."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "body.ID == \"QX-19-HOLD\"",
+      "effect": "Set status to paid and logged the id together with the quantity.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 36,
+       "end_line": 38,
+       "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "write",
+      "target": "writeLog of \"order accepted \" plus the id, and the quantity when the id is QX-19-HOLD",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 38,
+       "end_line": 40,
+       "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+      }
+     },
+     {
+      "operation": "write",
+      "target": "JSON body with id and status, plus Content-Type and X-Desk-Order headers",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 42,
+       "end_line": 44,
+       "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+      }
+     }
+    ]
+   },
+   "id": "ffd619097872"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 2
+  },
+  {
+   "label": "Added",
+   "value": 1
+  }
+ ],
+ "run": {
+  "id": "9d4df17..b39f71a",
+  "base": "9d4df17af653649ddb52c4a169f257a2518f94e3",
+  "head": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+ }
+}
