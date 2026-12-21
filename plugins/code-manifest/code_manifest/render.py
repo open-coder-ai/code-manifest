@@ -161,7 +161,7 @@ def cite(c: dict, repo: dict) -> str:
 # ---------------------------------------------------------------- rich text
 
 _WRAP = {"code": "code", "b": "b", "strong": "strong"}
-_SPAN = {"sub": "sub", "at": "at", "tw": "tw", "arr": "arr"}
+_SPAN = {"sub": "sub", "at": "at", "tw": "tw", "arr": "arr", "ccode": "ccode"}
 
 
 def rich(items: object, repo: dict) -> str:
@@ -733,12 +733,18 @@ def file_page(report: dict, name: str, rules: list[dict]) -> dict:
     }
 
 
+def index_cell(href: str, rule: dict) -> list:
+    """A function's cell in a split report's index, named as its closed row: the title, the code name under it."""
+    title, name, _ = shown_names(rule)
+    return [*link_cell(href, title), *([{"ccode": name}] if name else [])]
+
+
 def index_sections(report: dict, files: dict[str, list[dict]], names: dict[str, str]) -> list[dict]:
     """The sections of a split report's index: its own non-function sections, then two tables of links."""
     keep = [s for s in report.get("sections") or [] if s.get("type") != "functions"]
     shown = [
         [
-            link_cell(f"{names[f]}#{quote(r['id'], safe='')}", r["entry_point"]),
+            index_cell(f"{names[f]}#{quote(r['id'], safe='')}", r),
             r.get("status_label") or r["status"],
         ]
         for f, rs in files.items()

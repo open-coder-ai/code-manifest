@@ -304,3 +304,25 @@ def test_split_report_lists_skips_once_on_the_index():
     pages = render_pages(report)
     assert "deps.lock" in pages.pop("report.html")
     assert pages and all("Not explained" not in page for page in pages.values())
+
+
+def test_the_split_index_names_each_function_by_its_title_with_the_code_name_under_it():
+    """The index table leads with the rule's title and puts the code name small under it, as closed rows do."""
+    rules = [
+        {
+            "id": f"R{i}",
+            "title": "Store <the> order",
+            "entry_point": f"save_{i} (a.py)",
+            "status": "changed",
+            "area": "a.py",
+        }
+        for i in range(SPLIT_ABOVE + 1)
+    ]
+    rules[1]["title"] = "save_1"
+    pages = render_pages({"project": "p", "summary": "s", "rules": rules, "sections": []})
+    soup = BeautifulSoup(pages["report.html"], "html.parser")
+    cells = [row.td for row in soup.select("tbody tr") if row.td.a["href"].endswith(("#R0", "#R1"))]
+    assert [(c.a.get_text(), [s.get_text() for s in c.select("span.ccode")]) for c in cells[:2]] == [
+        ("Store <the> order", ["save_0"]),
+        ("save_1", []),
+    ]

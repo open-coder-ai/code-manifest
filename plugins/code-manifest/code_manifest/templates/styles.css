@@ -120,6 +120,8 @@ details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
 @media (max-width:559px){
   details.cap>summary{flex-direction:column;align-items:flex-start}
   .cname,.cfirst{flex:none;max-width:100%}
+  details.area>summary{position:relative;padding-left:20px}
+  details.area>summary::before{position:absolute;left:0}
 }
 @media print{
   body{background:#fff}

@@ -21,7 +21,9 @@ Check each entry against the "Write for a busy reader" rules:
 - "before" repeated inside "now" (`before-repeat`);
 - a risk (new network call, file write, secret, removed check) that is in the conditions or outcomes but not
   stated plainly at the start of the explanation (`risk-first`);
-- prose that contradicts the entry's own conditions or outcomes (`contradiction`).
+- prose that contradicts the entry's own conditions or outcomes (`contradiction`);
+- an outcome whose `target` names a helper function as the object, not the thing and where it goes
+  (`outcome-target`).
 
 Never guess what code does and never propose new facts. For an unclear entry, ask a question (`unclear`).
 
