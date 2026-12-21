@@ -798,3 +798,88 @@ def test_length_limits_come_from_the_json_file(repo, tmp_path, monkeypatch, caps
     count = len(rule["explanation"]["text"].split())
     assert count > 3
     assert "guard" in err and "explanation" in err and str(count) in err
+
+
+def test_save_warns_on_stdout_in_prose_but_still_saves(repo, capsys):
+    """A prose field that holds the code word stdout is a warning; the report still saves."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "Writes the result to stdout."
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "stdout" in err
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
+    assert report["rules"][0]["explanation"]["text"] == "Writes the result to stdout."
+
+
+def test_save_warns_on_a_25_word_sentence_but_still_saves(repo, capsys):
+    """A sentence of 25 words is a warning; the report still saves."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = " ".join(["word"] * 25) + "."
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "25" in err and "sentence" in err
+    report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
+    assert report["rules"][0]["explanation"]["text"] == rule["explanation"]["text"]
+
+
+def test_save_prints_neither_code_word_nor_sentence_warning_for_clean_prose(repo, capsys):
+    """Clean prose prints neither a code-word warning nor a long-sentence warning."""
+    path, base, head = repo
+    assert save(path, make_draft(guard_rule(base, head), audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+    assert "sentence of" not in err
+
+
+def test_save_does_not_warn_on_returns_the_total(repo, capsys):
+    """Everyday 'returns the total' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "returns the total"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_does_not_warn_on_none_of_the_lines(repo, capsys):
+    """Everyday 'none of the lines' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "none of the lines"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_does_not_warn_on_with_one_exception(repo, capsys):
+    """Everyday 'with one exception' prints no code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "with one exception"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" not in err
+
+
+def test_save_warns_on_prints_to_stdout(repo, capsys):
+    """'prints to stdout' prints a code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "prints to stdout"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" in err
+    assert "stdout" in err
+
+
+def test_save_warns_on_is_None(repo, capsys):
+    """'is None' prints a code-word warning."""
+    path, base, head = repo
+    rule = guard_rule(base, head)
+    rule["explanation"]["text"] = "is None"
+    assert save(path, make_draft(rule, audit_rule(head)), base, head) == 0
+    err = capsys.readouterr().err
+    assert "code word" in err
+    assert "None" in err

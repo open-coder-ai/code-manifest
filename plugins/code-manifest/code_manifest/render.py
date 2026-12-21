@@ -31,6 +31,9 @@ def _template(name: str) -> str:
         if name == "explainer_launch.txt":
             instructions = TEMPLATE_DIR.parent / "prompt_templates" / "explainer.md"
             template += "\n" + instructions.read_text(encoding="utf-8")
+        if name == "reader_launch.txt":
+            instructions = TEMPLATE_DIR.parent / "prompt_templates" / "reader.md"
+            template += "\n" + instructions.read_text(encoding="utf-8")
         _templates[name] = template
     return _templates[name]
 

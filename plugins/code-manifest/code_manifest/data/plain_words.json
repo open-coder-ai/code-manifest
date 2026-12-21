@@ -1,13 +1,14 @@
 [
-  {"code": "returns", "plain": "gives back"},
-  {"code": "raises", "plain": "stops with an error"},
-  {"code": "None/null", "plain": "nothing"},
-  {"code": "boolean", "plain": "yes/no"},
-  {"code": "iterate", "plain": "go through each"},
-  {"code": "instantiate", "plain": "create"},
-  {"code": "exception", "plain": "error"},
-  {"code": "parse", "plain": "read"},
-  {"code": "payload", "plain": "data sent"},
-  {"code": "callback", "plain": "function run later"},
-  {"code": "idempotent", "plain": "safe to repeat"}
+  {"code": "returns", "plain": "gives back", "warn": false},
+  {"code": "raises", "plain": "stops with an error", "warn": false},
+  {"code": "None/null", "plain": "nothing", "warn": true},
+  {"code": "boolean", "plain": "yes/no", "warn": true},
+  {"code": "iterate", "plain": "go through each", "warn": true},
+  {"code": "instantiate", "plain": "create", "warn": true},
+  {"code": "exception", "plain": "error", "warn": false},
+  {"code": "parse", "plain": "read", "warn": false},
+  {"code": "payload", "plain": "data sent", "warn": true},
+  {"code": "callback", "plain": "function run later", "warn": true},
+  {"code": "idempotent", "plain": "safe to repeat", "warn": true},
+  {"code": "stdout", "plain": "printed output", "warn": true}
 ]

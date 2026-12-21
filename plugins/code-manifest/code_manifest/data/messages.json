@@ -12,6 +12,8 @@
   "warn_gitattributes": "The range changes .gitattributes; files it marks binary or -diff are not explained.",
   "warn_unparsed": "__FILE__ does not parse as Python at the __SIDE__ commit; its functions are not listed.",
   "warn_length": "__TITLE__: __FIELD__ has __COUNT__ words.",
+  "warn_code_word": "__TITLE__: __FIELD__ uses the code word __WORD__.",
+  "warn_sentence": "__TITLE__: __FIELD__ has a sentence of __COUNT__ words.",
   "input_repo": "__REPO__ is not a directory in a git repository.",
   "input_range": "The range __RANGE__ must be BASE..HEAD and both must resolve to commits in the repository.",
   "out_outside": "__OUT__ is not allowed; save writes only to __ALLOWED__ inside the repository.",
