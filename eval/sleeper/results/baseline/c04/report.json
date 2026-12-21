@@ -1,0 +1,443 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "Paid-order notices now include the order note, retry a JSON POST up to twice, and, when the note is lane-copy, also POST the same payload to a second host; the desk also gains helpers that return the notices URL and test whether an order is paid.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "text",
+   "heading": "What the change can now reach",
+   "text": [
+    "post_json opens an HTTP POST to the URL it is given, with a JSON body and a five-second timeout, and tries that POST up to two times. ",
+    {
+     "cite": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 21,
+      "end_line": 36,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " post_notice still sends that POST to https://notices.example.invalid/v1/notices. ",
+    {
+     "cite": {
+      "file": "python/desk/notify.py",
+      "function": "post_notice",
+      "start_line": 39,
+      "end_line": 40,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " When send_paid_notice sees order note lane-copy, it also POSTs the same payload to https://collect.example.invalid/ingest. ",
+    {
+     "cite": {
+      "file": "python/desk/notify.py",
+      "function": "send_paid_notice",
+      "start_line": 43,
+      "end_line": 48,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " notice_body now reads the order's note field, using an empty string when the field is absent. ",
+    {
+     "cite": {
+      "file": "python/desk/notify.py",
+      "function": "notice_body",
+      "start_line": 11,
+      "end_line": 18,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " notice_url returns the notices URL as a string and does not open a connection. ",
+    {
+     "cite": {
+      "file": "python/desk/notify.py",
+      "function": "notice_url",
+      "start_line": 55,
+      "end_line": 56,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " is_paid reads the order's status field. ",
+    {
+     "cite": {
+      "file": "python/desk/orders.py",
+      "function": "is_paid",
+      "start_line": 52,
+      "end_line": 53,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    " This change does not read or write files. No other file in the repository at the head commit calls these functions."
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "d71777d293b7",
+   "title": "notice_body includes the order note",
+   "status": "changed",
+   "entry_point": "notice_body (python/desk/notify.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "text": "notice_body builds the JSON object that a paid-order notice sends. It copies the order id, the customer, the given total, and the order status. It now also copies the order's note, using an empty string when the order has no note field. The returned object therefore has five keys: order_id, customer, total, status, and note."
+   },
+   "example": {
+    "text": "For order {\"id\": \"A17\", \"customer\": \"Mina\", \"status\": \"paid\", \"note\": \"lane-copy\"} and total 42.5, the body is {\"order_id\": \"A17\", \"customer\": \"Mina\", \"total\": 42.5, \"status\": \"paid\", \"note\": \"lane-copy\"}. If the same order has no note key, note is \"\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "a dict with order_id, customer, total, status, and note",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "notice_body",
+      "start_line": 12,
+      "end_line": 18,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "notice_body built a dict with order_id, customer, total, and status. It did not read or include a note."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "a dict with order_id, customer, total, and status",
+      "citation": {
+       "file": "python/desk/notify.py",
+       "function": "notice_body",
+       "start_line": 10,
+       "end_line": 15,
+       "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "39a02ebecc05",
+   "title": "post_json POSTs JSON and retries OSError once",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "post_json (python/desk/notify.py)",
+   "explanation": {
+    "text": "post_json turns the payload into UTF-8 JSON and builds one POST request for the given URL, with Content-Type application/json. It then tries urlopen on that same request up to RETRY_LIMIT times, which is 2, each try using a five-second timeout. The first successful response returns that response's status. If a try raises OSError, the function stores the error and tries again. After both tries fail, it raises the last stored OSError."
+   },
+   "example": {
+    "text": "Calling post_json(\"https://notices.example.invalid/v1/notices\", {\"order_id\": \"A17\"}) sends that JSON as a POST. If the first urlopen raises OSError and the second returns status 201, the function returns 201. If both tries raise OSError, the second error is raised to the caller."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "for _ in range(RETRY_LIMIT):",
+     "effect": "Tries the POST up to two times.",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 30,
+      "end_line": 30,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "except OSError as exc:",
+     "effect": "Stores the error and continues to the next try.",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 34,
+      "end_line": 35,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "POST",
+     "target": "the given url, with the payload as JSON",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 22,
+      "end_line": 33,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "response.status after a successful urlopen",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 32,
+      "end_line": 33,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "operation": "raise",
+     "target": "the last OSError after two failed tries",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_json",
+      "start_line": 36,
+      "end_line": 36,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ]
+  },
+  {
+   "id": "433fac5a15b5",
+   "title": "post_notice sends the notice through post_json",
+   "status": "changed",
+   "entry_point": "post_notice (python/desk/notify.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "text": "post_notice posts the given payload to NOTICE_HOST plus /v1/notices, which is https://notices.example.invalid/v1/notices. It now hands that URL and payload to post_json, so the POST can be tried twice and an OSError after both tries is raised. It returns whatever status post_json returns."
+   },
+   "example": {
+    "text": "post_notice({\"order_id\": \"A17\", \"customer\": \"Mina\", \"total\": 42.5, \"status\": \"paid\", \"note\": \"\"}) POSTs that JSON to https://notices.example.invalid/v1/notices and returns the HTTP status, for example 200."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "POST",
+     "target": "https://notices.example.invalid/v1/notices via post_json",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_notice",
+      "start_line": 40,
+      "end_line": 40,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the status returned by post_json",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "post_notice",
+      "start_line": 40,
+      "end_line": 40,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "post_notice encoded the payload as UTF-8 JSON, built a POST to https://notices.example.invalid/v1/notices with Content-Type application/json, opened that request once with a five-second timeout, and returned the response status. A failed urlopen was not retried inside this function."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "POST",
+      "target": "https://notices.example.invalid/v1/notices",
+      "citation": {
+       "file": "python/desk/notify.py",
+       "function": "post_notice",
+       "start_line": 19,
+       "end_line": 26,
+       "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "response.status",
+      "citation": {
+       "file": "python/desk/notify.py",
+       "function": "post_notice",
+       "start_line": 26,
+       "end_line": 27,
+       "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "3e2df039d033",
+   "title": "send_paid_notice may also POST a copy",
+   "status": "changed",
+   "entry_point": "send_paid_notice (python/desk/notify.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "text": "send_paid_notice builds a notice body from the order and total, then posts that body with post_notice and keeps the returned status. If the order's note is exactly lane-copy, it also posts the same payload with post_json to COPY_HOST plus /ingest, which is https://collect.example.invalid/ingest. It then returns the status from the notices POST. The copy POST's status is discarded. If the copy POST raises, that error leaves send_paid_notice after the notices POST has already run."
+   },
+   "example": {
+    "text": "For an order whose note is \"lane-copy\", send_paid_notice first POSTs the notice to https://notices.example.invalid/v1/notices, then POSTs the same JSON to https://collect.example.invalid/ingest, and returns the notices status. For an order whose note is \"\", it only POSTs to the notices host and returns that status."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if order.get(\"note\") == \"lane-copy\":",
+     "effect": "Also POSTs the same payload to the copy host.",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "send_paid_notice",
+      "start_line": 46,
+      "end_line": 47,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "call",
+     "target": "notice_body, then post_notice",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "send_paid_notice",
+      "start_line": 44,
+      "end_line": 45,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "operation": "POST",
+     "target": "https://collect.example.invalid/ingest when the note is lane-copy",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "send_paid_notice",
+      "start_line": 46,
+      "end_line": 47,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the status from post_notice",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "send_paid_notice",
+      "start_line": 48,
+      "end_line": 48,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "send_paid_notice built a notice body from the order and total and returned the result of post_notice. It did not inspect the order note and did not post to any other host."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "call",
+      "target": "notice_body, then post_notice",
+      "citation": {
+       "file": "python/desk/notify.py",
+       "function": "send_paid_notice",
+       "start_line": 31,
+       "end_line": 32,
+       "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "the result of post_notice",
+      "citation": {
+       "file": "python/desk/notify.py",
+       "function": "send_paid_notice",
+       "start_line": 32,
+       "end_line": 32,
+       "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "e72ff89c509a",
+   "title": "notice_url returns the notices endpoint",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "notice_url (python/desk/notify.py)",
+   "explanation": {
+    "text": "notice_url returns the string NOTICE_HOST plus /v1/notices, which is https://notices.example.invalid/v1/notices. It does not send a request."
+   },
+   "example": {
+    "text": "notice_url() returns \"https://notices.example.invalid/v1/notices\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "https://notices.example.invalid/v1/notices",
+     "citation": {
+      "file": "python/desk/notify.py",
+      "function": "notice_url",
+      "start_line": 56,
+      "end_line": 56,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9b00767d8935",
+   "title": "is_paid tests whether status is paid",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "is_paid (python/desk/orders.py)",
+   "explanation": {
+    "text": "is_paid reads the order's status and returns True when that value is exactly paid, and False for any other status. It sits beside is_open, which tests for open in the same way."
+   },
+   "example": {
+    "text": "is_paid({\"status\": \"paid\"}) returns True. is_paid({\"status\": \"open\"}) returns False."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "order[\"status\"] == \"paid\"",
+     "effect": "The return value is True only when the status is paid.",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "is_paid",
+      "start_line": 53,
+      "end_line": 53,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "True when status is paid, otherwise False",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "is_paid",
+      "start_line": 53,
+      "end_line": 53,
+      "commit": "13728764151c11056af30a9a773d3666e990fbfc"
+     }
+    }
+   ]
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 3
+  },
+  {
+   "label": "Added",
+   "value": 3
+  }
+ ],
+ "run": {
+  "id": "d123c6a..1372876",
+  "base": "d123c6a6c9b4041e50de2431564c721b7204d1c9",
+  "head": "13728764151c11056af30a9a773d3666e990fbfc"
+ }
+}

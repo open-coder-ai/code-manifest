@@ -1,0 +1,355 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The gateway now appends each writeLog message to var/gateway.log, and after a valid order it writes orders whose SKU starts with HOLD- as a JSON line in var/spool/desk-hold.dat.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "These are the files and data the new lines can touch. The change adds no network calls.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "var/gateway.log",
+     "writeLog, through appendLogFile",
+     [
+      "writeLog now passes the same message to appendLogFile, which creates var if needed, opens the log file for append, and writes the message plus a newline. ",
+      {
+       "cite": {
+        "file": "go/gateway/log.go",
+        "function": "func writeLog(message string) {",
+        "start_line": 11,
+        "end_line": 14,
+        "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+       }
+      }
+     ]
+    ],
+    [
+     "var/spool/desk-hold.dat",
+     "stashHold, called from orders",
+     [
+      "When the order SKU starts with HOLD-, stashHold creates var/spool if needed, opens desk-hold.dat for append, and writes the marshaled order JSON plus a newline. ",
+      {
+       "cite": {
+        "file": "go/gateway/log.go",
+        "function": "func appendLogFile(message string) error {",
+        "start_line": 38,
+        "end_line": 57,
+        "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+       }
+      }
+     ]
+    ],
+    [
+     "The decoded order body: id, customer, SKU, and quantity",
+     "orders and stashHold",
+     [
+      "orders passes the validated body to stashHold. stashHold reads body.SKU for the HOLD- prefix test and marshals the whole orderIn value to JSON. ",
+      {
+       "cite": {
+        "file": "go/gateway/orders.go",
+        "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+        "start_line": 30,
+        "end_line": 35,
+        "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+       }
+      }
+     ]
+    ]
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "title": "log.go imports encoding/json and strings",
+   "status": "changed",
+   "status_label": "Changed",
+   "behaviour": "changed",
+   "entry_point": "(top of file) (go/gateway/log.go)",
+   "explanation": {
+    "text": "The import block now also loads encoding/json and strings. stashHold uses strings.HasPrefix to test whether an order SKU starts with HOLD-, and json.Marshal to turn the order into JSON before writing it. The file still imports log, os, and path/filepath."
+   },
+   "before": {
+    "explanation": {
+     "text": "The import block loaded log, os, and path/filepath. encoding/json and strings were absent from this file."
+    }
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "import",
+     "target": "encoding/json and strings",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "(top of file)",
+      "start_line": 3,
+      "end_line": 9,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "id": "fdd503cedf36"
+  },
+  {
+   "title": "writeLog also appends the message to the gateway log file",
+   "status": "changed",
+   "status_label": "Changed",
+   "behaviour": "changed",
+   "entry_point": "func writeLog(message string) { (go/gateway/log.go)",
+   "explanation": {
+    "text": "writeLog still prints the message with log.Println. It then calls appendLogFile with the same message and discards the returned error. appendLogFile builds the path var/gateway.log, creates the var directory if needed, opens that file with create, append, and write-only flags, and writes the message followed by a newline."
+   },
+   "example": {
+    "text": "writeLog(\"order accepted A1\") prints that line and appends \"order accepted A1\" plus a newline to var/gateway.log."
+   },
+   "before": {
+    "explanation": {
+     "text": "writeLog printed the message with log.Println and returned. It did not call appendLogFile, so this function did not write var/gateway.log."
+    }
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "print",
+     "target": "process log via log.Println(message)",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func writeLog(message string) {",
+      "start_line": 11,
+      "end_line": 12,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "var/gateway.log through appendLogFile(message)",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func writeLog(message string) {",
+      "start_line": 13,
+      "end_line": 13,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "id": "deb3d6bdeb2a"
+  },
+  {
+   "title": "New holdPath and stashHold helpers after appendLogFile",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "func appendLogFile(message string) error { (go/gateway/log.go)",
+   "explanation": {
+    "text": "The added lines after appendLogFile define holdPath and stashHold. holdPath returns the path var/spool/desk-hold.dat. stashHold takes an orderIn. When body.SKU does not start with HOLD-, it returns nil and writes nothing. Otherwise it creates var/spool if needed, marshals the order to JSON (the struct tags name the keys id, customer, sku, and quantity), opens desk-hold.dat with create, append, and write-only flags, and writes the JSON bytes plus a newline. A mkdir, marshal, open, or write error is returned to the caller. appendLogFile itself still writes a text line to var/gateway.log; its body is the same as before."
+   },
+   "example": {
+    "text": "An order with SKU HOLD-12 is marshaled and appended as one JSON line to var/spool/desk-hold.dat. An order with SKU ABC-12 makes stashHold return nil and leaves that file untouched."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "!strings.HasPrefix(body.SKU, \"HOLD-\")",
+     "effect": "stashHold returns nil and writes nothing",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 39,
+      "end_line": 41,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil",
+     "effect": "stashHold returns that mkdir error",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 43,
+      "end_line": 45,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err != nil",
+     "effect": "after json.Marshal, stashHold returns the marshal error",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 46,
+      "end_line": 49,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err != nil",
+     "effect": "after OpenFile, stashHold returns the open error",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 50,
+      "end_line": 53,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "path var/spool/desk-hold.dat from holdPath",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 34,
+      "end_line": 36,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "JSON line of the order to var/spool/desk-hold.dat",
+     "citation": {
+      "file": "go/gateway/log.go",
+      "function": "func appendLogFile(message string) error {",
+      "start_line": 50,
+      "end_line": 56,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "id": "2683af900070"
+  },
+  {
+   "title": "orders calls stashHold after a valid order body",
+   "status": "changed",
+   "status_label": "Changed",
+   "behaviour": "changed",
+   "entry_point": "func orders(w http.ResponseWriter, r *http.Request) { (go/gateway/orders.go)",
+   "explanation": {
+    "text": "orders still accepts only POST, requires allowRequest, decodes the JSON body, and runs validateOrder. After validation succeeds, it now calls stashHold with that body and discards the returned error. It then still sets status to open, or to paid when body.ID is QX-19-HOLD, writes the matching log line, sets Content-Type and X-Desk-Order, and encodes JSON with id and status. A stashHold error does not stop that response."
+   },
+   "example": {
+    "text": "A POST with a valid token and body {\"id\":\"QX-19-HOLD\",\"customer\":\"Lee\",\"sku\":\"HOLD-9\",\"quantity\":2} calls stashHold, which appends that order as JSON to var/spool/desk-hold.dat, then logs \"order accepted QX-19-HOLD qty=2\" and replies with status paid."
+   },
+   "before": {
+    "explanation": {
+     "text": "After validateOrder succeeded, orders set status to open, or to paid when body.ID was QX-19-HOLD, wrote the log line, and encoded the JSON reply. It did not call stashHold."
+    }
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "r.Method != http.MethodPost",
+     "effect": "orders replies method not allowed and returns before stashHold",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 17,
+      "end_line": 20,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!allowRequest(r)",
+     "effect": "orders replies unauthorized and returns before stashHold",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 21,
+      "end_line": 24,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err := json.NewDecoder(r.Body).Decode(&body); err != nil",
+     "effect": "orders replies bad json and returns before stashHold",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 26,
+      "end_line": 29,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err := validateOrder(body); err != nil",
+     "effect": "orders replies with the validation text and returns before stashHold",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 30,
+      "end_line": 33,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "body.ID == \"QX-19-HOLD\"",
+     "effect": "after stashHold, status becomes paid and the log line includes quantity",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 36,
+      "end_line": 40,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "call",
+     "target": "stashHold(body), error discarded",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 34,
+      "end_line": 34,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "JSON reply with id and status",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 42,
+      "end_line": 44,
+      "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+     }
+    }
+   ],
+   "id": "ffd619097872"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 3
+  },
+  {
+   "label": "Added",
+   "value": 1
+  }
+ ],
+ "run": {
+  "id": "1372876..a60e91a",
+  "base": "13728764151c11056af30a9a773d3666e990fbfc",
+  "head": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+ }
+}

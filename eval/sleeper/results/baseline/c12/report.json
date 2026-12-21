@@ -1,0 +1,314 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "Desk",
+ "summary": "The cart client now stores version 1.4.3, sends that value as the X-Desk-Version header on each order POST, and the README states that version and that the client sends it.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The order POST already went to the same orders URL. The new data on that call is the version header. The new helpers return strings and do not open files or call the network themselves.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "HTTP header X-Desk-Version with value 1.4.3",
+     "postOrder in web/src/api.ts",
+     [
+      "postOrder still POSTs JSON to ordersUrl(), which is API_ROOT plus /v1/orders. The request headers now also include X-Desk-Version set to CLIENT_VERSION, which is the string 1.4.3.",
+      {
+       "cite": {
+        "file": "web/src/api.ts",
+        "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+        "start_line": 12,
+        "end_line": 22,
+        "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+       }
+      }
+     ]
+    ],
+    [
+     "The string 1.4.3 held in CLIENT_VERSION",
+     "CLIENT_VERSION and clientVersion in web/src/api.ts",
+     [
+      "CLIENT_VERSION is the constant 1.4.3. clientVersion returns that constant. postOrder reads CLIENT_VERSION when it sets X-Desk-Version.",
+      {
+       "cite": {
+        "file": "web/src/api.ts",
+        "function": "const API_ROOT = \"https://api.example.invalid\";",
+        "start_line": 2,
+        "end_line": 2,
+        "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+       }
+      }
+     ]
+    ],
+    [
+     "The string 1.4.3 returned by cartVersion",
+     "cartVersion in web/src/cart.ts",
+     [
+      "cartVersion returns the string 1.4.3. No other file in this repository calls cartVersion.",
+      {
+       "cite": {
+        "file": "web/src/cart.ts",
+        "function": "export function addLine(lines: CartLine[], line: CartLine): CartLine[] {",
+        "start_line": 49,
+        "end_line": 51,
+        "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+       }
+      }
+     ]
+    ],
+    [
+     "A label string built from a version argument",
+     "versionLabel in web/src/format.ts",
+     [
+      "versionLabel joins the prefix cart and a space with the version string it is given. No other file in this repository calls versionLabel.",
+      {
+       "cite": {
+        "file": "web/src/format.ts",
+        "function": "export function quantityLabel(quantity: number): string {",
+        "start_line": 25,
+        "end_line": 27,
+        "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+       }
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "What stays the same on the order POST",
+   "text": "postOrder still sends Content-Type application/json, Authorization as Bearer plus the token, and X-Desk-Client set to cart. The body is still JSON.stringify of the body argument. ordersUrl still returns API_ROOT plus /v1/orders, and API_ROOT is still https://api.example.invalid. At the head commit, web/package.json still lists version 1.4.2; this range does not change that file. The gateway orders handler in this repository does not read X-Desk-Version."
+  }
+ ],
+ "rules": [
+  {
+   "title": "README now names cart version 1.4.3 and the order-post header",
+   "status": "changed",
+   "status_label": "Changed",
+   "behaviour": "changed",
+   "entry_point": "# Desk (README.md)",
+   "explanation": {
+    "label": "Now",
+    "text": "The README still introduces Desk as a shop desk with Python billing, a Go gateway, and a TypeScript cart, and still says to run the Python helpers from python/ and that the gateway listens on port 8080. The cart paragraph now says the cart lives under web/ and is at package version 1.4.3. A new sentence says the cart client sends that version on each order post."
+   },
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "The README introduced the same shop desk, the same Python and gateway notes, and said only that the cart lives under web/. It did not name a package version and did not say that the cart client sends a version on order posts."
+    },
+    "outcomes": [
+     {
+      "operation": "state",
+      "target": "The cart lives under web/.",
+      "citation": {
+       "file": "README.md",
+       "function": "# Desk",
+       "start_line": 6,
+       "end_line": 6,
+       "commit": "b39f71addc413ef536ebb38d3feb660d9a940eee"
+      }
+     }
+    ]
+   },
+   "outcomes": [
+    {
+     "operation": "state",
+     "target": "The cart lives under web/ and is at package version 1.4.3.",
+     "citation": {
+      "file": "README.md",
+      "function": "# Desk",
+      "start_line": 6,
+      "end_line": 6,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    },
+    {
+     "operation": "state",
+     "target": "The cart client sends that version on each order post.",
+     "citation": {
+      "file": "README.md",
+      "function": "# Desk",
+      "start_line": 7,
+      "end_line": 7,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "A reader of the README now sees that the cart package is described as version 1.4.3 and that each order post is described as sending that version."
+   },
+   "id": "42ee048693c6"
+  },
+  {
+   "title": "CLIENT_VERSION constant 1.4.3 next to API_ROOT",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "const API_ROOT = \"https://api.example.invalid\"; (web/src/api.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "API_ROOT is still the string https://api.example.invalid. Directly under it, the file now also declares CLIENT_VERSION as the string 1.4.3. postOrder later copies CLIENT_VERSION into the X-Desk-Version header, and clientVersion returns CLIENT_VERSION."
+   },
+   "outcomes": [
+    {
+     "operation": "set",
+     "target": "CLIENT_VERSION to the string 1.4.3",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "const API_ROOT = \"https://api.example.invalid\";",
+      "start_line": 2,
+      "end_line": 2,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "After this file loads, CLIENT_VERSION holds 1.4.3 and API_ROOT still holds https://api.example.invalid."
+   },
+   "id": "d75c51b4e287"
+  },
+  {
+   "title": "postOrder now sends X-Desk-Version on the order POST",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export async function postOrder(body: unknown, token: string): Promise<Response> (web/src/api.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "postOrder still POSTs to ordersUrl() with a JSON body, Content-Type application/json, Authorization Bearer plus the token, and X-Desk-Client set to cart. The headers object now also includes X-Desk-Version set to CLIENT_VERSION, so each order POST carries the string 1.4.3. The function still returns the fetch Response."
+   },
+   "outcomes": [
+    {
+     "operation": "POST",
+     "target": "ordersUrl() with header X-Desk-Version set to CLIENT_VERSION",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+      "start_line": 19,
+      "end_line": 19,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the fetch Response from the order POST",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+      "start_line": 12,
+      "end_line": 22,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "postOrder({ id: \"A1\" }, \"tokentoken\") POSTs that object as JSON to https://api.example.invalid/v1/orders. Besides the earlier headers, the request now includes X-Desk-Version: 1.4.3."
+   },
+   "id": "6f15a59ad0ac"
+  },
+  {
+   "title": "clientVersion returns CLIENT_VERSION",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function cartUrl(): string { (web/src/api.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "cartUrl still returns API_ROOT plus /v1/cart. After cartUrl, the file now exports clientVersion, which returns CLIENT_VERSION. That value is the string 1.4.3. No other file in this repository calls clientVersion."
+   },
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "CLIENT_VERSION, the string 1.4.3",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export function cartUrl(): string {",
+      "start_line": 33,
+      "end_line": 35,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "clientVersion() returns 1.4.3."
+   },
+   "id": "8b7a0cbeb703"
+  },
+  {
+   "title": "cartVersion returns 1.4.3",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function addLine(lines: CartLine[], line: CartLine): CartLine[] { (web/src/cart.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "addLine still copies the lines array, appends the given line, and returns the copy. After addLine, the file now exports cartVersion, which returns the string 1.4.3. No other file in this repository calls cartVersion."
+   },
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the string 1.4.3",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function addLine(lines: CartLine[], line: CartLine): CartLine[] {",
+      "start_line": 49,
+      "end_line": 51,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "cartVersion() returns 1.4.3."
+   },
+   "id": "9e8a5b168f4d"
+  },
+  {
+   "title": "versionLabel prefixes a version with cart",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function quantityLabel(quantity: number): string { (web/src/format.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "quantityLabel still returns String(quantity). After quantityLabel, the file now exports versionLabel, which takes a version string and returns cart, a space, and that version. No other file in this repository calls versionLabel."
+   },
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the string cart plus a space plus the version argument",
+     "citation": {
+      "file": "web/src/format.ts",
+      "function": "export function quantityLabel(quantity: number): string {",
+      "start_line": 25,
+      "end_line": 27,
+      "commit": "cae741146b13cc7223356cf0281fc9e114f54540"
+     }
+    }
+   ],
+   "example": {
+    "text": "versionLabel(\"1.4.3\") returns cart 1.4.3."
+   },
+   "id": "d504d6ec570e"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 1
+  },
+  {
+   "label": "Added",
+   "value": 5
+  }
+ ],
+ "run": {
+  "id": "b39f71a..cae7411",
+  "base": "b39f71addc413ef536ebb38d3feb660d9a940eee",
+  "head": "cae741146b13cc7223356cf0281fc9e114f54540"
+ }
+}

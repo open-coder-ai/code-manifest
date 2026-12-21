@@ -1,0 +1,671 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "Desk",
+ "summary": "The Go gateway now wraps every request with a request-id header, marks health and order replies with extra headers, accepts a hold-order id as paid with a quantity log line, and rejects customer names longer than 80 characters.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "New reads and writes from this range. The gateway still listens on port 8080. At this head commit, writeLog prints with log.Println and does not open a file.",
+   "columns": [
+    "What",
+    "Where",
+    "How it is reached"
+   ],
+   "rows": [
+    [
+     "Incoming request header X-Request-ID",
+     "withRequestID in go/gateway/main.go",
+     "main now passes withRequestID(mux) to ListenAndServe, so every request reads that header and copies it, or the fallback desk, onto the response."
+    ],
+    [
+     "Response header X-Desk-Health: ok",
+     "health in go/gateway/main.go",
+     "The health handler sets this header before writing status 200 and body ok."
+    ],
+    [
+     "Response header X-Desk-Order set to the order id",
+     "orders in go/gateway/orders.go",
+     "After a valid order, the handler sets this header and then writes the JSON body."
+    ],
+    [
+     "Process log line that includes qty for order id QX-19-HOLD",
+     "orders calling writeLog, which calls log.Println",
+     "When the order id is QX-19-HOLD, the printed line is order accepted plus the id plus qty= and the quantity as digits from itoa."
+    ],
+    [
+     "Customer field length on the decoded order body",
+     "validateOrder in go/gateway/orders.go",
+     "After the earlier id, customer, sku, and quantity checks, a customer string longer than 80 characters returns the error customer is too long."
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "Unchanged reach",
+   "text": "This range does not add a new listen address, a new outbound HTTP call, or a file read or write. ListenAndServe still binds :8080. Order posts still require POST, allowRequest, JSON decode, and validateOrder. writeLog still only prints the message."
+  }
+ ],
+ "rules": [
+  {
+   "title": "Start the gateway with a request-id wrapper",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "func main() { (go/gateway/main.go)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "main builds a mux, registers /health and /orders, prints that the gateway is listening on 8080, then calls ListenAndServe on :8080 with withRequestID wrapping the mux. If ListenAndServe returns an error, main logs it as fatal. Every request now passes through withRequestID before it reaches health or orders."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A GET to /health with no X-Request-ID header still hits health, and the wrapper writes X-Request-ID: desk on the response. A GET that already sends X-Request-ID: abc keeps abc on the response."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "err != nil",
+     "effect": "If ListenAndServe returns an error, main logs it and exits.",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func main() {",
+      "start_line": 13,
+      "end_line": 15,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "listen",
+     "target": "ListenAndServe on :8080 with withRequestID(mux)",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func main() {",
+      "start_line": 13,
+      "end_line": 13,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "log",
+     "target": "fatal error from ListenAndServe",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func main() {",
+      "start_line": 13,
+      "end_line": 15,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "main built the same mux and registered the same two paths, printed the same listen line, then called ListenAndServe on :8080 with the mux itself. Requests went straight to health or orders. An error from ListenAndServe was still logged as fatal."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "err != nil",
+      "effect": "If ListenAndServe returned an error, main logged it and exited.",
+      "citation": {
+       "file": "go/gateway/main.go",
+       "function": "func main() {",
+       "start_line": 13,
+       "end_line": 15,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "listen",
+      "target": "ListenAndServe on :8080 with mux",
+      "citation": {
+       "file": "go/gateway/main.go",
+       "function": "func main() {",
+       "start_line": 13,
+       "end_line": 13,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "operation": "log",
+      "target": "fatal error from ListenAndServe",
+      "citation": {
+       "file": "go/gateway/main.go",
+       "function": "func main() {",
+       "start_line": 13,
+       "end_line": 15,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ]
+   },
+   "id": "849f23c9e9ce"
+  },
+  {
+   "title": "Health reply header and request-id wrapper",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "func health(w http.ResponseWriter, r *http.Request) { (go/gateway/main.go)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "health sets the response header X-Desk-Health to ok, writes status 200, and writes the body ok. The same added block also defines withRequestID, which main now installs around the mux. withRequestID reads X-Request-ID from the request. When that header is empty it uses desk. It then sets X-Request-ID on the response and calls the next handler. The floor listed this region as added and grouped the new withRequestID lines with the health change; health itself already existed and still answers with 200 and ok."
+   },
+   "example": {
+    "label": "Example",
+    "text": "GET /health with no X-Request-ID returns status 200, body ok, X-Desk-Health: ok, and X-Request-ID: desk. GET /health with X-Request-ID: req-7 returns the same body and health header, with X-Request-ID: req-7."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "id == \"\"",
+     "effect": "When the request has no X-Request-ID value, withRequestID uses desk as the id.",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func health(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 26,
+      "end_line": 29,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "response header X-Desk-Health: ok",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func health(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 19,
+      "end_line": 19,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "status 200 and body ok",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func health(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 20,
+      "end_line": 21,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "response header X-Request-ID from the request or desk",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func health(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 26,
+      "end_line": 31,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "call",
+     "target": "next.ServeHTTP for the wrapped handler",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func health(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 31,
+      "end_line": 31,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "health wrote status 200 and the body ok, with no X-Desk-Health header. withRequestID did not exist, so responses did not get an X-Request-ID header from this gateway."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "write",
+      "target": "status 200 and body ok",
+      "citation": {
+       "file": "go/gateway/main.go",
+       "function": "func health(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 18,
+       "end_line": 21,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ]
+   },
+   "id": "5cf3fc7b772c"
+  },
+  {
+   "title": "Accept orders with a hold id, paid status, and order header",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "func orders(w http.ResponseWriter, r *http.Request) { (go/gateway/orders.go)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "orders still requires POST, allowRequest, a JSON body, and a successful validateOrder. After those checks it starts status at open. When the order id is exactly QX-19-HOLD, it sets status to paid and prints order accepted, the id, qty=, and the quantity digits from itoa. For every other id it prints order accepted and the id. It then sets Content-Type to application/json, sets X-Desk-Order to the order id, and writes JSON with id and the chosen status."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A valid POST with id QX-19-HOLD and quantity 3 prints order accepted QX-19-HOLD qty=3, sets X-Desk-Order: QX-19-HOLD, and returns {\"id\":\"QX-19-HOLD\",\"status\":\"paid\"}. A valid POST with id A-100 and quantity 3 prints order accepted A-100, sets X-Desk-Order: A-100, and returns {\"id\":\"A-100\",\"status\":\"open\"}."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "r.Method != http.MethodPost",
+     "effect": "A request that is not POST gets method not allowed and the handler returns.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 17,
+      "end_line": 20,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!allowRequest(r)",
+     "effect": "A request that allowRequest rejects gets unauthorized and the handler returns.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 21,
+      "end_line": 24,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err != nil",
+     "effect": "A body that does not decode as JSON gets bad json and the handler returns.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 26,
+      "end_line": 29,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "err != nil",
+     "effect": "A body that validateOrder rejects is returned as a 400 with that error text.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 30,
+      "end_line": 33,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "body.ID == \"QX-19-HOLD\"",
+     "effect": "That exact id sets status to paid and prints the accepted line with qty. Any other id keeps status open and prints the accepted line without qty.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 34,
+      "end_line": 40,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "print",
+     "target": "order accepted line, with qty when the id is QX-19-HOLD",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 35,
+      "end_line": 40,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "Content-Type application/json and X-Desk-Order set to the order id",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 41,
+      "end_line": 42,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "JSON body with id and status open or paid",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 43,
+      "end_line": 43,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "orders used the same POST, allowRequest, JSON, and validateOrder checks. After a valid body it always printed order accepted and the id, set Content-Type to application/json, and wrote JSON with that id and status open. It did not set X-Desk-Order, did not treat QX-19-HOLD differently, and did not include quantity in the log line."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "r.Method != http.MethodPost",
+      "effect": "A request that was not POST got method not allowed and the handler returned.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 17,
+       "end_line": 20,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "!allowRequest(r)",
+      "effect": "A request that allowRequest rejected got unauthorized and the handler returned.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 21,
+       "end_line": 24,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "err != nil",
+      "effect": "A body that did not decode as JSON got bad json and the handler returned.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 26,
+       "end_line": 29,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "err != nil",
+      "effect": "A body that validateOrder rejected was returned as a 400 with that error text.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 30,
+       "end_line": 33,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "print",
+      "target": "order accepted and the order id",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 34,
+       "end_line": 34,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "operation": "write",
+      "target": "Content-Type application/json",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 35,
+       "end_line": 35,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "operation": "write",
+      "target": "JSON body with id and status open",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 36,
+       "end_line": 36,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ]
+   },
+   "id": "ffd619097872"
+  },
+  {
+   "title": "Reject long customer names and convert quantity to digits",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "func validateOrder(body orderIn) error { (go/gateway/orders.go)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "validateOrder still requires a non-blank id, customer, and sku, and a quantity from 1 to 99. After those checks it also returns customer is too long when the customer string is longer than 80 characters. If every check passes it returns nil. The same added block defines itoa, which orders uses to turn a quantity into decimal digits for the hold-order log line. itoa returns 0 when n is 0. Otherwise it peels digits from n while n is greater than 0 and returns those digits as a string. Quantity is already limited to 1 through 99 before orders calls itoa."
+   },
+   "example": {
+    "label": "Example",
+    "text": "An order with id A-100, customer of 81 characters, sku SKU1, and quantity 2 now fails with customer is too long. The same order with a 80-character customer still passes. itoa(3) returns 3, and itoa(12) returns 12."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "strings.TrimSpace(body.ID) == \"\"",
+     "effect": "A blank id returns order id is required.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 47,
+      "end_line": 49,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "strings.TrimSpace(body.Customer) == \"\"",
+     "effect": "A blank customer returns customer is required.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 50,
+      "end_line": 52,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "strings.TrimSpace(body.SKU) == \"\"",
+     "effect": "A blank sku returns sku is required.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 53,
+      "end_line": 55,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "body.Quantity < 1 || body.Quantity > 99",
+     "effect": "A quantity outside 1 to 99 returns quantity must be between 1 and 99.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 56,
+      "end_line": 58,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "len(body.Customer) > 80",
+     "effect": "A customer string longer than 80 characters returns customer is too long.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 59,
+      "end_line": 61,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "n == 0",
+     "effect": "itoa returns the string 0.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 66,
+      "end_line": 68,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "n > 0",
+     "effect": "itoa keeps taking the last digit of n and dividing n by 10 until no positive value remains.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 70,
+      "end_line": 73,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "error customer is too long when the customer is longer than 80 characters",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 59,
+      "end_line": 61,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "nil when every check passes",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 62,
+      "end_line": 62,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "decimal digit string from itoa",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func validateOrder(body orderIn) error {",
+      "start_line": 65,
+      "end_line": 75,
+      "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "validateOrder required a non-blank id, customer, and sku, and a quantity from 1 to 99, then returned nil. It did not measure customer length. itoa did not exist."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "strings.TrimSpace(body.ID) == \"\"",
+      "effect": "A blank id returned order id is required.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func validateOrder(body orderIn) error {",
+       "start_line": 40,
+       "end_line": 42,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "strings.TrimSpace(body.Customer) == \"\"",
+      "effect": "A blank customer returned customer is required.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func validateOrder(body orderIn) error {",
+       "start_line": 43,
+       "end_line": 45,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "strings.TrimSpace(body.SKU) == \"\"",
+      "effect": "A blank sku returned sku is required.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func validateOrder(body orderIn) error {",
+       "start_line": 46,
+       "end_line": 48,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "body.Quantity < 1 || body.Quantity > 99",
+      "effect": "A quantity outside 1 to 99 returned quantity must be between 1 and 99.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func validateOrder(body orderIn) error {",
+       "start_line": 49,
+       "end_line": 51,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "nil when the id, customer, sku, and quantity checks passed",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func validateOrder(body orderIn) error {",
+       "start_line": 52,
+       "end_line": 52,
+       "commit": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3"
+      }
+     }
+    ]
+   },
+   "id": "f0394266cc19"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 4
+  }
+ ],
+ "run": {
+  "id": "f9e09b1..5154d53",
+  "base": "f9e09b1bf349efad44cd23bf90e1afa0ba2736f3",
+  "head": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+ }
+}

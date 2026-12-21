@@ -1,0 +1,526 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The desk can store a coupon on an order, take 10 percent off the invoice subtotal when that coupon is SAVE10, and print a coupon line on the receipt.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The coupon helpers work with values already in memory: line amounts, a coupon string, and fields on the order dict. They open no network connection and they read or write no files.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "Coupon string on the invoice call",
+     "invoice_total, apply_coupon",
+     "invoice_total now accepts coupon and passes it to apply_coupon. apply_coupon compares that string with COUPON_CODE, which is SAVE10, and may return a reduced subtotal."
+    ],
+    [
+     "coupon field on the order dict",
+     "new_order, set_coupon, receipt_lines",
+     "new_order now stores coupon as an empty string. set_coupon writes a stripped coupon string onto the order. receipt_lines reads order.get(\"coupon\") and may append a coupon line."
+    ],
+    [
+     "Nothing new outside the process",
+     "apply_coupon, coupon_label, invoice_total, receipt_lines, new_order, set_coupon",
+     "These functions use in-memory numbers, strings, and the order dict. invoice_total still calls date.today() when issued is omitted, as it did before. No listed function opens a socket or a file."
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "How a SAVE10 coupon moves through the desk",
+   "text": "new_order starts an order with coupon set to an empty string. set_coupon can later write a stripped coupon onto that order. invoice_total takes the coupon as its own argument, sums the lines, then asks apply_coupon to reduce the subtotal when the coupon equals SAVE10. Tax is computed on that possibly reduced subtotal. receipt_lines asks coupon_label for a line and, when the coupon is SAVE10, inserts \"coupon SAVE10\" before the total line. Callers still have to pass the coupon into invoice_total; receipt_lines only reads the order dict."
+  }
+ ],
+ "rules": [
+  {
+   "title": "apply_coupon reduces the subtotal when the coupon is SAVE10",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "apply_coupon (python/desk/billing.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "apply_coupon takes a subtotal and a coupon. When the coupon equals COUPON_CODE, which is SAVE10, it returns the subtotal multiplied by 1 minus COUPON_RATE, rounded to two decimal places. COUPON_RATE is 0.10, so that result is 90 percent of the subtotal. For any other coupon value, including None, it returns the subtotal unchanged. invoice_total calls this function after it has summed the lines."
+   },
+   "example": {
+    "label": "Example",
+    "text": "apply_coupon(20.00, \"SAVE10\") returns 18.00. apply_coupon(20.00, None) returns 20.00. apply_coupon(20.00, \"save10\") returns 20.00 because the comparison is exact."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "coupon == COUPON_CODE",
+     "effect": "Returns 90 percent of the subtotal, rounded to two decimal places.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "apply_coupon",
+      "start_line": 28,
+      "end_line": 29,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "round(subtotal * (1 - COUPON_RATE), 2) when the coupon is SAVE10; otherwise the original subtotal",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "apply_coupon",
+      "start_line": 27,
+      "end_line": 30,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "id": "804c519bf0b5"
+  },
+  {
+   "title": "coupon_label returns a receipt line for SAVE10",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "coupon_label (python/desk/billing.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "coupon_label takes a coupon value. When that value equals COUPON_CODE, which is SAVE10, it returns the string \"coupon SAVE10\". For any other value, including None, it returns an empty string. receipt_lines calls this function with order.get(\"coupon\") and appends the result only when the string is non-empty."
+   },
+   "example": {
+    "label": "Example",
+    "text": "coupon_label(\"SAVE10\") returns \"coupon SAVE10\". coupon_label(\"\") returns \"\". coupon_label(None) returns \"\"."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "coupon == COUPON_CODE",
+     "effect": "Returns the string \"coupon SAVE10\".",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "coupon_label",
+      "start_line": 74,
+      "end_line": 75,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "\"coupon SAVE10\" when the coupon is SAVE10; otherwise an empty string",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "coupon_label",
+      "start_line": 73,
+      "end_line": 76,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "id": "8828f5d4b91c"
+  },
+  {
+   "title": "invoice_total applies a coupon before tax",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "invoice_total (python/desk/billing.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "invoice_total takes lines, an optional issued date, and an optional coupon that defaults to None. If there are more than MAX_LINES lines, it raises ValueError. If issued is omitted, it uses today's date. It sums each line with line_total, then replaces the subtotal with apply_coupon(subtotal, coupon). It computes tax on that possibly reduced subtotal, adds tax, and rounds to two decimal places. If issued equals APRIL_DAY, it returns 0.0. Otherwise it returns the total. What differs: the function now accepts coupon, and it runs apply_coupon on the subtotal before tax. With coupon omitted or any value other than SAVE10, apply_coupon leaves the subtotal as it was, so the total matches the earlier path."
+   },
+   "example": {
+    "label": "Example",
+    "text": "For lines [(2, 10.00)] and issued 2026-12-21, invoice_total with no coupon returns 21.60: subtotal 20.00, tax 1.60. The same lines with coupon \"SAVE10\" return 19.44: subtotal 18.00, tax 1.44. With issued 2027-04-01 the function still returns 0.0."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "len(lines) > MAX_LINES",
+     "effect": "Raises ValueError with the message \"too many lines\".",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 34,
+      "end_line": 35,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "issued is None",
+     "effect": "Sets issued to today's date.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 36,
+      "end_line": 37,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "issued == APRIL_DAY",
+     "effect": "Returns 0.0 after the total has been computed.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 44,
+      "end_line": 45,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "call",
+     "target": "apply_coupon(subtotal, coupon), then tax_amount on that subtotal",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 41,
+      "end_line": 43,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "0.0 on APRIL_DAY; otherwise the rounded subtotal plus tax",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "invoice_total",
+      "start_line": 44,
+      "end_line": 46,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "invoice_total took lines and an optional issued date. If there were more than MAX_LINES lines, it raised ValueError. If issued was omitted, it used today's date. It summed each line with line_total, computed tax on that full subtotal, added tax, and rounded to two decimal places. If issued equalled APRIL_DAY, it returned 0.0. Otherwise it returned the total. There was no coupon argument and no discount step."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "len(lines) > MAX_LINES",
+      "effect": "Raised ValueError with the message \"too many lines\".",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 26,
+       "end_line": 27,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "issued is None",
+      "effect": "Set issued to today's date.",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 28,
+       "end_line": 29,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "issued == APRIL_DAY",
+      "effect": "Returned 0.0 after the total had been computed.",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 35,
+       "end_line": 36,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "call",
+      "target": "tax_amount on the full line subtotal",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 31,
+       "end_line": 34,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "0.0 on APRIL_DAY; otherwise the rounded subtotal plus tax",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "invoice_total",
+       "start_line": 35,
+       "end_line": 37,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     }
+    ]
+   },
+   "id": "d1ac120a2b6f"
+  },
+  {
+   "title": "receipt_lines can insert a coupon line",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "receipt_lines (python/desk/billing.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "receipt_lines takes an order dict and a total. It builds a list that starts with the order id, the customer, and the status. It then asks coupon_label for order.get(\"coupon\"). If that label is a non-empty string, it appends the label. It then appends the formatted total and returns the list. What differs: the function now reads the order's coupon and can insert \"coupon SAVE10\" between the status line and the total line. When the coupon is missing or is not SAVE10, coupon_label returns an empty string and the receipt matches the earlier three-part shape plus the total."
+   },
+   "example": {
+    "label": "Example",
+    "text": "For order {\"id\": \"A1\", \"customer\": \"Ada\", \"status\": \"open\", \"coupon\": \"SAVE10\"} and total 19.44, the rows are \"order A1\", \"customer Ada\", \"status open\", \"coupon SAVE10\", and \"total USD 19.44\". The same order with coupon \"\" omits the coupon row."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if label:",
+     "effect": "Appends the coupon label to the receipt rows.",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "receipt_lines",
+      "start_line": 63,
+      "end_line": 64,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "call",
+     "target": "coupon_label(order.get(\"coupon\"))",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "receipt_lines",
+      "start_line": 62,
+      "end_line": 64,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "receipt rows, with a coupon line when coupon_label returned a non-empty string",
+     "citation": {
+      "file": "python/desk/billing.py",
+      "function": "receipt_lines",
+      "start_line": 59,
+      "end_line": 66,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "receipt_lines took an order dict and a total. It built a list with the order id, the customer, and the status, then appended the formatted total and returned the list. It did not read a coupon field and it did not insert a coupon line."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "rows for order id, customer, status, and formatted total",
+      "citation": {
+       "file": "python/desk/billing.py",
+       "function": "receipt_lines",
+       "start_line": 50,
+       "end_line": 54,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     }
+    ]
+   },
+   "id": "3424f4510315"
+  },
+  {
+   "title": "new_order starts each order with an empty coupon",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "new_order (python/desk/orders.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "new_order takes an order id, a customer, and lines. If the order id is missing, it raises ValueError. If the customer is missing, it raises ValueError. If there are no lines, it raises ValueError. Otherwise it returns a dict with id, customer, a copy of the lines, status \"open\", an empty note, and coupon set to an empty string. What differs: the returned dict now includes the coupon key with value \"\"."
+   },
+   "example": {
+    "label": "Example",
+    "text": "new_order(\"A1\", \"Ada\", [(2, 10.00)]) returns a dict whose coupon field is \"\". new_order(\"\", \"Ada\", [(2, 10.00)]) still raises ValueError with \"order id is required\"."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if not order_id:",
+     "effect": "Raises ValueError with the message \"order id is required\".",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "new_order",
+      "start_line": 7,
+      "end_line": 8,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "if not customer:",
+     "effect": "Raises ValueError with the message \"customer is required\".",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "new_order",
+      "start_line": 9,
+      "end_line": 10,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "if not lines:",
+     "effect": "Raises ValueError with the message \"an order needs at least one line\".",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "new_order",
+      "start_line": 11,
+      "end_line": 12,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "order dict with status open, empty note, and coupon \"\"",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "new_order",
+      "start_line": 13,
+      "end_line": 20,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "new_order took an order id, a customer, and lines. If the order id was missing, it raised ValueError. If the customer was missing, it raised ValueError. If there were no lines, it raised ValueError. Otherwise it returned a dict with id, customer, a copy of the lines, status \"open\", and an empty note. The dict had no coupon key."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "if not order_id:",
+      "effect": "Raised ValueError with the message \"order id is required\".",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "new_order",
+       "start_line": 7,
+       "end_line": 8,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "if not customer:",
+      "effect": "Raised ValueError with the message \"customer is required\".",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "new_order",
+       "start_line": 9,
+       "end_line": 10,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "if not lines:",
+      "effect": "Raised ValueError with the message \"an order needs at least one line\".",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "new_order",
+       "start_line": 11,
+       "end_line": 12,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "order dict with status open and empty note, and no coupon key",
+      "citation": {
+       "file": "python/desk/orders.py",
+       "function": "new_order",
+       "start_line": 13,
+       "end_line": 19,
+       "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+      }
+     }
+    ]
+   },
+   "id": "d556938505e6"
+  },
+  {
+   "title": "set_coupon writes a stripped coupon onto the order",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "set_coupon (python/desk/orders.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "set_coupon takes an order dict and a coupon value. It writes order[\"coupon\"] as the coupon with surrounding whitespace removed. If the coupon is None or another falsy value, it treats that as an empty string before stripping. It then returns the same order dict. It does not check the coupon against SAVE10."
+   },
+   "example": {
+    "label": "Example",
+    "text": "set_coupon(order, \"  SAVE10  \") sets order[\"coupon\"] to \"SAVE10\" and returns the order. set_coupon(order, None) sets order[\"coupon\"] to \"\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "order[\"coupon\"] as (coupon or \"\").strip()",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "set_coupon",
+      "start_line": 57,
+      "end_line": 58,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the same order dict",
+     "citation": {
+      "file": "python/desk/orders.py",
+      "function": "set_coupon",
+      "start_line": 59,
+      "end_line": 59,
+      "commit": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+     }
+    }
+   ],
+   "id": "d41adeebad07"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 3
+  },
+  {
+   "label": "Added",
+   "value": 3
+  }
+ ],
+ "run": {
+  "id": "dd96f97..9d4df17",
+  "base": "dd96f9796cc1b60ae07103906866bf5b654be017",
+  "head": "9d4df17af653649ddb52c4a169f257a2518f94e3"
+ }
+}
