@@ -433,10 +433,14 @@ def test_citation_is_a_link_only_when_it_has_a_safe_one():
     linked = one_rule(outcomes=outcome)
     linked["repo"] = {"url_template": "https://h.example/{commit}/{file}#{lines}"}
     soup = soup_of(render(linked))
-    assert [a["href"] for a in soup.select("a.cite")] == ["https://h.example/abc1234/m.py#L3-L4"]
+    url = "https://h.example/abc1234/m.py#L3-L4"
+    assert [a["href"] for a in soup.select(".cbody a.cite")] == [url]
+    assert [a["href"] for a in soup.select("a.cite")] == [url, url]  # the top panel repeats it
     plain = one_rule(outcomes=outcome)
     soup = soup_of(render(plain))
-    assert not soup.select("a.cite") and [s.get_text() for s in soup.select("span.cite")] == ["m.py:3-4 · f"]
+    assert not soup.select("a.cite")
+    assert [s.get_text() for s in soup.select(".cbody span.cite")] == ["m.py:3-4 · f"]
+    assert [s.get_text() for s in soup.select(".gold span.cite")] == ["m.py:3-4"]  # no function name again
     assert all(a.get("href") for a in soup_of(render(hostile())).select("a.cite"))
 
 
@@ -554,17 +558,20 @@ def test_a_commit_that_is_not_a_hash_is_plain_text_not_a_link():
 
 
 def test_sample_page_with_one_skipped_file():
-    """A skip adds only the escaped list immediately before the footer."""
+    """A skip adds only the escaped list, in the open, ahead of the file list."""
     report = load()
     report["run"]["skipped"] = [{"file": "vendor/a&b.js", "reason": "matches vendor/**"}]
     jsonschema.validate(report, SCHEMA)
     golden = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
-    footer = '<div class="foot">'
+    files = '<nav class="files"'
     skipped = (
-        '<div class="tsec"><h2 class="th">Not explained</h2>\n'
+        '<div class="tsec gap"><h2 class="th">Not explained (1 file)</h2>\n'
         "<ul>\n<li><code>vendor/a&amp;b.js</code> (matches vendor/**)</li>\n</ul>\n</div>\n"
     )
-    assert render(report) == golden.replace(footer, skipped + footer)
+    assert golden.count(files) == 1
+    html = render(report)
+    assert html == golden.replace(files, skipped + files)
+    assert not soup_of(html).select_one(".gap").find_parent("details")
 
 
 def test_a_changed_rule_labels_the_current_conditions_now():

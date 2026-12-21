@@ -23,7 +23,7 @@ what it must to stay safe.
 | Part | Field | Notes |
 |---|---|---|
 | Summary | `summary` | One line that says what the whole change does. `note` is an optional line under it. |
-| | `counts[]` | The count tiles (changed, added, removed). `save` fills them from the rules. |
+| | `counts[]` | The counts (changed, added, removed) under the headline. `save` fills them from the rules. |
 | Functions | `rules[]` | One object per changed Python function or region in another text file. Only `id`, `title`, `status`, `entry_point` and `explanation` are required: a rule may omit `before`, and `decisions[]` and `outcomes[]` may be missing or empty, so a rule can pass with no citation. `id` is set by `save`: a hash of the file and function of the first citation (outcomes before decisions), or of `entry_point` when there is none; a repeat gets `-2`, `-3`. |
 | | `entry_point`, `title`, `area` | The function or region and its file; the file is the page group when `area` is absent. |
 | | `behaviour` | Set by the explainer on a `changed` function: `changed` or `unchanged` (only types, names, formatting or comments differ). The page folds `unchanged` entries into one line per file, behaviour changes first. A rule without it is shown in full. |
@@ -36,9 +36,20 @@ what it must to stay safe.
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
 | | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`; absent means unmeasured. |
-| | `rail[]`, `footer[]`, `page`, `run` | Side panels of blocks (`p`, `facts`), footer lines, page title and header, the range. |
+| | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`), footer lines, page title and header, the range. |
 
 There is no verdict, no approval state and no baseline in the file.
+
+## The page
+
+The headline is `summary`, with `counts` under it. Below it, **Look at this first** has one entry per function, named by
+its `title` with the code name under it. It repeats structured facts, each citing file and lines: a current outcome whose
+`operation` is listed in `code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("New:"), a
+`before.decisions[]` condition that `decisions[]` no longer quotes, and, for a removed function, one line with its number
+of conditions. Three functions show; the rest, and every function of a test file, are under "more". Entries with
+`behaviour: unchanged` are left out. With no such fact there is no panel, which says nothing about the change. Each
+function is a closed fold showing its status, title and code name, and the first sentence when the title is only the
+function's name. The page has no script and loads nothing.
 
 The judgement-word list is fixed (`code_manifest/data/floor.json`). Keys such as `condition`, `file`, `function` and `commit` are not scanned, so quoted code may contain those words.
 
