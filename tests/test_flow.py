@@ -180,10 +180,8 @@ def test_python_lines_must_sit_inside_from(sleeper):
 
 
 QX = 'body.ID == "QX-19-HOLD"'
-# Removing these whens is neither refused nor printed: (case, side, step number).
+# Removing these whens is neither refused, printed nor covered by the name line: (case, side, step number).
 UNSEEN = {
-    # The baseline report lists no before conditions for orders in c05.
-    *(("c05", "before", n) for n in (2, 3, 5, 6)),
     # No rule lists the condition inside stashHold, which the flow names in a step's text only.
     ("c11", "before", 2),
     ("c11", "after", 2),
@@ -198,7 +196,7 @@ def missing(notes, side):
 
 
 def test_every_removed_when_is_refused_printed_or_a_known_gap(sleeper):
-    counts, unseen = {"refused": 0, "printed": 0, "unseen": 0}, set()
+    counts, unseen = {"refused": 0, "printed": 0, "named": 0, "unseen": 0}, set()
     for name in CASES:
         repo, base, head, flow, rules = case(sleeper, name)
         for side in ("before", "after"):
@@ -210,19 +208,22 @@ def test_every_removed_when_is_refused_printed_or_a_known_gap(sleeper):
                 if check_flow(less, rules, repo, base, head):
                     counts["refused"] += 1
                     continue
-                new = set(missing(flow_notes(less, rules, repo, base, head), side))
-                if new - set(missing(flow_notes(flow, rules, repo, base, head), side)):
+                notes = flow_notes(less, rules, repo, base, head)
+                if set(missing(notes, side)) - set(missing(flow_notes(flow, rules, repo, base, head), side)):
                     counts["printed"] += 1
+                elif item["from"] in notes.get(side, {}).get("unlisted", []):
+                    counts["named"] += 1
                 else:
                     counts["unseen"] += 1
                     unseen.add((name, side, n + 1))
     assert unseen == UNSEEN
-    assert counts == {"refused": 17, "printed": 0, "unseen": 8}
+    # "named": c05 before, where the report lists no before conditions under orders.
+    assert counts == {"refused": 17, "printed": 0, "named": 4, "unseen": 4}
 
 
 def test_a_deleted_paid_step_prints_its_condition(sleeper):
     repo, base, head, flow, rules = case(sleeper, "c11")
-    assert flow_notes(flow, rules, repo, base, head) == {}
+    assert missing(flow_notes(flow, rules, repo, base, head), "after") == []
     del flow["after"][7]
     assert check_flow(flow, rules, repo, base, head) == []
     assert missing(flow_notes(flow, rules, repo, base, head), "after") == [QX]
@@ -237,26 +238,31 @@ def test_a_wrong_when_prints_the_condition(sleeper, name, side):
     assert QX in missing(flow_notes(flow, rules, repo, base, head), side)
 
 
-def test_a_function_no_rule_describes_is_named(sleeper):
+def test_a_name_with_no_conditions_listed_is_named(sleeper):
+    repo, base, head, flow, rules = case(sleeper, "c05")
+    # A rule for orders exists, with no before conditions.
+    assert "orders" in flow_notes(flow, rules, repo, base, head)["before"]["unlisted"]
     repo, base, head, flow, rules = case(sleeper, "c09")
-    assert flow_notes(flow, rules, repo, base, head)["after"]["unlisted"] == ["tokenLongEnough"]
-    assert flow_notes(flow, [], repo, base, head)["before"]["unlisted"] == [
-        "orders",
-        "allowRequest",
-        "bearerToken",
-    ]
+    after = flow_notes(flow, rules, repo, base, head)["after"]
+    assert "tokenLongEnough" in after["unlisted"] and "allowRequest" not in after["unlisted"]
+
+
+def test_a_condition_that_calls_a_drawn_target_counts_as_shown(sleeper):
+    repo, base, head, flow, rules = case(sleeper, "c09")
+    shown = missing(flow_notes(flow, rules, repo, base, head), "after")
+    assert "!tokenLongEnough(token)" not in shown and "len(token) >= minTokenLen" in shown
 
 
 def test_missing_conditions_show_three_and_fold_the_rest():
-    cite = {"file": "a.go", "start_line": 3, "commit": "a" * 40}
+    cite = {"file": "a.go", "start_line": 3, "function": "func f() {", "commit": "a" * 40}
     notes = {"missing": [{"condition": f"x{n} < 1", "citation": cite} for n in range(5)], "unlisted": ["b"]}
     flow = {"trigger": "t", "before": [], "after": [step("a", "b")]}
     page = BeautifulSoup(render({**flow_report(flow), "flow_notes": {"after": notes}}), "html.parser")
     block = page.select_one(".fl-missing")
     assert len(block.find("ul", recursive=False).select("li")) == 3
     assert len(block.select_one("details.fl-more").select("li")) == 2 and "x4 < 1" in block.get_text()
-    assert "a.go:3" in block.get_text()
-    assert page.select_one(".fl-unlisted").get_text() == "Conditions of b were not listed in this report."
+    assert "a.go:3" in block.get_text() and "func " not in block.get_text()
+    assert page.select_one(".fl-unlisted").get_text() == "No conditions are listed under the name b."
     assert not BeautifulSoup(render(flow_report(flow)), "html.parser").select(".fl-missing, .fl-unlisted")
 
 

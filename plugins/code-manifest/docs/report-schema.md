@@ -34,7 +34,7 @@ what it must to stay safe.
 | | `before` | What it did before: `explanation`, `decisions[]`, `outcomes[]`, with citations at the base commit. |
 | Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. Shown as `file:start-end · function`; the link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
 | Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The page folds two pictures below **Look at this first**, or a numbered list on a narrow screen, and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to`. |
-| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out and the drawn functions no rule describes. |
+| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out and the drawn names with none listed. |
 | | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
@@ -72,16 +72,18 @@ is saved without it.
 ### Conditions not in this picture
 
 A check on `when` cannot require every condition, so the page also says what a picture leaves out. For each side
-`save` takes the `decisions[]` (or `before.decisions[]`) of the rules that describe a function drawn there. A
-condition is in the picture when each quoted string of 2 or more characters in it, each number of 2 or more
-digits, and each string its cited lines assign stand word for word in some step's `when` or `text` on that side. A
-condition with no such value also needs a step with `when` that depends on it, by the rule above. The rest are
-listed under the picture with their citations, the first three open. A drawn function that no rule describes is
-named in one line: its conditions were not listed in this report. The result is `flow_notes`, set by `save`.
+`save` takes the `decisions[]` (or `before.decisions[]`) of the rules that name a function drawn there. A
+condition is in the picture when it calls the `to` of a step drawn on that side, or when each quoted string of 2
+or more characters in it, each number of 2 or more digits, and each string its cited lines assign stand word for
+word in some step's `when` or `text` on that side. A condition with no such value also needs a step with `when`
+that depends on it, by the rule above. The rest are listed under the picture with file and lines, the first three
+open. Drawn functions with no decisions listed for that side are named in one line: "No conditions are listed
+under the name ...". Outside Python a rule is named after the function above its lines, so a function's
+conditions can be listed under another name. The result is `flow_notes`, set by `save`.
 
-This compares words, not steps: a condition counts as shown when another step on the same side states its value,
-even if the step that depends on it says nothing, and a helper that is only named in a step's text is not looked
-at.
+The limit: this compares words, not steps. A condition counts as shown when another step on the same side states
+its value, even if the step that depends on it says nothing, and a helper that is only named in a step's text is
+not looked at. No rule requires `when` step by step beyond the check above.
 
 ## Large reports
 

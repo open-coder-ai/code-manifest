@@ -641,12 +641,13 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
 
 
 def flow_missing(notes: dict | None, repo: dict) -> str:
-    """The conditions a side's words leave out, the first few open, and the functions no rule describes."""
+    """The conditions a side's words leave out, the first few open, and the names with none listed."""
     if not notes:
         return ""
     items = []
     for d in notes.get("missing") or []:
-        at = fill("at_cite.html", cite=cite(d["citation"], repo))
+        # File and lines only, as in the panel: a signature takes three lines on a phone.
+        at = fill("at_cite.html", cite=cite({**d["citation"], "function": None}, repo))
         items.append(fill("flow_condition.html", condition=esc(d["condition"]), at=at))
     out = ""
     if items:

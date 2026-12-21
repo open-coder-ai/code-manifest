@@ -346,7 +346,7 @@ def _is_shown(cited: dict, condition: str, lines: list[str], said: str, tied: se
 
 
 def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -> dict:
-    """What a checked flow leaves out, per side: conditions not in its words and functions no rule describes.
+    """What a checked flow leaves out, per side: conditions not in its words and names with none listed.
 
     The page prints both, so a condition the checks cannot require still reaches the reader.
     """
@@ -358,6 +358,7 @@ def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
         described = {name: [r for r in rules if _describes(r, name)] for name in drawn}
         used = {id(r): r for found in described.values() for r in found}
         decisions = _decisions_by_file([_rule_body(r, side) for r in used.values()], repo, want)
+        targets = {step["to"] for step in steps} & set(drawn)
         tied = set()
         for step in steps:
             c = step["citation"]
@@ -374,10 +375,17 @@ def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
         for found in decisions.values():
             for cited, condition in found:
                 lines = (read_source(repo, cited["commit"], cited["file"]) or "").splitlines()
+                # As in check_flow, a condition that itself calls a drawn step's target is in the picture.
+                if any(_named(name, condition) for name in targets):
+                    continue
                 if not _is_shown(cited, condition, lines, said, tied):
                     key = (cited["file"], cited["start_line"], condition)
                     missing[key] = {"condition": condition, "citation": cited}
-        unlisted = [name for name, found in described.items() if not found]
+        unlisted = [
+            name
+            for name, found in described.items()
+            if not _decisions_by_file([_rule_body(r, side) for r in found], repo, want)
+        ]
         if missing or unlisted:
             notes[side] = {"missing": list(missing.values()), "unlisted": unlisted}
     return notes
