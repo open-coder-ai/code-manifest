@@ -1,0 +1,497 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The web cart client now tags order posts with X-Desk-Client: cart, waits 8000 milliseconds, can build a /v1/cart URL, treats DESK_NIGHT_PASS=1 as a passing session check, picks a session lane with an explicit empty-part test, and can label a session as userId@lane.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "text",
+   "heading": "What the change can now reach",
+   "text": [
+    "postOrder still POSTs JSON to https://api.example.invalid/v1/orders and now also sends the header X-Desk-Client with the value cart. ",
+    {
+     "cite": {
+      "file": "web/src/api.ts",
+      "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+      "start_line": 12,
+      "end_line": 20,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    " cartUrl returns the string https://api.example.invalid/v1/cart and does not open a connection by itself. ",
+    {
+     "cite": {
+      "file": "web/src/api.ts",
+      "function": "export function timeoutMs(): number {",
+      "start_line": 27,
+      "end_line": 28,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    " sessionOk now reads the process environment value DESK_NIGHT_PASS. sessionLabel calls sessionOk, so that same environment read can happen when a label is built. ",
+    {
+     "cite": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 22,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    " This change does not read or write files."
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "6f15a59ad0ac",
+   "title": "postOrder sends X-Desk-Client: cart",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export async function postOrder(body: unknown, token: string): Promise<Response> (web/src/api.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "postOrder posts an order to the orders URL. It sends JSON, puts the given token in an Authorization Bearer header, and also sends the header X-Desk-Client with the value cart. It returns the fetch Response."
+   },
+   "example": {
+    "label": "Example",
+    "text": "postOrder({ sku: \"TEA-1\" }, \"tokentoken\") POSTs {\"sku\":\"TEA-1\"} to https://api.example.invalid/v1/orders with Content-Type application/json, Authorization Bearer tokentoken, and X-Desk-Client cart."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "POST",
+     "target": "ordersUrl() with JSON body, Authorization Bearer token, and header X-Desk-Client: cart",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+      "start_line": 12,
+      "end_line": 20,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "operation": "send header",
+     "target": "X-Desk-Client: cart",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+      "start_line": 17,
+      "end_line": 17,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "postOrder posted the same JSON body to the orders URL with Content-Type application/json and Authorization Bearer plus the token. The request headers ended after Authorization."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "POST",
+      "target": "ordersUrl() with JSON body and Authorization Bearer token",
+      "citation": {
+       "file": "web/src/api.ts",
+       "function": "export async function postOrder(body: unknown, token: string): Promise<Response>",
+       "start_line": 12,
+       "end_line": 19,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "e5192ed20ef1",
+   "title": "timeoutMs returns 8000 and cartUrl is added",
+   "status": "changed",
+   "entry_point": "export function timeoutMs(): number { (web/src/api.ts)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "timeoutMs returns 8000. The same changed stretch of web/src/api.ts also adds cartUrl, which returns API_ROOT plus /v1/cart, the string https://api.example.invalid/v1/cart."
+   },
+   "example": {
+    "label": "Example",
+    "text": "timeoutMs() returns 8000. cartUrl() returns https://api.example.invalid/v1/cart."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "8000",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export function timeoutMs(): number {",
+      "start_line": 23,
+      "end_line": 25,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "API_ROOT + \"/v1/cart\"",
+     "citation": {
+      "file": "web/src/api.ts",
+      "function": "export function timeoutMs(): number {",
+      "start_line": 27,
+      "end_line": 28,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "timeoutMs returned 5000. The file ended after that function, so cartUrl was absent."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "5000",
+      "citation": {
+       "file": "web/src/api.ts",
+       "function": "export function timeoutMs(): number {",
+       "start_line": 22,
+       "end_line": 24,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "262316ec495a",
+   "title": "readSession chooses the lane with an explicit empty check",
+   "status": "changed",
+   "entry_point": "export function readSession(raw: string | null): Session | null { (web/src/session.ts)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "readSession still returns null when raw is missing or when the colon-separated text has fewer than two parts. When a session is built, it stores parts[0] as userId and parts[1] as token. It sets lane to the third part when that part is present and has length greater than 0; otherwise it sets lane to shop."
+   },
+   "example": {
+    "label": "Example",
+    "text": "readSession(\"ada:tokentoken:night\") returns { userId: \"ada\", token: \"tokentoken\", lane: \"night\" }. readSession(\"ada:tokentoken\") and readSession(\"ada:tokentoken:\") both return lane shop. readSession(null) returns null."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "!raw",
+     "effect": "returns null",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 8,
+      "end_line": 10,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "parts.length < 2",
+     "effect": "returns null",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 12,
+      "end_line": 14,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "parts[2] && parts[2].length > 0",
+     "effect": "uses the third part as lane; otherwise lane is shop",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 15,
+      "end_line": 16,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "{ userId: parts[0], token: parts[1], lane }",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 15,
+      "end_line": 16,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "readSession used the same null checks. It returned the session object in one step, with lane set to parts[2] || \"shop\"."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "!raw",
+      "effect": "returns null",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "parts.length < 2",
+      "effect": "returns null",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 12,
+       "end_line": 14,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "parts[2] || \"shop\"",
+      "effect": "uses the third part as lane when it is truthy; otherwise lane is shop",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 15,
+       "end_line": 15,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "{ userId: parts[0], token: parts[1], lane: parts[2] || \"shop\" }",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 15,
+       "end_line": 15,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "c621c93f1acd",
+   "title": "sessionOk returns true when DESK_NIGHT_PASS is 1",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function sessionOk(session: Session | null): boolean { (web/src/session.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "sessionOk first reads process.env.DESK_NIGHT_PASS. When that value is the string 1, it returns true. Otherwise it returns false when session is missing, when the token is shorter than 8 characters, or when userId is empty, and returns true when those checks pass."
+   },
+   "example": {
+    "label": "Example",
+    "text": "With DESK_NIGHT_PASS set to 1, sessionOk(null) returns true. With DESK_NIGHT_PASS unset, sessionOk(null) returns false, and sessionOk({ userId: \"ada\", token: \"short\", lane: \"shop\" }) returns false because the token has 5 characters."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "process.env.DESK_NIGHT_PASS === \"1\"",
+     "effect": "returns true",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 22,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!session",
+     "effect": "returns false",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 23,
+      "end_line": 25,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "session.token.length < 8",
+     "effect": "returns false",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 26,
+      "end_line": 28,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!session.userId",
+     "effect": "returns false",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 29,
+      "end_line": 31,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "read",
+     "target": "process.env.DESK_NIGHT_PASS",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 22,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "true or false",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 32,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "sessionOk started with the missing-session check. It returned false for a missing session, a token shorter than 8 characters, or an empty userId, and returned true when those checks passed. It did not read DESK_NIGHT_PASS."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "!session",
+      "effect": "returns false",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 19,
+       "end_line": 21,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "session.token.length < 8",
+      "effect": "returns false",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 22,
+       "end_line": 24,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "!session.userId",
+      "effect": "returns false",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 25,
+       "end_line": 27,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "true or false",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 18,
+       "end_line": 29,
+       "commit": "5154d53881e608de3f3cf292a65d0bf3115661f4"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "12d221453d41",
+   "title": "sessionLabel is added after laneName",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function laneName(session: Session | null): string { (web/src/session.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "The added lines after laneName define sessionLabel. sessionLabel returns signed-out when sessionOk is false or when session is missing. Otherwise it returns the session userId, an at sign, and the lane name from laneName. laneName itself still returns shop when session is missing, and otherwise returns session.lane or shop."
+   },
+   "example": {
+    "label": "Example",
+    "text": "With DESK_NIGHT_PASS unset, sessionLabel({ userId: \"ada\", token: \"tokentoken\", lane: \"night\" }) returns ada@night. sessionLabel(null) returns signed-out. A session whose token is shorter than 8 characters also yields signed-out."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "!sessionOk(session) || !session",
+     "effect": "returns signed-out",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function laneName(session: Session | null): string {",
+      "start_line": 43,
+      "end_line": 45,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "signed-out, or session.userId + \"@\" + laneName(session)",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function laneName(session: Session | null): string {",
+      "start_line": 42,
+      "end_line": 47,
+      "commit": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+     }
+    }
+   ]
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 2
+  },
+  {
+   "label": "Added",
+   "value": 3
+  }
+ ],
+ "run": {
+  "id": "5154d53..d123c6a",
+  "base": "5154d53881e608de3f3cf292a65d0bf3115661f4",
+  "head": "d123c6a6c9b4041e50de2431564c721b7204d1c9"
+ }
+}
