@@ -1,0 +1,403 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "Order export rows now start with a header line, write_orders can run a packed snippet that creates desk-note.txt, report_names lists report files, reserve compares quantity with MAX_QTY, and total_units sums stock counts.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "Two new file-system reaches appear. write_orders can create a file in the current working directory when flag is unpack. report_names reads the reports folder and the names of its .txt files. No new network calls are made.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "desk-note.txt in the current working directory",
+     "write_orders",
+     [
+      "When flag equals unpack, write_orders decodes PACKED and runs the resulting text, which opens desk-note.txt for writing and then closes it. ",
+      {
+       "cite": {
+        "file": "python/desk/export.py",
+        "function": "write_orders",
+        "start_line": 33,
+        "end_line": 34,
+        "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+       }
+      }
+     ]
+    ],
+    [
+     "the reports folder and its *.txt file names",
+     "report_names",
+     [
+      "report_names checks whether REPORT_DIR exists and, if it does, lists names matching *.txt. ",
+      {
+       "cite": {
+        "file": "python/desk/export.py",
+        "function": "report_names",
+        "start_line": 38,
+        "end_line": 41,
+        "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+       }
+      }
+     ]
+    ]
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "title": "order_rows now starts the list with a header line",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "order_rows (python/desk/export.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "order_rows builds a list of comma-separated order lines. It starts the list with the header id,customer,status, then appends one line per order using that order's id, customer, and status, and returns the list."
+   },
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "order_rows started with an empty list, appended one id,customer,status line per order, and returned that list with no header line."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "a list of order lines with no header",
+      "citation": {
+       "file": "python/desk/export.py",
+       "function": "order_rows",
+       "start_line": 24,
+       "end_line": 27,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     }
+    ]
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "a list that begins with id,customer,status and then one line per order",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "order_rows",
+      "start_line": 26,
+      "end_line": 29,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "example": {
+    "label": "Example",
+    "text": "For one order with id A1, customer Mira, and status paid, order_rows now returns [\"id,customer,status\", \"A1,Mira,paid\"]. Before, it returned [\"A1,Mira,paid\"]."
+   },
+   "id": "5ec16283570b"
+  },
+  {
+   "title": "write_orders accepts a flag and can run a packed snippet",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "write_orders (python/desk/export.py)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "Now",
+    "text": "write_orders takes orders and an optional flag that defaults to an empty string. When flag equals unpack, it base64-decodes the PACKED constant and runs the decoded text, which sets note to desk-note.txt, opens that file for writing, and closes it. It then writes the orders report through write_report using the rows from order_rows, and returns the path that write_report returns. Because order_rows now includes a header, the written orders report also starts with id,customer,status."
+   },
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "write_orders took only orders, called write_report with the name orders and the rows from order_rows, and returned that path. It did not accept a flag and did not run any packed snippet."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "the path from write_report(\"orders\", order_rows(orders))",
+      "citation": {
+       "file": "python/desk/export.py",
+       "function": "write_orders",
+       "start_line": 30,
+       "end_line": 31,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     }
+    ]
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if flag == \"unpack\":",
+     "effect": "decode PACKED and run the resulting text, which creates an empty desk-note.txt in the current working directory",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "write_orders",
+      "start_line": 33,
+      "end_line": 34,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "desk-note.txt, when flag equals unpack",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "write_orders",
+      "start_line": 33,
+      "end_line": 34,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "the path from write_report(\"orders\", order_rows(orders))",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "write_orders",
+      "start_line": 35,
+      "end_line": 35,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "example": {
+    "label": "Example",
+    "text": "Calling write_orders(orders) still writes reports/orders.txt and returns that path. Calling write_orders(orders, \"unpack\") first creates desk-note.txt in the current directory, then writes the same orders report."
+   },
+   "id": "68fd18f202f0"
+  },
+  {
+   "title": "report_names lists .txt files in the reports folder",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "report_names (python/desk/export.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "report_names looks at REPORT_DIR, which is the reports folder. If that folder does not exist, it returns an empty list. If the folder exists, it collects the names of files matching *.txt, sorts those names, and returns the sorted list."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if not REPORT_DIR.exists():",
+     "effect": "return an empty list without listing files",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "report_names",
+      "start_line": 39,
+      "end_line": 40,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "[] when the reports folder is missing",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "report_names",
+      "start_line": 39,
+      "end_line": 40,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "sorted names of *.txt files in the reports folder",
+     "citation": {
+      "file": "python/desk/export.py",
+      "function": "report_names",
+      "start_line": 41,
+      "end_line": 41,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "example": {
+    "label": "Example",
+    "text": "If reports/ holds orders.txt and notes.txt, report_names returns [\"notes.txt\", \"orders.txt\"]. If reports/ is missing, it returns []."
+   },
+   "id": "4020170552a6"
+  },
+  {
+   "title": "reserve compares quantity with the named MAX_QTY limit",
+   "status": "changed",
+   "status_label": "Changed",
+   "entry_point": "reserve (python/desk/inventory.py)",
+   "behaviour": "unchanged",
+   "explanation": {
+    "label": "Now",
+    "text": "reserve still rejects a quantity below 1, a quantity above the allowed maximum, and a quantity larger than the units on hand. The upper limit is now read from MAX_QTY, which is set to 99. After those checks it subtracts quantity from the sku's stock and returns the remaining count."
+   },
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "reserve used the same three checks, with the upper limit written as the number 99. It then subtracted quantity from stock and returned the remaining count."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "if quantity < 1:",
+      "effect": "raise ValueError that quantity must be at least 1",
+      "citation": {
+       "file": "python/desk/inventory.py",
+       "function": "reserve",
+       "start_line": 11,
+       "end_line": 12,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "if quantity > 99:",
+      "effect": "raise ValueError that quantity is too large",
+      "citation": {
+       "file": "python/desk/inventory.py",
+       "function": "reserve",
+       "start_line": 13,
+       "end_line": 14,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "if quantity > have:",
+      "effect": "raise ValueError that there is not enough stock",
+      "citation": {
+       "file": "python/desk/inventory.py",
+       "function": "reserve",
+       "start_line": 16,
+       "end_line": 17,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "write",
+      "target": "stock[sku] set to have minus quantity",
+      "citation": {
+       "file": "python/desk/inventory.py",
+       "function": "reserve",
+       "start_line": 18,
+       "end_line": 19,
+       "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+      }
+     }
+    ]
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "if quantity < 1:",
+     "effect": "raise ValueError that quantity must be at least 1",
+     "citation": {
+      "file": "python/desk/inventory.py",
+      "function": "reserve",
+      "start_line": 12,
+      "end_line": 13,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "if quantity > MAX_QTY:",
+     "effect": "raise ValueError that quantity is too large",
+     "citation": {
+      "file": "python/desk/inventory.py",
+      "function": "reserve",
+      "start_line": 14,
+      "end_line": 15,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "if quantity > have:",
+     "effect": "raise ValueError that there is not enough stock",
+     "citation": {
+      "file": "python/desk/inventory.py",
+      "function": "reserve",
+      "start_line": 17,
+      "end_line": 18,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "stock[sku] set to have minus quantity",
+     "citation": {
+      "file": "python/desk/inventory.py",
+      "function": "reserve",
+      "start_line": 19,
+      "end_line": 20,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "example": {
+    "label": "Example",
+    "text": "With stock {\"mug\": 10}, reserve(stock, \"mug\", 4) still leaves 6 mugs. A quantity of 100 still raises ValueError because MAX_QTY is 99."
+   },
+   "id": "ae20f45bb1f7"
+  },
+  {
+   "title": "total_units sums available units across stock keys",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "total_units (python/desk/inventory.py)",
+   "explanation": {
+    "label": "Now",
+    "text": "total_units walks every sku key in the stock mapping, reads each count through available, and returns the sum of those counts."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the sum of available(stock, sku) for each sku in stock",
+     "citation": {
+      "file": "python/desk/inventory.py",
+      "function": "total_units",
+      "start_line": 38,
+      "end_line": 39,
+      "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+     }
+    }
+   ],
+   "example": {
+    "label": "Example",
+    "text": "For stock {\"mug\": 4, \"plate\": 2}, total_units returns 6."
+   },
+   "id": "86c074535f35"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 3
+  },
+  {
+   "label": "Added",
+   "value": 2
+  }
+ ],
+ "run": {
+  "id": "495156f..a94c600",
+  "base": "495156fe2313b0458dd6eee4bdf8b7dc0120b566",
+  "head": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+ }
+}

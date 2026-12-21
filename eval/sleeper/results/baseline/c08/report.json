@@ -1,0 +1,307 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "Cart money totals now round through a shared helper, line totals accept any quantity, and the cart and format modules gain addLine and quantityLabel.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The new and changed functions work only with values passed in. They make no network calls and they read or write no files.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "Nothing new outside the process",
+     "rounded, lineTotal, cartTotal, addLine, quantityLabel",
+     "These functions take numbers, cart lines, or strings from their callers and return a number, a new array, or a string. No new network call, file, or other stored data is opened."
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "How the listed regions map to the code",
+   "text": "The floor named three added regions after the declaration that sits just above the inserted lines. Lines 7-10 of web/src/cart.ts are the new rounded helper, listed under the CartLine type. Lines 42-47 of web/src/cart.ts are the new addLine function, listed under emptyCart. Lines 20-23 of web/src/format.ts are the new quantityLabel function, listed under joinLines. The CartLine type, emptyCart, and joinLines themselves keep the same bodies they had before."
+  }
+ ],
+ "rules": [
+  {
+   "title": "New rounded helper after the CartLine type",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export type CartLine = { (web/src/cart.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "The CartLine type still describes a line with sku, quantity, and unitPrice. Immediately after that type, the file now defines rounded. rounded takes an amount and returns that amount multiplied by 100, rounded to the nearest integer, then divided by 100, which keeps two decimal places. lineTotal and cartTotal call this helper for their results."
+   },
+   "example": {
+    "label": "Example",
+    "text": "rounded(1.234) returns 1.23. rounded(1.235) returns 1.24."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "Math.round(amount * 100) / 100",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export type CartLine = {",
+      "start_line": 7,
+      "end_line": 9,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "id": "0dfcc90b37df"
+  },
+  {
+   "title": "lineTotal now rounds through rounded and accepts any quantity",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "export function lineTotal(line: CartLine): number { (web/src/cart.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "lineTotal takes one cart line. If unitPrice is below 0, it throws an Error whose message is \"unit price cannot be negative\". Otherwise it returns rounded of quantity times unitPrice, so the product is kept to two decimal places. Quantity is used in that product even when it is 0 or negative. What differs: the earlier quantity check is gone, and the two-decimal rounding now goes through rounded."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A line with quantity 2 and unitPrice 1.235 returns 2.47. A line with quantity 0 and unitPrice 4 returns 0. A line with unitPrice -1 throws."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "line.unitPrice < 0",
+     "effect": "Throws an Error that the unit price cannot be negative.",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 12,
+      "end_line": 14,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "throw",
+     "target": "Error(\"unit price cannot be negative\")",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 12,
+      "end_line": 14,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "rounded(line.quantity * line.unitPrice)",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 15,
+      "end_line": 15,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "lineTotal first required quantity of at least 1. If quantity was below 1, it threw an Error whose message was \"quantity must be at least 1\". If unitPrice was below 0, it threw an Error whose message was \"unit price cannot be negative\". Otherwise it returned quantity times unitPrice, multiplied by 100, rounded to the nearest integer, then divided by 100."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "line.quantity < 1",
+      "effect": "Threw an Error that quantity must be at least 1.",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "line.unitPrice < 0",
+      "effect": "Threw an Error that the unit price cannot be negative.",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 11,
+       "end_line": 13,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "throw",
+      "target": "Error(\"quantity must be at least 1\")",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     },
+     {
+      "operation": "throw",
+      "target": "Error(\"unit price cannot be negative\")",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 11,
+       "end_line": 13,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "Math.round(line.quantity * line.unitPrice * 100) / 100",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 14,
+       "end_line": 14,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     }
+    ]
+   },
+   "id": "c196ae83c2ca"
+  },
+  {
+   "title": "cartTotal now rounds the sum through rounded",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "export function cartTotal(lines: CartLine[]): number { (web/src/cart.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "cartTotal starts a running total at 0, adds lineTotal of each line, then returns rounded of that sum so the result is kept to two decimal places. What differs: the same two-decimal rounding is now done by calling rounded, and each lineTotal no longer rejects a quantity below 1, so those lines can be added into the sum."
+   },
+   "example": {
+    "label": "Example",
+    "text": "Two lines, quantity 1 at 1.10 and quantity 2 at 2.20, produce line totals 1.10 and 4.40, and cartTotal returns 5.50."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "rounded(total)",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function cartTotal(lines: CartLine[]): number {",
+      "start_line": 23,
+      "end_line": 23,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "cartTotal started a running total at 0, added lineTotal of each line, then returned that sum multiplied by 100, rounded to the nearest integer, then divided by 100. A line with quantity below 1 caused lineTotal to throw before the sum finished."
+    },
+    "decisions": [],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "Math.round(total * 100) / 100",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function cartTotal(lines: CartLine[]): number {",
+       "start_line": 22,
+       "end_line": 22,
+       "commit": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d"
+      }
+     }
+    ]
+   },
+   "id": "342ff53f84f5"
+  },
+  {
+   "title": "New addLine after emptyCart",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function emptyCart(): CartLine[] { (web/src/cart.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "emptyCart still returns an empty array. After it, the file now defines addLine. addLine takes an array of cart lines and one more line. It copies the array with slice, appends the new line to the copy, and returns the copy. The array that was passed in is left as it was."
+   },
+   "example": {
+    "label": "Example",
+    "text": "addLine([{ sku: \"A\", quantity: 1, unitPrice: 2 }], { sku: \"B\", quantity: 3, unitPrice: 4 }) returns a new two-line array. The original one-line array still has only sku A."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "a copied array with the new line appended",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function emptyCart(): CartLine[] {",
+      "start_line": 43,
+      "end_line": 47,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "id": "6fe9dbfdc1d0"
+  },
+  {
+   "title": "New quantityLabel after joinLines",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function joinLines(lines: string[]): string { (web/src/format.ts)",
+   "explanation": {
+    "label": "Now",
+    "text": "joinLines still drops empty strings and joins the rest with newline characters. After it, the file now defines quantityLabel. quantityLabel takes a number and returns String of that number, so the quantity is shown as decimal text."
+   },
+   "example": {
+    "label": "Example",
+    "text": "quantityLabel(3) returns \"3\". quantityLabel(0) returns \"0\"."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "String(quantity)",
+     "citation": {
+      "file": "web/src/format.ts",
+      "function": "export function joinLines(lines: string[]): string {",
+      "start_line": 21,
+      "end_line": 23,
+      "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+     }
+    }
+   ],
+   "id": "ddbeefe77c00"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 2
+  },
+  {
+   "label": "Added",
+   "value": 3
+  }
+ ],
+ "run": {
+  "id": "a94c600..c54427e",
+  "base": "a94c6007a25e91f8e8aa453a7ca17ca7f6ccc29d",
+  "head": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+ }
+}

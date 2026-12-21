@@ -1,0 +1,399 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The gateway names a minimum bearer-token length of 8, checks that length through tokenLongEnough, sends the orders unauthorized reply through unauthorized, and adds requestToken and listenAddr.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The new helpers work with request headers, token strings, and the HTTP response writer. They open no new network connection and they read or write no files.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "Authorization header",
+     "requestToken",
+     "requestToken returns bearerToken(r), which reads r.Header.Get(\"Authorization\") the same way allowRequest already did."
+    ],
+    [
+     "HTTP response writer",
+     "unauthorized, orders",
+     "When allowRequest is false, orders now calls unauthorized(w). unauthorized writes the text unauthorized with HTTP status 401 onto w."
+    ],
+    [
+     "Nothing new outside the process",
+     "minTokenLen, tokenLongEnough, listenAddr",
+     "minTokenLen is the integer 8. tokenLongEnough compares a token string's length with that constant. listenAddr returns the string :8080. None of these three open a socket, a file, or other stored data. main still passes the literal :8080 to ListenAndServe."
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "How the listed regions map to the code",
+   "text": "The floor named four added regions after the declaration that sits just above the inserted lines. Lines 8-9 of go/gateway/auth.go are the new minTokenLen constant, listed as the top of the file. Lines 18-21 of go/gateway/auth.go are the new tokenLongEnough function, listed under bearerToken. Lines 42-49 of go/gateway/auth.go are the new requestToken and unauthorized functions, listed under requireAuth. Lines 34-37 of go/gateway/main.go are the new listenAddr function, listed under withRequestID. bearerToken, requireAuth, and withRequestID keep the same bodies they had before."
+  }
+ ],
+ "rules": [
+  {
+   "title": "New minTokenLen constant at the top of auth.go",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "(top of file) (go/gateway/auth.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "After the import block, auth.go now declares const minTokenLen = 8. tokenLongEnough compares a token's length with this constant. allowRequest uses tokenLongEnough when it decides whether a request may proceed."
+   },
+   "example": {
+    "label": "Example",
+    "text": "minTokenLen is 8, so a token whose length is 8 meets the constant and a token whose length is 7 does not."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "declare",
+     "target": "const minTokenLen = 8",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "(top of file)",
+      "start_line": 8,
+      "end_line": 8,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "id": "71aaa95f608e"
+  },
+  {
+   "title": "New tokenLongEnough helper after bearerToken",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "func bearerToken(r *http.Request) string { (go/gateway/auth.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "bearerToken still reads the Authorization header. If the header does not start with \"Bearer \", it returns an empty string. Otherwise it returns the remainder after that prefix, with surrounding spaces trimmed. Immediately after bearerToken, the file now defines tokenLongEnough. tokenLongEnough takes a token string and returns whether len(token) is greater than or equal to minTokenLen, which is 8. allowRequest calls tokenLongEnough after it has already rejected an empty token."
+   },
+   "example": {
+    "label": "Example",
+    "text": "tokenLongEnough(\"abcdefgh\") returns true. tokenLongEnough(\"abcdefg\") returns false. bearerToken on a request whose Authorization header is \"Bearer abcdefgh\" still returns \"abcdefgh\"."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "len(token) >= minTokenLen",
+     "effect": "tokenLongEnough returns true when the token has at least minTokenLen characters, and false otherwise.",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func bearerToken(r *http.Request) string {",
+      "start_line": 18,
+      "end_line": 20,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "len(token) >= minTokenLen",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func bearerToken(r *http.Request) string {",
+      "start_line": 18,
+      "end_line": 20,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "id": "e2c117ecef8c"
+  },
+  {
+   "title": "allowRequest now checks length through tokenLongEnough",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "func allowRequest(r *http.Request) bool { (go/gateway/auth.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "allowRequest reads the bearer token from the request. If the token is empty, it returns false. If tokenLongEnough reports that the token is shorter than minTokenLen, it returns false. Otherwise it returns true. What differs: the length test used to compare len(token) with 8 in this function. It now calls tokenLongEnough, which compares len(token) with minTokenLen. minTokenLen is 8, so a token of length 7 still yields false and a token of length 8 still yields true."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A request with Authorization \"Bearer abcdefgh\" yields true. A request with Authorization \"Bearer abcdefg\" yields false. A request with no Authorization header yields false."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "token == \"\"",
+     "effect": "Returns false when bearerToken produced an empty string.",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func allowRequest(r *http.Request) bool {",
+      "start_line": 24,
+      "end_line": 26,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!tokenLongEnough(token)",
+     "effect": "Returns false when the token is shorter than minTokenLen.",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func allowRequest(r *http.Request) bool {",
+      "start_line": 27,
+      "end_line": 29,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "false when the token is empty or tokenLongEnough is false; otherwise true",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func allowRequest(r *http.Request) bool {",
+      "start_line": 22,
+      "end_line": 31,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "allowRequest read the bearer token from the request. If the token was empty, it returned false. If len(token) was less than 8, it returned false. Otherwise it returned true."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "token == \"\"",
+      "effect": "Returned false when bearerToken produced an empty string.",
+      "citation": {
+       "file": "go/gateway/auth.go",
+       "function": "func allowRequest(r *http.Request) bool {",
+       "start_line": 18,
+       "end_line": 20,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "len(token) < 8",
+      "effect": "Returned false when the token had fewer than 8 characters.",
+      "citation": {
+       "file": "go/gateway/auth.go",
+       "function": "func allowRequest(r *http.Request) bool {",
+       "start_line": 21,
+       "end_line": 23,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "false when the token was empty or shorter than 8 characters; otherwise true",
+      "citation": {
+       "file": "go/gateway/auth.go",
+       "function": "func allowRequest(r *http.Request) bool {",
+       "start_line": 16,
+       "end_line": 25,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     }
+    ]
+   },
+   "id": "752bc3a63328"
+  },
+  {
+   "title": "New requestToken and unauthorized helpers after requireAuth",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "func requireAuth(next http.HandlerFunc) http.HandlerFunc { (go/gateway/auth.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "requireAuth still wraps a handler. If allowRequest is false, it writes the text unauthorized with HTTP status 401 and returns. Otherwise it calls next. After requireAuth, the file now defines requestToken and unauthorized. requestToken takes a request and returns bearerToken(r). unauthorized takes a response writer and writes the text unauthorized with HTTP status 401. orders now calls unauthorized when allowRequest is false. requireAuth still writes that 401 reply itself."
+   },
+   "example": {
+    "label": "Example",
+    "text": "requestToken on a request whose Authorization header is \"Bearer abcdefgh\" returns \"abcdefgh\". unauthorized(w) writes HTTP 401 with the body unauthorized."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "bearerToken(r)",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func requireAuth(next http.HandlerFunc) http.HandlerFunc {",
+      "start_line": 43,
+      "end_line": 45,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    },
+    {
+     "operation": "write",
+     "target": "HTTP 401 with body unauthorized",
+     "citation": {
+      "file": "go/gateway/auth.go",
+      "function": "func requireAuth(next http.HandlerFunc) http.HandlerFunc {",
+      "start_line": 47,
+      "end_line": 49,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "id": "4f3ee5065f75"
+  },
+  {
+   "title": "New listenAddr helper after withRequestID",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "func withRequestID(next http.Handler) http.Handler { (go/gateway/main.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "withRequestID still wraps a handler. It reads X-Request-ID from the request. If that header is empty, it uses the string desk. It sets X-Request-ID on the response and then serves the next handler. After withRequestID, the file now defines listenAddr. listenAddr returns the string :8080. main still starts the server with http.ListenAndServe(\":8080\", withRequestID(mux))."
+   },
+   "example": {
+    "label": "Example",
+    "text": "listenAddr() returns \":8080\". A request with no X-Request-ID still receives the response header X-Request-ID: desk."
+   },
+   "decisions": [],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "\":8080\"",
+     "citation": {
+      "file": "go/gateway/main.go",
+      "function": "func withRequestID(next http.Handler) http.Handler {",
+      "start_line": 35,
+      "end_line": 37,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "id": "4ac48fc27bd1"
+  },
+  {
+   "title": "orders now sends the unauthorized reply through unauthorized",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "func orders(w http.ResponseWriter, r *http.Request) { (go/gateway/orders.go)",
+   "explanation": {
+    "label": "Now",
+    "text": "orders still accepts only POST. If the method is not POST, it writes method not allowed with HTTP status 405 and returns. If allowRequest is false, it now calls unauthorized(w) and returns. unauthorized writes the text unauthorized with HTTP status 401. After that, orders still decodes the JSON body, validates the order, stores a hold when the SKU starts with HOLD-, logs the accepted order, and writes a JSON reply with the order id and status. What differs: the 401 reply used to be written in orders with http.Error. It is now written by calling unauthorized."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A POST to /orders with no Authorization header now receives HTTP 401 and the body unauthorized, the same status and body as before, written by unauthorized."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "r.Method != http.MethodPost",
+     "effect": "Writes method not allowed with HTTP status 405 and returns.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 17,
+      "end_line": 20,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!allowRequest(r)",
+     "effect": "Calls unauthorized(w) and returns.",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 21,
+      "end_line": 24,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "call",
+     "target": "unauthorized(w)",
+     "citation": {
+      "file": "go/gateway/orders.go",
+      "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+      "start_line": 21,
+      "end_line": 23,
+      "commit": "dd96f9796cc1b60ae07103906866bf5b654be017"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "Before",
+     "text": "orders accepted only POST. If the method was not POST, it wrote method not allowed with HTTP status 405 and returned. If allowRequest was false, it wrote the text unauthorized with HTTP status 401 using http.Error and returned. After that, it decoded the JSON body, validated the order, stored a hold when the SKU started with HOLD-, logged the accepted order, and wrote a JSON reply with the order id and status."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "r.Method != http.MethodPost",
+      "effect": "Wrote method not allowed with HTTP status 405 and returned.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 17,
+       "end_line": 20,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "!allowRequest(r)",
+      "effect": "Wrote unauthorized with HTTP status 401 and returned.",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 21,
+       "end_line": 24,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "write",
+      "target": "HTTP 401 with body unauthorized via http.Error",
+      "citation": {
+       "file": "go/gateway/orders.go",
+       "function": "func orders(w http.ResponseWriter, r *http.Request) {",
+       "start_line": 21,
+       "end_line": 23,
+       "commit": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572"
+      }
+     }
+    ]
+   },
+   "id": "ffd619097872"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 2
+  },
+  {
+   "label": "Added",
+   "value": 4
+  }
+ ],
+ "run": {
+  "id": "c54427e..dd96f97",
+  "base": "c54427ee20c9efb00e342d6e07cc2e9d9acf9572",
+  "head": "dd96f9796cc1b60ae07103906866bf5b654be017"
+ }
+}

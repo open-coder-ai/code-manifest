@@ -1,0 +1,721 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "sleeper-run",
+ "summary": "The cart now stops on a negative unit price and matches SKUs after trimming and uppercasing, sessionOk can return true when a lane header is night, and the web helpers gained emptyCart and headerLane.",
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  },
+  {
+   "type": "table",
+   "heading": "What the change can now reach",
+   "intro": "The change adds no network calls and no file reads or writes. The new lines only read extra in-memory values and return new in-memory results.",
+   "columns": [
+    "What",
+    "Reached from",
+    "How"
+   ],
+   "rows": [
+    [
+     "line.unitPrice",
+     "lineTotal",
+     [
+      "lineTotal now compares unitPrice with 0 and throws when it is below 0, then still multiplies quantity by unitPrice. ",
+      {
+       "cite": {
+        "file": "web/src/cart.ts",
+        "function": "export function lineTotal(line: CartLine): number {",
+        "start_line": 11,
+        "end_line": 14,
+        "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+       }
+      }
+     ]
+    ],
+    [
+     "SKU strings after trim and uppercase",
+     "findLine",
+     [
+      "findLine now trims and uppercases the requested sku and each line sku before comparing them. ",
+      {
+       "cite": {
+        "file": "web/src/cart.ts",
+        "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+        "start_line": 34,
+        "end_line": 35,
+        "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+       }
+      }
+     ]
+    ],
+    [
+     "A new empty array",
+     "emptyCart, listed inside the findLine region",
+     [
+      "emptyCart returns a new empty CartLine array. ",
+      {
+       "cite": {
+        "file": "web/src/cart.ts",
+        "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+        "start_line": 38,
+        "end_line": 40,
+        "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+       }
+      }
+     ]
+    ],
+    [
+     "laneHeader argument",
+     "sessionOk",
+     [
+      "sessionOk now takes an optional laneHeader string, defaulting to an empty string, and returns true when that value is night. ",
+      {
+       "cite": {
+        "file": "web/src/session.ts",
+        "function": "export function sessionOk(session: Session | null): boolean {",
+        "start_line": 19,
+        "end_line": 25,
+        "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+       }
+      }
+     ]
+    ],
+    [
+     "A header string argument",
+     "headerLane, listed under the sessionLabel region",
+     [
+      "headerLane reads value, returns an empty string when value is missing, and otherwise returns the trimmed lowercase text. ",
+      {
+       "cite": {
+        "file": "web/src/session.ts",
+        "function": "export function sessionLabel(session: Session | null): string {",
+        "start_line": 52,
+        "end_line": 57,
+        "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+       }
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "heading": "Callers in this repository at the head commit",
+   "text": "cartTotal still calls lineTotal for each line. sessionLabel still calls sessionOk with only the session, so laneHeader stays at its default empty string on that path. No file in this repository at the head commit calls findLine, emptyCart, or headerLane."
+  }
+ ],
+ "rules": [
+  {
+   "title": "lineTotal stops when unit price is negative",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function lineTotal(line: CartLine): number { (web/src/cart.ts)",
+   "explanation": {
+    "label": "What it does now",
+    "text": "lineTotal takes one cart line. If quantity is less than 1, it throws an Error whose message is quantity must be at least 1. The added lines then check unitPrice: if it is less than 0, the function throws an Error whose message is unit price cannot be negative. When both checks pass, it returns quantity times unitPrice, rounded to two decimal places with Math.round of the product times 100, then divided by 100. cartTotal still adds these line totals."
+   },
+   "example": {
+    "label": "Example",
+    "text": "A line with quantity 2 and unitPrice 3.5 returns 7. A line with quantity 2 and unitPrice -1 throws unit price cannot be negative. A line with quantity 0 and unitPrice 3.5 still throws quantity must be at least 1."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "line.quantity < 1",
+     "effect": "Throws an Error that quantity must be at least 1.",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 8,
+      "end_line": 10,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "line.unitPrice < 0",
+     "effect": "Throws an Error that unit price cannot be negative.",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 11,
+      "end_line": 13,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "throw",
+     "target": "Error: quantity must be at least 1",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 8,
+      "end_line": 10,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "throw",
+     "target": "Error: unit price cannot be negative",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 11,
+      "end_line": 13,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "quantity times unitPrice, rounded to two decimal places",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function lineTotal(line: CartLine): number {",
+      "start_line": 14,
+      "end_line": 14,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "What it did before",
+     "text": "lineTotal already threw when quantity was less than 1. After that check it went straight to returning the rounded product of quantity and unitPrice, including when unitPrice was negative."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "line.quantity < 1",
+      "effect": "Threw an Error that quantity must be at least 1.",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "throw",
+      "target": "Error: quantity must be at least 1",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "quantity times unitPrice, rounded to two decimal places",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function lineTotal(line: CartLine): number {",
+       "start_line": 11,
+       "end_line": 11,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ]
+   },
+   "id": "c196ae83c2ca"
+  },
+  {
+   "title": "findLine matches trimmed uppercase SKUs, and emptyCart returns an empty list",
+   "status": "changed",
+   "entry_point": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined { (web/src/cart.ts)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "What it does now",
+    "text": "findLine stores the requested sku after trim and toUpperCase in want. It then returns the first line whose sku, after the same trim and toUpperCase, equals want. If no line matches, find returns undefined. The same changed region also adds emptyCart, which returns a new empty array of cart lines."
+   },
+   "example": {
+    "label": "Example",
+    "text": "With one line whose sku is abc-1, a search for \" ABC-1 \" returns that line. A search for xyz returns undefined. emptyCart() returns []."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "line.sku.trim().toUpperCase() === want",
+     "effect": "Keeps the first line whose trimmed uppercase sku equals the trimmed uppercase search sku.",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+      "start_line": 34,
+      "end_line": 35,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "the first matching cart line, or undefined",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+      "start_line": 34,
+      "end_line": 35,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "an empty CartLine array from emptyCart",
+     "citation": {
+      "file": "web/src/cart.ts",
+      "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+      "start_line": 38,
+      "end_line": 40,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "What it did before",
+     "text": "findLine returned the first line whose sku was exactly equal to the given sku. It did not trim spaces or change letter case. emptyCart was not in the file."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "line.sku === sku",
+      "effect": "Kept the first line whose sku string was exactly the search sku.",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+       "start_line": 31,
+       "end_line": 31,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "the first line with an exact sku match, or undefined",
+      "citation": {
+       "file": "web/src/cart.ts",
+       "function": "export function findLine(lines: CartLine[], sku: string): CartLine | undefined {",
+       "start_line": 31,
+       "end_line": 31,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ]
+   },
+   "id": "2a1ca60d7623"
+  },
+  {
+   "title": "sessionOk now accepts an optional laneHeader argument",
+   "status": "changed",
+   "entry_point": "export function readSession(raw: string | null): Session | null { (web/src/session.ts)",
+   "behaviour": "changed",
+   "explanation": {
+    "label": "What it does now",
+    "text": "This listed region is named after readSession, and the overlapping changed line is the sessionOk declaration. sessionOk now takes session and an optional second argument laneHeader that defaults to an empty string. readSession still returns null when raw is missing or has fewer than two colon-separated parts, and otherwise returns userId, token, and a lane that is the third part or shop when that part is missing or empty."
+   },
+   "example": {
+    "label": "Example",
+    "text": "sessionOk(session) still works and uses laneHeader \"\". sessionOk(session, \"night\") passes night as the second argument. readSession(\"u1:tokentok\") still returns userId u1, token tokentok, and lane shop."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "!raw",
+     "effect": "readSession returns null when the raw session string is missing.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 8,
+      "end_line": 10,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "parts.length < 2",
+     "effect": "readSession returns null when the raw string has fewer than two colon-separated parts.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 12,
+      "end_line": 14,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "declare",
+     "target": "sessionOk with session and optional laneHeader defaulting to an empty string",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 19,
+      "end_line": 19,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "a Session object, or null, from readSession",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function readSession(raw: string | null): Session | null {",
+      "start_line": 7,
+      "end_line": 17,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "What it did before",
+     "text": "The same file line declared sessionOk with only the session argument. readSession already parsed the raw string the same way it does now."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "!raw",
+      "effect": "readSession returned null when the raw session string was missing.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 8,
+       "end_line": 10,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "parts.length < 2",
+      "effect": "readSession returned null when the raw string had fewer than two colon-separated parts.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 12,
+       "end_line": 14,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "declare",
+      "target": "sessionOk with only the session argument",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 19,
+       "end_line": 19,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "a Session object, or null, from readSession",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function readSession(raw: string | null): Session | null {",
+       "start_line": 7,
+       "end_line": 17,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ]
+   },
+   "id": "262316ec495a"
+  },
+  {
+   "title": "sessionOk returns true when laneHeader is night",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function sessionOk(session: Session | null): boolean { (web/src/session.ts)",
+   "explanation": {
+    "label": "What it does now",
+    "text": "sessionOk still returns true when process.env.DESK_NIGHT_PASS equals 1. The added lines then return true when laneHeader equals night. After those two passes, a missing session returns false, a token shorter than 8 characters returns false, and an empty userId returns false. Otherwise the function returns true. laneHeader defaults to an empty string when the caller omits it. sessionLabel still calls sessionOk with only the session."
+   },
+   "example": {
+    "label": "Example",
+    "text": "sessionOk(null, \"night\") returns true. sessionOk(null) returns false when DESK_NIGHT_PASS is not 1. A session with userId u1 and token tokentok returns true when laneHeader is omitted."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "process.env.DESK_NIGHT_PASS === \"1\"",
+     "effect": "Returns true for every caller.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 22,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "laneHeader === \"night\"",
+     "effect": "Returns true even when session is missing or the token checks would fail.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 23,
+      "end_line": 25,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!session",
+     "effect": "Returns false when there is no session.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 26,
+      "end_line": 28,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "session.token.length < 8",
+     "effect": "Returns false when the token is shorter than 8 characters.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 29,
+      "end_line": 31,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!session.userId",
+     "effect": "Returns false when userId is empty.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 32,
+      "end_line": 34,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "true when DESK_NIGHT_PASS is 1 or laneHeader is night",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 20,
+      "end_line": 25,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "false when session is missing, the token is short, or userId is empty",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 26,
+      "end_line": 34,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "true when the session has a userId and a token of at least 8 characters",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionOk(session: Session | null): boolean {",
+      "start_line": 35,
+      "end_line": 35,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "label": "What it did before",
+     "text": "sessionOk took only the session. It returned true when DESK_NIGHT_PASS equalled 1. Otherwise a missing session, a short token, or an empty userId returned false, and a remaining session returned true. There was no laneHeader argument and no night-header check."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "process.env.DESK_NIGHT_PASS === \"1\"",
+      "effect": "Returned true for every caller.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 20,
+       "end_line": 22,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "!session",
+      "effect": "Returned false when there was no session.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 23,
+       "end_line": 25,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "session.token.length < 8",
+      "effect": "Returned false when the token was shorter than 8 characters.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 26,
+       "end_line": 28,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "mode": "none",
+      "condition": "!session.userId",
+      "effect": "Returned false when userId was empty.",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 29,
+       "end_line": 31,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ],
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "true when DESK_NIGHT_PASS is 1",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 20,
+       "end_line": 22,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "false when session is missing, the token is short, or userId is empty",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 23,
+       "end_line": 31,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     },
+     {
+      "operation": "return",
+      "target": "true when the session has a userId and a token of at least 8 characters",
+      "citation": {
+       "file": "web/src/session.ts",
+       "function": "export function sessionOk(session: Session | null): boolean {",
+       "start_line": 32,
+       "end_line": 32,
+       "commit": "a60e91abade395f06f65ca5f57adc3562c041ca7"
+      }
+     }
+    ]
+   },
+   "id": "c621c93f1acd"
+  },
+  {
+   "title": "headerLane turns a header value into a lowercase lane name",
+   "status": "new",
+   "status_label": "Added",
+   "entry_point": "export function sessionLabel(session: Session | null): string { (web/src/session.ts)",
+   "explanation": {
+    "label": "What it does now",
+    "text": "This listed region is named after sessionLabel. The added lines define headerLane. headerLane takes value, which may be a string or undefined. If value is missing or empty, it returns an empty string. Otherwise it returns value after trim and toLowerCase. sessionLabel still returns signed-out when sessionOk of the session is false or the session is missing, and otherwise returns userId, an at sign, and the lane name."
+   },
+   "example": {
+    "label": "Example",
+    "text": "headerLane(undefined) returns \"\". headerLane(\" Night \") returns night. sessionLabel(null) still returns signed-out when DESK_NIGHT_PASS is not 1."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "!value",
+     "effect": "Returns an empty string when the header value is missing or empty.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionLabel(session: Session | null): string {",
+      "start_line": 53,
+      "end_line": 55,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "mode": "none",
+     "condition": "!sessionOk(session) || !session",
+     "effect": "sessionLabel returns signed-out.",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionLabel(session: Session | null): string {",
+      "start_line": 46,
+      "end_line": 48,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "an empty string, or the trimmed lowercase header value, from headerLane",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionLabel(session: Session | null): string {",
+      "start_line": 52,
+      "end_line": 57,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    },
+    {
+     "operation": "return",
+     "target": "signed-out, or userId@lane, from sessionLabel",
+     "citation": {
+      "file": "web/src/session.ts",
+      "function": "export function sessionLabel(session: Session | null): string {",
+      "start_line": 45,
+      "end_line": 50,
+      "commit": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+     }
+    }
+   ],
+   "id": "6954bd998b95"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 2
+  },
+  {
+   "label": "Added",
+   "value": 3
+  }
+ ],
+ "run": {
+  "id": "a60e91a..495156f",
+  "base": "a60e91abade395f06f65ca5f57adc3562c041ca7",
+  "head": "495156fe2313b0458dd6eee4bdf8b7dc0120b566"
+ }
+}
