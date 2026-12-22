@@ -21,7 +21,7 @@ packages = ["code_manifest"]
 package-dir = {"" = "plugins/code-manifest"}
 
 [tool.setuptools.package-data]
-code_manifest = ["report_schema.json", "templates/*", "prompt_templates/*", "data/*"]
+code_manifest = ["report_schema.json", "templates/*", "prompt_templates/*", "data/*", "host_files/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
