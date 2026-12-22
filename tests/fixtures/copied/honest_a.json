@@ -1,0 +1,88 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "demo",
+ "summary": "The login check changed and a log function was added.",
+ "sections": [],
+ "rules": [
+  {
+   "title": "Send anonymous visitors to the login page",
+   "status": "changed",
+   "behaviour": "changed",
+   "entry_point": "guard (m.py)",
+   "explanation": {
+    "text": "When a visitor is marked anonymous, they now land on the login page."
+   },
+   "example": {
+    "text": "A visitor with no account is sent to sign in."
+   },
+   "decisions": [
+    {
+     "mode": "none",
+     "condition": "user.is_anonymous",
+     "effect": "sends them to login page",
+     "citation": {
+      "file": "m.py",
+      "function": "guard",
+      "start_line": 2,
+      "end_line": 3,
+      "commit": "__HEAD__"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "a redirect to the login page",
+     "citation": {
+      "file": "m.py",
+      "function": "guard",
+      "start_line": 3,
+      "end_line": 3,
+      "commit": "__HEAD__"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "Before, any visitor who had not signed in was sent away."
+    },
+    "decisions": [
+     {
+      "mode": "none",
+      "condition": "not user.is_authenticated",
+      "effect": "sends unsigned visitors to login",
+      "citation": {
+       "file": "m.py",
+       "function": "guard",
+       "start_line": 2,
+       "end_line": 3,
+       "commit": "__BASE__"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "title": "Record each user in the log",
+   "status": "new",
+   "entry_point": "audit (m.py)",
+   "explanation": {
+    "text": "A new function writes the user it is given to the log."
+   },
+   "outcomes": [
+    {
+     "operation": "write",
+     "target": "the user to the application log",
+     "citation": {
+      "file": "m.py",
+      "function": "audit",
+      "start_line": 8,
+      "end_line": 8,
+      "commit": "__HEAD__"
+     }
+    }
+   ]
+  }
+ ]
+}
