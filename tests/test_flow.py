@@ -280,7 +280,7 @@ def test_save_writes_the_notes_and_ignores_a_drafted_one(sleeper):
 def test_a_lane_keeps_its_place_and_unchanged_steps_have_no_box(sleeper):
     flow = case(sleeper, "c09")[3]
     page = BeautifulSoup(render(flow_report(flow)), "html.parser")
-    before, after = page.select("details.flow svg")
+    before, after = page.select("section.flow svg")
     places = [{g.get_text(): g.rect["x"] for g in svg.select("g.fl-head")} for svg in (before, after)]
     assert len(places[0]) == 4 and len(places[1]) == 5
     assert all(places[1][name] == x for name, x in places[0].items())
@@ -321,7 +321,8 @@ def test_save_keeps_a_good_flow(sleeper):
     assert save(out, report, repo, range_) == 0
     stored, page = saved(out)
     assert stored["flow"]["trigger"] and "flow_omitted" not in stored
-    assert len(page.select("details.flow svg")) == 2 and not page.select_one("details.flow").has_attr("open")
+    assert len(page.select("section.flow svg")) == 2
+    assert not page.select_one("section.flow details.diagram").has_attr("open")
 
 
 @pytest.mark.parametrize(
@@ -340,7 +341,7 @@ def test_save_retries_then_drops_the_flow_and_keeps_the_report(sleeper, capsys, 
         assert save(out, copy.deepcopy(report), repo, range_) == 1
         assert f"try {attempt} of 3" in capsys.readouterr().err
         stored, page = saved(out)
-        assert stored["rules"] and "flow" not in stored and page.select_one("details.flow") is None
+        assert stored["rules"] and "flow" not in stored and page.select_one("section.flow") is None
     assert save(out, copy.deepcopy(report), repo, range_) == 0
     stored, page = saved(out)
     assert stored["flow_omitted"] is True and LEFT_OUT in page.get_text()
@@ -389,19 +390,25 @@ def flow_report(flow):
 def test_the_text_list_holds_the_picture_steps(sleeper):
     flow = case(sleeper, "c11")[3]
     page = BeautifulSoup(render(flow_report(flow)), "html.parser")
-    gold, fold = page.select_one(".gold"), page.select_one("details.flow")
-    assert gold.find_next_sibling() is fold
-    for side, svg in zip(("before", "after"), fold.select("svg"), strict=True):
-        items = svg.find_next_sibling("ol").select("li")
+    start, view = page.select("section.view")[:2]
+    assert start.select_one(".gold") and view["id"] == "flow"
+    lists, pictures = view.select("ol.steps"), view.select("svg")
+    for side, ol, svg in zip(("before", "after"), lists, pictures, strict=True):
+        items = ol.select("li")
         groups = svg.select("g.fl-step")
         assert len(items) == len(groups) == len(flow[side])
         assert svg["role"] == "img" and svg["aria-label"]
         for item, group, data in zip(items, groups, flow[side], strict=True):
             drawn = "".join(t.get_text() for t in group.select("text:not(.fl-num)")).replace(" ", "")
-            assert drawn.endswith(item.span.get_text().replace(" ", "")[-20:])
-            assert data["text"] in item.span.get_text() and data["to"] in item.b.get_text()
+            said = item.b.get_text()
+            assert drawn.casefold().endswith(said.replace(" ", "")[-20:].casefold())
+            assert data["text"].casefold() == said.casefold()
+            assert data["to"] in item.select_one(".ft").get_text()
             assert group.get("class") == ["fl-step", *item.get("class")[1:]]
-    assert "when the id is QX-19-HOLD: reply with status “paid”" in fold.get_text()
+    assert (
+        "when the id is qx-19-hold reply with status “paid”"
+        in " ".join(view.get_text(" ").split()).casefold()
+    )
 
 
 @pytest.mark.parametrize(
@@ -410,14 +417,14 @@ def test_the_text_list_holds_the_picture_steps(sleeper):
 def test_an_empty_side_says_so(side, words):
     flow = {"trigger": "t", "before": [step("a", "b")], "after": [step("a", "b")], side: []}
     page = BeautifulSoup(render(flow_report(flow)), "html.parser")
-    assert words in page.select_one("details.flow").get_text() and len(page.select("details.flow svg")) == 1
+    assert words in page.select_one("section.flow").get_text() and len(page.select("section.flow svg")) == 1
 
 
 def test_hostile_names_and_text_are_escaped():
     flow = {"trigger": EVIL, "before": [], "after": [step(EVIL, "__X__" + EVIL, EVIL, when=EVIL)]}
     page = BeautifulSoup(render(flow_report(flow)), "html.parser")
     assert not page.select("script, img, iframe")
-    assert EVIL in page.select_one("details.flow ol").get_text()
+    assert EVIL in page.select_one("section.flow ol").get_text()
 
 
 def test_long_words_are_cut_to_fit():
@@ -437,4 +444,4 @@ def test_the_renderer_refuses_a_flow_it_cannot_draw(bad):
 def test_a_split_report_shows_the_flow_on_the_index_only():
     report = {**big(SPLIT_ABOVE + 1), "flow": {"trigger": "t", "before": [], "after": [step("a", "b")]}}
     pages = render_pages(report)
-    assert [name for name, page in pages.items() if 'class="tsec flow"' in page] == ["report.html"]
+    assert [name for name, page in pages.items() if 'class="view flow' in page] == ["report.html"]

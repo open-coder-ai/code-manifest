@@ -67,7 +67,14 @@ def test_sample_page_says_what_the_change_does_without_a_verdict():
     html = render(load())
     soup = soup_of(html)
     assert soup.find("span", class_="sline").get_text().startswith("Refunds subtract store credit")
-    for needle in ("Before:", "Now.", "order.store_credit_used &gt; 0", "Added", "Removed", "refunds.log"):
+    for needle in (
+        ">Before</h3>",
+        'Now<span class="sr">.</span>',
+        "order.store_credit_used &gt; 0",
+        "Added",
+        "Removed",
+        "refunds.log",
+    ):
         assert needle in html, needle
     for gone in (
         "vtag",
@@ -96,7 +103,7 @@ def test_minimal_report_renders_and_groups_by_file():
     """A minimal report renders; a function is grouped under its file taken from the entry point."""
     jsonschema.validate(minimal(), SCHEMA)
     soup = soup_of(render(minimal()))
-    assert soup.find("span", class_="aname").get_text() == "m.py"
+    assert soup.select_one(".toc h2").get_text() == "m.py"
     assert soup.find("span", class_="sline").get_text() == "does a thing"
     assert "None" not in soup.get_text() and "{" not in soup.get_text()
 
@@ -434,56 +441,73 @@ def test_citation_is_a_link_only_when_it_has_a_safe_one():
     linked["repo"] = {"url_template": "https://h.example/{commit}/{file}#{lines}"}
     soup = soup_of(render(linked))
     url = "https://h.example/abc1234/m.py#L3-L4"
-    assert [a["href"] for a in soup.select(".cbody a.cite")] == [url]
+    assert [a["href"] for a in soup.select("section.entry a.cite")] == [url]
     assert [a["href"] for a in soup.select("a.cite")] == [url, url]  # the top panel repeats it
     plain = one_rule(outcomes=outcome)
     soup = soup_of(render(plain))
     assert not soup.select("a.cite")
-    assert [s.get_text() for s in soup.select(".cbody span.cite")] == ["m.py:3-4 · f"]
+    assert [s.get_text() for s in soup.select("section.entry span.cite")] == ["m.py:3-4 · f"]
     assert [s.get_text() for s in soup.select(".gold span.cite")] == ["m.py:3-4"]  # no function name again
     assert all(a.get("href") for a in soup_of(render(hostile())).select("a.cite"))
 
 
 def test_mode_tag_shows_only_when_it_says_something():
-    """A decision with mode none or no mode gets no mode tag; closed, open, was and now do."""
+    """A decision with mode none or no mode gets no mode words; closed, open, was and now do, in plain words."""
     decisions = [
         {"mode": "none", "condition": "a", "citation": CITE},
         {"condition": "b", "citation": CITE},
         {"mode": "closed", "condition": "c", "citation": CITE},
+        {"mode": "open", "condition": "d", "citation": CITE},
+        {"mode": "was", "condition": "e", "citation": CITE},
+        {"mode": "now", "condition": "g", "citation": CITE},
     ]
     soup = soup_of(render(one_rule(decisions=decisions)))
-    assert [t.get_text() for t in soup.select("li .g-mode")] == ["closed"]
-    assert "none" not in soup.get_text()
-    assert [li.get_text(" ", strip=True).split(" at ")[0] for li in soup.select(".conds li")] == [
-        "when a",
-        "when b",
-        "closed when c",
+    said = [
+        (li.code.get_text(), [t.get_text() for t in li.select(".stop")]) for li in soup.select(".rows li")
     ]
+    assert said == [
+        ("a", []),
+        ("b", []),
+        ("c", ["stops with an error"]),
+        ("d", ["carries on when the check fails"]),
+        ("e", ["as it was before"]),
+        ("g", ["as it is now"]),
+    ]
+    assert "none" not in soup.get_text()
 
 
 def test_return_only_outcomes_are_a_result_and_side_effects_are_changes():
-    """A block whose outcomes all return a value says Result; any other operation says Changes."""
+    """Every outcome is named by its own operation, so a returned value and a side effect stay apart."""
+
+    def said(outcomes):
+        soup = soup_of(render(one_rule(outcomes=outcomes)))
+        return [li.select_one(".rb").get_text() for li in soup.select("section.entry .rows li")]
+
     ret = [{"operation": "return", "target": "x", "citation": CITE}]
-    text = soup_of(render(one_rule(outcomes=ret))).get_text()
-    assert "Result:" in text and "Changes:" not in text
-    mixed = ret + [{"operation": "write", "target": "log", "citation": CITE}]
-    text = soup_of(render(one_rule(outcomes=mixed))).get_text()
-    assert "Changes:" in text and "Result:" not in text
+    assert said(ret) == ["return x"]
+    assert said(ret + [{"operation": "write", "target": "log", "citation": CITE}]) == [
+        "return x",
+        "write log",
+    ]
 
 
 def test_before_outcomes_and_current_outcomes_use_different_labels():
-    """A rule's before outcomes say Did before; its current outcomes keep Result or Changes."""
+    """What only the old side lists is Gone or Was, and what both list is marked Same."""
     ret = [{"operation": "return", "target": "x", "citation": CITE}]
     write = [{"operation": "write", "target": "log", "citation": CITE}]
-    returned = soup_of(
-        render(one_rule(before={"explanation": {"text": "was"}, "outcomes": ret}, outcomes=ret))
-    ).get_text()
-    assert "Did before:" in returned and "Result:" in returned
-    changed = soup_of(
-        render(one_rule(before={"explanation": {"text": "was"}, "outcomes": write}, outcomes=write))
-    ).get_text()
-    assert "Did before:" in changed and "Changes:" in changed
-    assert changed.index("Did before:") < changed.index("Changes:")
+
+    def chips(old, new):
+        before = {"explanation": {"text": "was"}, "outcomes": old}
+        soup = soup_of(render(one_rule(before=before, outcomes=new)))
+        return [
+            (li.select_one(".rk").get_text(), li.select_one(".rb").get_text())
+            for li in soup.select("section.entry .rows li")
+        ]
+
+    assert chips(ret, ret) == [("Same", "return x")]
+    assert chips(write, ret) == [("Gone", "write log"), ("New", "return x")]
+    other = [{"operation": "write", "target": "audit", "citation": CITE}]
+    assert chips(write, other) == [("Changed", "Was: write logNow: write audit")]
 
 
 def test_file_header_counts_functions_regions_and_mixed_kinds():
@@ -504,10 +528,7 @@ def test_file_header_counts_functions_regions_and_mixed_kinds():
         headed("one.go", "only (one.go)", 4),
     ]
     soup = soup_of(render(report))
-    counts = {
-        g.select_one(".aname").get_text(): g.select_one(".ameta").get_text()
-        for g in soup.select("details.area")
-    }
+    counts = {li.h2.get_text(): li.select_one(".ameta").get_text() for li in soup.select(".toc li.fh")}
     assert counts["m.py"] == "1 function"
     assert counts["app.go"] == "1 region"
     assert counts["one.go"] == "1 region"
@@ -515,7 +536,7 @@ def test_file_header_counts_functions_regions_and_mixed_kinds():
 
 
 def test_test_files_come_last_and_start_collapsed_but_stay_listed():
-    """Source areas come first and open; test areas come last, collapsed, and every function is still there."""
+    """Source files come first and test files last, in the panel and in reading order, and every function is listed."""
     import copy
 
     areas = ["tests/test_a.py", "m.py", "pkg/tests/test_b.py", "app.py"]
@@ -527,15 +548,15 @@ def test_test_files_come_last_and_start_collapsed_but_stay_listed():
     report = minimal()
     report["rules"] = rules
     soup = soup_of(render(report))
-    groups = soup.select("details.area")
-    assert [g.select_one(".aname").get_text() for g in groups] == [
+    assert [h.get_text() for h in soup.select(".toc h2")] == [
         "m.py",
         "app.py",
         "tests/test_a.py",
         "pkg/tests/test_b.py",
     ]
-    assert [g.has_attr("open") for g in groups] == [True, True, False, False]
-    assert all(soup.select_one("#r" + str(n)) for n in range(len(areas)))
+    assert [s["id"] for s in soup.select("section.entry")] == ["r1", "r3", "r0", "r2"]
+    assert not soup.select(".toc details")
+    assert all(soup.select_one(f'.toc a[href="#r{n}"]') for n in range(len(areas)))
 
 
 def test_only_a_tests_folder_makes_an_area_a_test_area():
@@ -558,19 +579,19 @@ def test_a_commit_that_is_not_a_hash_is_plain_text_not_a_link():
 
 
 def test_sample_page_with_one_skipped_file():
-    """A skip adds only the escaped list, in the open, ahead of the file list."""
+    """A skip adds only the escaped list, in the open, ahead of the folded sections."""
     report = load()
     report["run"]["skipped"] = [{"file": "vendor/a&b.js", "reason": "matches vendor/**"}]
     jsonschema.validate(report, SCHEMA)
     golden = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
-    files = '<nav class="files"'
+    after = '<details class="tsec">'
     skipped = (
         '<div class="tsec gap"><h2 class="th">Not explained (1 file)</h2>\n'
         "<ul>\n<li><code>vendor/a&amp;b.js</code> (matches vendor/**)</li>\n</ul>\n</div>\n"
     )
-    assert golden.count(files) == 1
+    assert golden.count(after) == 1
     html = render(report)
-    assert html == golden.replace(files, skipped + files)
+    assert html == golden.replace(after, skipped + after)
     assert not soup_of(html).select_one(".gap").find_parent("details")
 
 
@@ -587,9 +608,11 @@ def test_a_changed_rule_labels_the_current_conditions_now():
             outcomes=[{"operation": "write", "target": "log", "citation": CITE}],
         )
     )
-    text = soup_of(html).get_text()
-    assert "Now:" in text
-    assert text.index("Did before:") < text.index("Now:") < text.index("new_check")
+    rows = soup_of(html).select("section.entry .rows li")
+    assert [(li.select_one(".rk").get_text(), li.code.get_text()) for li in rows[:2]] == [
+        ("Gone", "old_check"),
+        ("New", "new_check"),
+    ]
 
 
 def test_a_rule_without_a_before_block_has_no_now_label():
