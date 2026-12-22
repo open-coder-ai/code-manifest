@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -13,10 +14,49 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+STORE_WORK = "empty"
+
+
+class Store(str):
+    """The git folder of a two-folder comparison: read with no setting of the person or of the folders."""
+
+
+# Also keeps a name Windows or macOS treats as special (git~1, aux) in a store that is never checked out.
+_STORE_SETTINGS = (
+    "core.hooksPath=" + os.devnull,
+    "core.fsmonitor=false",
+    "core.longpaths=true",
+    "core.protectNTFS=false",
+    "core.protectHFS=false",
+    "core.precomposeunicode=false",
+)
+
+
+def _store_env(store: str) -> dict[str, str]:
+    """This process's environment without any git variable, system or personal setting."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_") or k == "GIT_EXEC_PATH"}
+    env.update(HOME=store, XDG_CONFIG_HOME=store, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env.update(GIT_ATTR_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
+    return env
+
+
+def git_command(repo: str, *args: str) -> tuple[list[str], dict[str, str] | None]:
+    """The command and environment that run git on a repository, or on a folder comparison's store.
+
+    A store is named outright, so a broken one never makes git look for a repository around it. Its work
+    folder stays empty: git reads .gitattributes from the index only when a repository has a work folder.
+    """
+    if not isinstance(repo, Store):
+        return ["git", "-C", repo, *args], None
+    settings = [part for setting in _STORE_SETTINGS for part in ("-c", setting)]
+    work = os.path.join(repo, STORE_WORK)
+    return ["git", "-C", work, "--git-dir=" + repo, "--work-tree=.", *settings, *args], _store_env(repo)
+
+
 def git(repo: str, *args: str) -> str | None:
     """Output of a git command in repo, decoded as UTF-8 whatever the locale; None when it fails."""
-    cmd = ["git", "-C", repo, *args]
-    done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", check=False)
+    cmd, env = git_command(repo, *args)
+    done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", env=env, check=False)
     return done.stdout if done.returncode == 0 else None
 
 

@@ -1,0 +1,18 @@
+diff --git a/m.py b/m.py
+index 1188e27..f59891b 100644
+--- a/m.py
++++ b/m.py
+@@ -1,4 +1,4 @@
+ def guard(user):
+-    if not user.ok:
++    if user.bad:
+         return 1
+     return user
+diff --git a/notes.txt b/notes.txt
+index 814f4a4..4c7442b 100644
+--- a/notes.txt
++++ b/notes.txt
+@@ -1,2 +1,2 @@
+ one
+-two
++three

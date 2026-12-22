@@ -1129,6 +1129,21 @@ def usage_text(run: dict) -> str:
     return "Explainer use: " + (", ".join(parts) or "unmeasured")
 
 
+def folders_text(compared: dict) -> str:
+    """The footer line of a folder comparison: how many files were read and left out."""
+    read, left = compared.get("read") or {}, compared.get("left_out") or {}
+    return say(
+        "foot_folders",
+        before=read.get("before"),
+        after=read.get("after"),
+        before_name=compared.get("before"),
+        after_name=compared.get("after"),
+        links=left.get("links"),
+        others=left.get("other"),
+        control=left.get("control_folders"),
+    )
+
+
 def coverage_html(skipped: list[dict]) -> str:
     """The files the report does not explain: a visible heading with their count, then the list."""
     if not skipped:
@@ -1183,6 +1198,8 @@ def render_one(
     lines.append(esc(usage_text(report.get("run") or {})))
     if copied := (report.get("run") or {}).get("copied"):
         lines.append(esc(say("foot_copied", same=copied.get("same"), of=copied.get("of"))))
+    if compared := (report.get("run") or {}).get("folders"):
+        lines.append(esc(folders_text(compared)))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
     link = page.get("header_link")
     header_link, back = "", None
