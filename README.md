@@ -1,5 +1,7 @@
-<img src="docs/assets/cover.svg" width="100%" alt="code-manifest cover: the question 'What does this change really do?', the four labels Added, Changed, Removed and Unchanged, and an example explanation of a changed function with its citation.">
+<img src="docs/assets/cover.svg" width="100%" alt="Code manifest cover: the question 'What does this change really do?', the labels Added, Changed, Removed and Behaviour unchanged, and an example entry for a changed function: what it did before, what it does now, and the line that shows it.">
+
 # Code manifest
+
 **What this change does, in plain English.** Code manifest is a coding-agent plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
 Use it when you review a pull request and want to understand what will happen after the merge.
 
