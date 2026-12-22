@@ -27,6 +27,9 @@ FIXTURES = sorted(
         *(ROOT / "eval" / "sleeper" / "results").rglob("report.json"),
     ]
 )
+MODE_WORDS = json.loads(
+    (ROOT / "plugins/code-manifest/code_manifest/data/mode_words.json").read_text(encoding="utf-8")
+)
 # Keys whose values steer the page and are not page text.
 NOT_TEXT = {"schema_version", "kind", "type", "table_class", "behaviour", "base", "head", "url_template"}
 NOT_TEXT_PATHS = {"project", "page", "run.id", "rules.status", "sections.heading"}
@@ -52,7 +55,10 @@ def facts(node, path=""):
             where = f"{path}.{key}" if path else key
             if key in NOT_TEXT or where in NOT_TEXT_PATHS or where.startswith("page."):
                 continue
-            if key == "mode" and value == "none":
+            if key == "mode":
+                # A mode is printed in plain words; "none" has none.
+                if words := MODE_WORDS.get(value, value):
+                    yield where, "text", words
                 continue
             yield from facts(value, where)
     elif isinstance(node, (str, int, float)) and str(node).strip():
@@ -127,7 +133,7 @@ def gold_of(report: dict):
 
 def lines(panel) -> list[str]:
     """The text of each fact line of the panel."""
-    return [" ".join(li.get_text(" ").split()) for li in panel.select(".gfacts li")]
+    return [" ".join(li.get_text().split()) for li in panel.select(".gfacts li")]
 
 
 def names(panel) -> list[str]:
@@ -197,7 +203,7 @@ def test_a_removed_function_is_one_line(count, line):
     )
     soup = BeautifulSoup(render(report), "html.parser")
     assert [li.split(" at ")[0] for li in lines(soup.select_one(".gold"))] == [line]
-    assert [c.get_text() for c in soup.select(".cbody .conds code")] == [f"c{n}" for n in range(count)]
+    assert [c.get_text() for c in soup.select("section.entry .rows code")] == [f"c{n}" for n in range(count)]
 
 
 @pytest.mark.parametrize(
@@ -270,29 +276,33 @@ def test_panel_text_is_escaped():
 
 
 def row(report: dict) -> list[str]:
-    """The texts of the first function's closed row."""
-    cap = BeautifulSoup(render(report), "html.parser").select_one("details.cap")
-    assert not cap.has_attr("open")
-    return list(cap.summary.stripped_strings)
+    """The first entry's names: its panel link, its heading and the line under the heading."""
+    soup = BeautifulSoup(render(report), "html.parser")
+    entry = soup.select_one("section.entry")
+    link = soup.select_one(f'.toc a[href="#{entry["id"]}"] .nt')
+    return [link.get_text(), entry.h2.get_text(), " ".join(entry.select_one(".where").get_text().split())]
 
 
 def test_a_closed_row_leads_with_the_title_and_puts_the_code_name_under_it():
-    """A plain title leads; the file path and brace are dropped, and the sentence stays in the fold."""
+    """A plain title leads; the file path and brace are dropped from the name under it."""
     report = minimal()
     entry = "func orders(w Writer) { (go/orders.go)"
     report["rules"][0].update(title="Accept orders with a hold id", entry_point=entry)
-    assert row(report) == ["Changed", "Accept orders with a hold id", "func orders(w Writer)"]
-    inside = BeautifulSoup(render(report), "html.parser").select_one(".cbody")
+    title = "Accept orders with a hold id"
+    assert row(report) == [title, title, "func orders(w Writer) in go/orders.go"]
+    inside = BeautifulSoup(render(report), "html.parser").select_one("section.entry")
     assert inside.select_one(".rentry").get_text() == entry
-    assert inside.select_one(".plain").get_text() == "does a thing"
+    assert inside.select_one(".pane p").get_text() == "does a thing"
 
 
 def test_a_title_that_is_only_the_name_gets_the_first_sentence():
-    """When the title says no more than the name, the first sentence shows and the name is not repeated."""
-    assert row(load()) == ["Changed", "refund_amount", "Works out how much to refund."]
+    """When the title says no more than the name, the explanation leads the entry with its first sentence."""
+    assert row(load()) == ["refund_amount", "refund_amount", "refund_amount in billing/amounts.py"]
+    soup = BeautifulSoup(render(load()), "html.parser")
+    assert soup.select_one("section.entry .pane.is p").get_text().startswith("Works out how much to refund.")
     report = minimal()
     report["rules"][0].update(title="add", entry_point="Cart.add (cart.py)")
-    assert row(report) == ["Changed", "add", "Cart.add", "does a thing"]
+    assert row(report) == ["add", "add", "Cart.add in cart.py"]
 
 
 def test_the_line_above_the_headline_names_the_project_once():
@@ -340,18 +350,20 @@ def test_the_counts_sit_under_the_headline():
 
 
 def test_a_list_of_files_replaces_the_side_list_only_for_more_than_one_file():
-    """Two files get a list whose links land on their groups; one file gets none; no side list remains."""
+    """The panel names every file, one or many, and each of its links lands on an entry of that file."""
     soup = BeautifulSoup(render(load()), "html.parser")
-    assert [a.get_text() for a in soup.select(".files a")] == ["billing/amounts.py", "billing/audit.py"]
-    assert all(soup.find(id=a["href"][1:]) for a in soup.select(".files a"))
+    assert [h.get_text() for h in soup.select(".toc h2")] == ["billing/amounts.py", "billing/audit.py"]
+    assert all(soup.find(id=a["href"][1:]) for a in soup.select(".toc a"))
     assert not soup.find("aside")
-    assert not BeautifulSoup(render(report_of(rule(1), rule(2))), "html.parser").select(".files")
+    one = BeautifulSoup(render(report_of(rule(1), rule(2))), "html.parser")
+    assert [h.get_text() for h in one.select(".toc h2")] == ["a.py"]
 
 
 def test_files_that_slug_alike_get_their_own_anchor():
-    """Two files with the same slug are two anchors."""
+    """Two files with the same slug are two anchors, each on that file's first entry."""
     soup = BeautifulSoup(render(report_of(rule(1, file="a/b.py"), rule(2, file="a-b.py"))), "html.parser")
-    assert [a["href"] for a in soup.select(".files a")] == ["#area-a-b-py", "#area-a-b-py-2"]
+    anchors = [soup.find(id=name).find_parent("section")["id"] for name in ("area-a-b-py", "area-a-b-py-2")]
+    assert anchors == ["R-1", "R-2"]
 
 
 def test_the_page_loads_nothing():

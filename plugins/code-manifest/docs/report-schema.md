@@ -32,27 +32,51 @@ what it must to stay safe.
 | | `decisions[]` | The conditions on the path now, quoted from the code, in order: `mode`, `condition`, `effect`, `citation`. |
 | | `outcomes[]` | What the function now returns, changes, sends or writes: `operation`, `target`, `citation`. |
 | | `before` | What it did before: `explanation`, `decisions[]`, `outcomes[]`, with citations at the base commit. |
-| Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. Shown as `file:start-end · function`; the link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
-| Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The page folds two pictures below **Look at this first**, or a numbered list on a narrow screen, and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to`. |
+| Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. The page draws `name:start-end`; the folders, and the function when it is the entry's own, are in the text but not drawn, so a screen reader, a copy and a print of the DOM text keep them. The link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
+| Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The **How it runs** view lists the two sides' steps next to each other, with the two pictures in a fold under them (not shown on a narrow screen), and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to`. |
 | | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out and the drawn names with none listed. |
 | | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
 | | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`; absent means unmeasured. |
-| | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`), footer lines, page title and header, the range. |
+| | `run.copied` | Set by `save`: `same` of `of` distinct long texts that an earlier report of this change also holds. A footer line says so, outside every fold, so it shows with **Start here** and every other view. |
+| | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`) on **Start here**, footer lines, page title and header, the range. |
 
 There is no verdict, no approval state and no baseline in the file.
 
 ## The page
 
-The headline is `summary`, with `counts` under it. Below it, **Look at this first** has one entry per function, named by
-its `title` with the code name under it. It repeats structured facts, each citing file and lines: a current outcome whose
-`operation` is listed in `code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("New:"), a
-`before.decisions[]` condition that `decisions[]` no longer quotes, and, for a removed function, one line with its number
-of conditions. Three functions show; the rest, and every function of a test file, are under "more". Entries with
-`behaviour: unchanged` are left out. With no such fact there is no panel, which says nothing about the change. Each
-function is a closed fold showing its status, title and code name, and the first sentence when the title is only the
-function's name. The page has no script and loads nothing.
+The headline is `summary`, with `counts` under it. Below it a panel on the left lists the views in reading order, and
+the right side shows one of them, the one the address names (CSS `:target`; the page has no script and loads nothing):
+
+- **Start here**, shown when nothing is chosen: **Look at this first**, the files that are not explained, the note, the
+  text sections (open), the table sections and `rail[]` panels (folded).
+- **How it runs**, only with a `flow`.
+- One view per entry, source files first and test files last: status, title, function and file; **Before** and **Now**
+  side by side; the example; then what the listed lines show as different.
+
+Each view ends with **Back** and **Next**. The last link, **Show everything on one page**, shows all views, which also
+serves find-in-page; print shows all of them, without the panel. A browser without `:has()` shows every view in order.
+Below 860 px the panel is a closed fold that names the current view. The link of the open view is marked with CSS that
+holds numbers only, never text from the report; its ", current" for a screen reader is CSS content, so it depends on the
+reader and browser passing that on. Following a link moves focus to the view, which its heading names. Entries with
+`behaviour: unchanged` are folded in the panel under one line per file; the open one is also listed under that line.
+
+**Look at this first** has one entry per function, named by its `title` with the code name under it. It repeats
+structured facts, each citing file and lines: a current outcome whose `operation` is listed in
+`code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when the old side has
+an outcome with that operation, else "New:"), a `before.decisions[]` condition that `decisions[]` no longer quotes, and,
+for a removed function, one line with its number of conditions. Three functions show; the rest, and every function of a
+test file, are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,
+which says nothing about the change.
+
+In an entry, code works out the differences from the listed lines only, never from the source. A condition is matched by
+its quoted text and `mode`, an outcome by `operation` and `target`, one for one, so a repeat is counted. One gone and one
+new outcome of the same operation, or one quoted condition with another mode, make a **Changed** row with "Was" and
+"Now". The matched ones are folded as "N listed the same before and now"; when a matched condition's `effect` is worded
+differently, the fold says so and shows both sentences. When `before` lists no condition or outcome at all, the current
+lines are shown without comparing. A `mode` is printed in plain words (`code_manifest/data/mode_words.json`); a test
+file's **Check** row leaves out the words for `closed`. A leading "Before," is dropped from the before text.
 
 The judgement-word list is fixed (`code_manifest/data/floor.json`). Keys such as `condition`, `file`, `function` and `commit` are not scanned, so quoted code may contain those words.
 

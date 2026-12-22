@@ -1,0 +1,9 @@
+@media screen{
+__PIN__{display:block}
+__LINK__{background:var(--accent);color:var(--card)}
+__SAID__{content:", current";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+__HERE__{display:inline}
+}
+@media screen and (min-width:861px){
+__KEEP__{position:sticky;top:0;bottom:0;z-index:1}
+}

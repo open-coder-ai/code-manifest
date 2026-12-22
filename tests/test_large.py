@@ -42,24 +42,30 @@ def soup(page):
     return BeautifulSoup(page, "html.parser")
 
 
+def entries(page, inside=None):
+    """The entry_point of each entry view, or of each one the panel folds (inside=True) or leaves open."""
+    folded = {a["href"][1:] for a in page.select(".toc details.fold a")}
+    return [
+        s.select_one(".rentry").text
+        for s in page.select("section.entry")
+        if inside is None or (s["id"] in folded) is inside
+    ]
+
+
 def test_unchanged_functions_fold_into_one_line_per_file():
     """Unchanged functions sit in one fold per file, names listed; changed ones stay outside it."""
     rules = [rule(1, behaviour="changed"), rule(2, behaviour="unchanged"), rule(3, behaviour="unchanged")]
     rules.append(rule(4, file="b.py", behaviour="unchanged"))
     page = soup(render(report_of(*rules)))
-    folds = page.select("details.fold")
+    folds = page.select(".toc details.fold")
     assert len(folds) == 2
     assert [f.select_one("summary").get_text(" ", strip=True) for f in folds] == [
         "Behaviour unchanged 2 functions",
         "Behaviour unchanged 1 function",
     ]
-    assert [c.select_one(".rentry").text for c in folds[0].select("details.cap")] == [
-        "fn2 (a.py)",
-        "fn3 (a.py)",
-    ]
-    assert not any(c.has_attr("open") for c in folds[0].select("details.cap"))
-    outside = [c for c in page.select("details.cap") if not c.find_parent("details", class_="fold")]
-    assert [c.select_one(".rentry").text for c in outside] == ["fn1 (a.py)"]
+    assert [a.select_one(".nt").text for a in folds[0].select("a")] == ["fn2", "fn3"]
+    assert not any(f.has_attr("open") for f in folds)
+    assert entries(page, inside=False) == ["fn1 (a.py)"]
 
 
 def test_folding_follows_the_field_not_the_prose():
@@ -74,8 +80,7 @@ def test_folding_follows_the_field_not_the_prose():
             )
         )
     )
-    folded = [c.select_one(".rentry").text for c in page.select("details.fold details.cap")]
-    assert folded == ["fn2 (a.py)"]
+    assert entries(page, inside=True) == ["fn2 (a.py)"]
 
 
 @pytest.mark.parametrize("status", ["new", "missing"])
@@ -83,25 +88,25 @@ def test_added_and_removed_functions_never_fold(status):
     """Only a changed function can be folded."""
     page = soup(render(report_of(rule(1, behaviour="unchanged", status=status))))
     assert not page.select("details.fold")
-    assert len(page.select("details.cap")) == 1
+    assert len(page.select("section.entry")) == 1
 
 
 def test_a_rule_without_the_field_is_shown_in_full():
     """Older reports have no behaviour field and read as before."""
     page = soup(render(report_of(rule(1), rule(2))))
-    assert not page.select("details.fold") and len(page.select("details.cap")) == 2
-    assert not page.select("details.cap[open]")  # every function is a closed row
+    assert not page.select("details.fold") and len(page.select("section.entry")) == 2
+    assert not page.select("section.entry details[open]")
 
 
 def test_behaviour_changes_come_first_in_each_file():
     """Within a file the entries that changed come before the fold, whatever the input order."""
     rules = [rule(1, behaviour="unchanged"), rule(2, behaviour="changed"), rule(3, behaviour="unchanged")]
     rules += [rule(4, behaviour="changed"), rule(5)]
-    group = soup(render(report_of(*rules))).select_one("details.area")
-    kids = [k for k in group.select_one(".alist").find_all(recursive=False)]
-    assert [k.name for k in kids] == ["details"] * 4
-    assert [k.get("class")[0] for k in kids] == ["cap", "cap", "cap", "fold"]
-    assert [k.select_one(".rentry").text for k in kids[:3]] == ["fn2 (a.py)", "fn4 (a.py)", "fn5 (a.py)"]
+    page = soup(render(report_of(*rules)))
+    assert entries(page)[:3] == ["fn2 (a.py)", "fn4 (a.py)", "fn5 (a.py)"]
+    assert entries(page, inside=True) == ["fn1 (a.py)", "fn3 (a.py)"]
+    links = page.select(".toc li[class^=n] a, .toc li[class^=q]")
+    assert [bool(item.find("details")) for item in links] == [False] * 4 + [True, False, False]
 
 
 def big(n, files=3):
@@ -130,11 +135,11 @@ def test_split_index_lists_behaviour_changes_and_links_every_file():
     report = big(SPLIT_ABOVE + 1)
     pages = render_pages(report)
     index = soup(pages["report.html"])
-    assert not index.select("details.cap")
+    assert not index.select("section.entry")
     changed = [r for r in report["rules"] if r.get("behaviour") == "changed"]
     heading = [h.text for h in index.select("h2.th")]
     assert f"Functions with a behaviour change ({len(changed)})" in heading and "Files (3)" in heading
-    links = [a["href"] for a in index.select("a") if not a["href"].startswith("http")]
+    links = [a["href"] for a in index.select("article a") if not a["href"].startswith(("http", "#"))]
     assert len(links) == len(changed) + 3
     for href in links:
         name, _, anchor = href.partition("#")
@@ -148,10 +153,11 @@ def test_split_file_page_holds_only_its_file_and_links_back():
     """A file page has that file's functions, its fold, and a link to the index."""
     report = big(SPLIT_ABOVE + 1)
     page = soup(render_pages(report)["report-pkg-f1-py.html"])
-    titles = [c.select_one(".rentry").text for c in page.select("details.cap")]
+    titles = entries(page)
     assert titles and all("pkg/f1.py" in t for t in titles)
     assert len(titles) == sum(1 for r in report["rules"] if "pkg/f1.py" in r["entry_point"])
     assert page.select("details.fold") and page.select_one("header a")["href"] == "report.html"
+    assert page.select_one(".toc .back a")["href"] == "report.html"
 
 
 def test_page_names_stay_unique():

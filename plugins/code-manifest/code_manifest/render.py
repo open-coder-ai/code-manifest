@@ -6,6 +6,8 @@ import html
 import json
 import re
 import sys
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -22,6 +24,10 @@ _OUTCOME_OPENERS = set(
 _REACH_OPERATIONS = set(
     json.loads((Path(__file__).parent / "data" / "reach_operations.json").read_text(encoding="utf-8"))
 )
+# Plain words for a decision's mode; a mode not listed is printed as it is.
+_MODE_WORDS = json.loads((Path(__file__).parent / "data" / "mode_words.json").read_text(encoding="utf-8"))
+# Ids the page gives itself; a rule may not take one.
+RESERVED_IDS = ("all", "start", "flow", "summary")
 GOLD_SHOWN = 3
 SKIPPED_SHOWN = 5
 
@@ -152,9 +158,24 @@ def cite_url(c: dict, repo: dict) -> str | None:
     return safe_href(url)
 
 
-def cite(c: dict, repo: dict) -> str:
-    """A citation as a link to its file line at its commit, or as plain text when there is no safe link."""
-    text = esc(cite_text(c))
+def sr(text: str) -> str:
+    """Text the page does not draw, kept for a screen reader, a copy and find."""
+    return fill("sr.html", text=esc(text)) if text else ""
+
+
+def cite(c: dict, repo: dict, own: str = "") -> str:
+    """A citation as a link to its file line at its commit, or as plain text when there is no safe link.
+
+    The file name and lines are drawn; the folders are there but not drawn, and so is the function when it
+    is own, the one the citation stands under.
+    """
+    full = cite_text(c)
+    short = cite_text({**c, "function": None})
+    folder = str(c["file"])[: str(c["file"]).rfind("/") + 1]
+    rest = full[len(short) :]
+    function = str(c.get("function") or "").rstrip().removesuffix("{").rstrip()
+    ours = own and (function == own or own.endswith("." + function))
+    text = sr(folder) + esc(short[len(folder) :]) + (sr(rest) if ours else esc(rest))
     href = cite_url(c, repo)
     if href:
         return fill("cite.html", href=esc(href), text=text)
@@ -206,29 +227,7 @@ def labelled_p(template: str, item: dict | None) -> str:
     return fill(template, content=label + esc(item.get("text")))
 
 
-# ---------------------------------------------------------------- rules
-
-
-def decisions_html(decisions: list | None, repo: dict) -> str:
-    """The ordered conditions of a function as a list."""
-    if not decisions:
-        return ""
-    items = []
-    for d in decisions:
-        effect = fill("effect.html", text=esc(d["effect"])) if d.get("effect") else ""
-        at = fill("at_cite.html", cite=cite(d["citation"], repo)) if d.get("citation") else ""
-        mode = d.get("mode")
-        lead = fill("tag.html", kind="mode", label=esc(mode)) + " " if mode and mode != "none" else ""
-        items.append(
-            fill(
-                "decision.html",
-                lead=lead,
-                condition=esc(d.get("condition")),
-                effect=effect,
-                at=at,
-            )
-        )
-    return fill("decisions.html", items="".join(items))
+# ---------------------------------------------------------------- outcomes and conditions
 
 
 def outcome_target(target: object) -> str:
@@ -242,51 +241,265 @@ def outcome_target(target: object) -> str:
     return word + sep + rest
 
 
-def outcomes_html(outcomes: list | None, repo: dict, *, before: bool = False) -> str:
-    """The outcomes line of a function, labelled so the before list and the current list stay apart."""
-    if not outcomes:
-        return ""
-    parts = []
-    for o in outcomes:
-        part = esc(" ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x))
-        if o.get("citation"):
-            part += fill("at_cite.html", cite=cite(o["citation"], repo))
-        parts.append(part)
-    if before:
-        label = "Did before:"
-    else:
-        # Only a return hands back a value; any other operation changes something, so it is a change.
-        label = "Result:" if all(o.get("operation") == "return" for o in outcomes) else "Changes:"
-    return fill("changes.html", label=esc(label), content="; ".join(parts))
+def outcome_text(o: dict) -> str:
+    """An outcome as the page says it: the operation, then the target."""
+    return " ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x)
 
 
-def before_html(before: dict | None, repo: dict) -> str:
-    """What the function did before: its text, conditions and outcomes."""
-    if not before:
-        return ""
-    item = before.get("explanation") or {}
-    return fill(
-        "before.html",
-        text=esc(item.get("text")),
-        decisions=decisions_html(before.get("decisions"), repo),
-        changes=outcomes_html(before.get("outcomes"), repo, before=True),
+def _flat(value: object) -> str:
+    """A value as one line."""
+    return " ".join(str(value or "").split())
+
+
+def _outcome_key(o: dict) -> tuple[str, str]:
+    """What makes two outcomes the same: operation and target, whatever their case and spacing."""
+    return _flat(o.get("operation")).lower(), _flat(o.get("target")).lower()
+
+
+def _condition_key(d: dict) -> str:
+    """What makes two conditions the same: the quoted text."""
+    return _flat(d.get("condition"))
+
+
+def _moded_key(d: dict) -> tuple[str, str]:
+    """A condition's quoted text and what a failing check does."""
+    return _condition_key(d), str(d.get("mode") or "none")
+
+
+def _listing_key(d: dict) -> tuple[str, str, str]:
+    """Everything the page says about a condition."""
+    return *_moded_key(d), _flat(d.get("effect"))
+
+
+def pair_off(old: list, new: list, key) -> tuple[list[tuple], list, list]:
+    """(pairs, only old, only new): items matched by key, one for one, so a repeat is counted."""
+    spare: dict = {}
+    for item in old:
+        spare.setdefault(key(item), []).append(item)
+    pairs, added = [], []
+    for item in new:
+        bucket = spare.get(key(item))
+        if bucket:
+            pairs.append((bucket.pop(0), item))
+        else:
+            added.append(item)
+    taken = {id(a) for a, _ in pairs}
+    return pairs, [item for item in old if id(item) not in taken], added
+
+
+def compare_conditions(old: list, new: list) -> tuple[list, list, list, list]:
+    """(same, changed, gone, new) conditions, matched by their quoted text, one for one.
+
+    A pair is the same when its mode is too, however its effect is worded, and changed when the mode differs.
+    Pairs that agree in every word are matched first, so a repeated condition takes its own partner.
+    """
+    exact, old, new = pair_off(old, new, _listing_key)
+    worded, old, new = pair_off(old, new, _moded_key)
+    changed, gone, added = pair_off(old, new, _condition_key)
+    return exact + worded, changed, gone, added
+
+
+def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
+    """(same, changed, gone, new) outcomes; changed: the only gone and only new one of an operation."""
+    same, gone, added = pair_off(old, new, _outcome_key)
+    gone_ops = Counter(_outcome_key(o)[0] for o in gone)
+    added_ops = Counter(_outcome_key(o)[0] for o in added)
+    lone = {op for op, n in gone_ops.items() if n == 1 and added_ops[op] == 1}
+    news = {_outcome_key(o)[0]: o for o in added if _outcome_key(o)[0] in lone}
+    changed = [(o, news[_outcome_key(o)[0]]) for o in gone if _outcome_key(o)[0] in lone]
+    gone = [o for o in gone if _outcome_key(o)[0] not in lone]
+    added = [o for o in added if _outcome_key(o)[0] not in lone]
+    return same, changed, gone, added
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What the rows of one entry share."""
+
+    repo: dict
+    # The function's name in the code, which its citations need not repeat.
+    own: str
+    test: bool
+
+    def cite(self, item: dict) -> str:
+        """The item's citation, or nothing."""
+        return cite(item["citation"], self.repo, self.own) if item.get("citation") else ""
+
+    def condition(self, d: dict, *, check: bool = False) -> str:
+        """A quoted condition, its effect and what its mode means.
+
+        A Check row already says that a failing check stops the test, so it leaves those words out.
+        """
+        mode = d.get("mode")
+        words = _MODE_WORDS.get(mode, mode) if mode else ""
+        stop = ""
+        if words and not (check and mode == "closed"):
+            stop = fill("stop.html", **{"class": " err" if mode == "closed" else "", "text": esc(words)})
+        effect = fill("effect.html", text=esc(d["effect"])) if d.get("effect") else ""
+        return fill("condition.html", condition=esc(d.get("condition")), effect=effect, stop=stop)
+
+    def both_effects(self, old: dict, new: dict) -> str:
+        """One condition whose effect is worded two ways: the code once, then both sentences."""
+        halves = "".join(
+            fill("was_now.html", key=key, word=word, body=esc(d.get("effect")))
+            for key, word, d in (("was", "Before", old), ("now", "Now", new))
+            if d.get("effect")
+        )
+        return self.condition({**new, "effect": None}) + halves
+
+
+def row(kind: str, label: str, body: str, cites: str) -> str:
+    """One row of a list: its chip, what it says and where."""
+    return fill("row.html", **{"class": kind, "label": esc(label), "body": body, "cites": cites})
+
+
+def _was_now(was: str, now: str) -> str:
+    """A changed row's two halves."""
+    return fill("was_now.html", key="was", word="Was", body=was) + fill(
+        "was_now.html", key="now", word="Now", body=now
     )
 
 
-def rule_html(rule: dict, repo: dict) -> str:
-    """One changed function: now, before, example, conditions, outcomes."""
-    decisions = decisions_html(rule.get("decisions"), repo)
-    if rule.get("before") and decisions:
-        decisions = fill("now.html") + decisions
+def _two_cites(entry: Entry, old: dict, new: dict, words: tuple[str, str]) -> str:
+    """Where a row's two sides are, each named."""
+    return "".join(
+        fill("cite_at.html", word=word, cite=entry.cite(item))
+        for word, item in zip(words, (old, new), strict=True)
+        if item.get("citation")
+    )
+
+
+def _lists(headed: list[tuple[str, list[str]]]) -> str:
+    """Each non-empty list under its heading."""
+    return "".join(
+        fill("lh.html", text=esc(heading)) + fill("rows.html", items="".join(rows))
+        for heading, rows in headed
+        if rows
+    )
+
+
+def listed_now(rule: dict, entry: Entry) -> str:
+    """The conditions and outcomes of a function with nothing listed to compare them with."""
+    label = {"new": "New", "changed": "Now"}.get(rule["status"], "Now")
+    check = entry.test
+    conditions = [
+        row(
+            "check" if check else "new",
+            "Check" if check else label,
+            entry.condition(d, check=check),
+            entry.cite(d),
+        )
+        for d in rule.get("decisions") or []
+    ]
+    outcomes = [row("new", "Does", esc(outcome_text(o)), entry.cite(o)) for o in rule.get("outcomes") or []]
+    return _lists(
+        [
+            ("What the test checks" if check else "Conditions", conditions),
+            ("What it does, step by step", outcomes),
+        ]
+    )
+
+
+def differences(rule: dict, before: dict, entry: Entry) -> str:
+    """What the listed lines show as different, then the ones listed the same before and now."""
+    same_c, changed_c, gone_c, new_c = compare_conditions(
+        before.get("decisions") or [], rule.get("decisions") or []
+    )
+    same_o, changed_o, gone_o, new_o = compare_outcomes(
+        before.get("outcomes") or [], rule.get("outcomes") or []
+    )
+    cond, what = entry.condition, lambda o: esc(outcome_text(o))
+    diff = [row("gone", "Gone", cond(d), entry.cite(d)) for d in gone_c]
+    diff += [row("new", "New", cond(d), entry.cite(d)) for d in new_c]
+    for changed, body in ((changed_c, cond), (changed_o, what)):
+        diff += [
+            row("chg", "Changed", _was_now(body(a), body(b)), _two_cites(entry, a, b, ("was", "now")))
+            for a, b in changed
+        ]
+    diff += [row("gone", "Gone", what(o), entry.cite(o)) for o in gone_o]
+    diff += [row("new", "New", what(o), entry.cite(o)) for o in new_o]
+    same, reworded = [], 0
+    for old, new in same_c:
+        differs = _flat(old.get("effect")) != _flat(new.get("effect"))
+        reworded += differs
+        body = entry.both_effects(old, new) if differs else cond(new)
+        same.append(row("same", "Same", body, _two_cites(entry, old, new, ("before", "now"))))
+    same += [row("same", "Same", what(b), _two_cites(entry, a, b, ("before", "now"))) for a, b in same_o]
+    if not diff and not same:
+        return ""
+    out = _lists([("What is different", diff)])
+    if not diff:
+        out = fill("lh.html", text="What is different") + fill(
+            "intro_p.html", text="No listed condition or outcome differs."
+        )
+    if same:
+        label = f"{len(same)} listed the same before and now"
+        if reworded:
+            label = f"{len(same)} with the same code before and now ({reworded} described differently)"
+        out += fill("same_fold.html", label=esc(label), rows=fill("rows.html", items="".join(same)))
+    return out
+
+
+def capital(text: str) -> str:
+    """The text with a capital first letter, unless its first word may be a name in the code."""
+    word = text.partition(" ")[0]
+    return text[0].upper() + text[1:] if word.isalpha() and word.islower() else text
+
+
+def _heading_label(item: dict, default: str) -> str:
+    """A labelled text's label as a heading: its closing full stop is kept but not drawn."""
+    label = str(item.get("label") or "")
+    if not label:
+        return esc(default)
+    return esc(label.removesuffix(".")) + sr("." if label.endswith(".") else "")
+
+
+def panes_html(rule: dict) -> str:
+    """Before and now side by side; one pane when nothing is said about before."""
+    now = rule.get("explanation") or {}
+    items = []
+    before = ((rule.get("before") or {}).get("explanation") or {}).get("text")
+    if before:
+        # The pane is headed "Before", so a text that opens with the word does not say it twice.
+        text = capital(re.sub(r"^\s*before,\s*", "", str(before), flags=re.IGNORECASE))
+        items.append(fill("pane.html", **{"class": "was", "heading": "Before", "text": esc(text)}))
+    default = "Now" if before else "What it does"
+    items.append(
+        fill(
+            "pane.html",
+            **{"class": "is", "heading": _heading_label(now, default), "text": esc(now.get("text"))},
+        )
+    )
+    return fill("panes.html", one="" if before else " one", items="".join(items))
+
+
+def code_where(name: str, file: str) -> str:
+    """The function and its file; the name alone when the entry point names no file."""
+    if name == file:
+        return fill("codename.html", text=esc(name))
+    return fill("where.html", name=esc(name), file=esc(file)).rstrip("\n")
+
+
+def entry_html(rule: dict, repo: dict, n: int, test: bool) -> str:
+    """One function: status, title and place, before and now, example, what differs, then the quiet rows."""
+    title, _, _ = shown_names(rule)
+    name, file = code_name(rule), rule_file(rule)
+    entry = Entry(repo, name, test)
+    tags = status_tag(rule["status"], rule.get("status_label"))
+    if folded(rule):
+        tags += " " + fill("inline_span.html", **{"class": "quiet", "text": "Behaviour unchanged"})
+    before = rule.get("before") or {}
+    compared = before.get("decisions") or before.get("outcomes")
     return fill(
-        "rule.html",
+        "entry.html",
+        tags=tags,
+        heading=fill("view_title.html", **{"class": "dt", "n": str(n), "text": esc(title)}),
+        where=code_where(name, file),
+        panes=panes_html(rule),
+        example=labelled_p("example.html", rule.get("example")),
+        lists=differences(rule, before, entry) if compared else listed_now(rule, entry),
         id=esc(rule["id"]),
         entry=esc(rule["entry_point"]),
-        explanation=labelled_p("explanation.html", rule.get("explanation")),
-        before=before_html(rule.get("before"), repo),
-        example=labelled_p("example.html", rule.get("example")),
-        decisions=decisions,
-        changes=outcomes_html(rule.get("outcomes"), repo),
     )
 
 
@@ -382,23 +595,6 @@ def code_html(name: str) -> str:
     return fill("codename.html", text=esc(name)) if name else ""
 
 
-def cap_html(rule: dict, repo: dict) -> str:
-    """One function as a fold, closed: its status, plain title and code name.
-
-    The first sentence of its explanation shows too when the title says no more than the function's name.
-    """
-    title, name, own = shown_names(rule)
-    first = first_sentence((rule.get("explanation") or {}).get("text")) if own else ""
-    return fill(
-        "capability.html",
-        tags=status_tag(rule["status"], rule.get("status_label")),
-        title=esc(title),
-        code=code_html(name),
-        first=fill("first.html", text=esc(first)) if first else "",
-        body=rule_html(rule, repo).rstrip("\n"),
-    )
-
-
 def is_test_area(name: str) -> bool:
     """True when an area is a test file: a file under a tests or test folder.
 
@@ -427,54 +623,7 @@ def area_ids(names: list[str]) -> dict[str, str]:
     return ids
 
 
-def functions_section(report: dict, repo: dict) -> str:
-    """The changed functions, grouped by file: source files first, test files last and collapsed."""
-    out = []
-    areas = ordered_areas(report.get("rules") or [])
-    anchors = area_ids([name for name, _ in areas])
-    for name, rules in areas:
-        shown = [r for r in rules if not folded(r)]
-        quiet = [r for r in rules if folded(r)]
-        caps = "".join(cap_html(r, repo) for r in shown)
-        if quiet:
-            caps += fill(
-                "fold.html",
-                label=esc("Behaviour unchanged"),
-                meta=esc(_plural(len(quiet), "function")),
-                items="".join(cap_html(r, repo) for r in quiet),
-            )
-        out.append(
-            fill(
-                "group.html",
-                id=esc(anchors[name]),
-                open="" if is_test_area(name) else " open",
-                name=esc(name),
-                meta=esc(area_count(rules)),
-                caps=caps,
-            )
-        )
-    return "".join(out)
-
-
-def files_html(rules: list[dict]) -> str:
-    """The list of files at the top of the card, when the page holds more than one."""
-    areas = ordered_areas(rules)
-    if len(areas) < 2:
-        return ""
-    anchors = area_ids([name for name, _ in areas])
-    items = "".join(
-        fill("file_link.html", id=esc(anchors[name]), name=esc(name), meta=esc(area_count(group)))
-        for name, group in areas
-    )
-    return fill("files.html", items=items)
-
-
 # ---------------------------------------------------------------- look at this first
-
-
-def _outcome_key(o: dict) -> tuple[str, str]:
-    """What makes two outcomes the same: operation and target, whatever their case and spacing."""
-    return tuple(" ".join(str(o.get(k) or "").split()).lower() for k in ("operation", "target"))
 
 
 def gold_fact(what: str, citation: dict | None, repo: dict) -> str:
@@ -491,18 +640,18 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
         had = f" It had {_plural(len(conditions), 'condition')}." if conditions else ""
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
         return [gold_fact(esc("Function removed." + had), cited[0] if cited else None, repo)]
-    old = {_outcome_key(o) for o in before.get("outcomes") or []}
-    now = {" ".join(str(d.get("condition") or "").split()) for d in rule.get("decisions") or []}
+    old = before.get("outcomes") or []
+    had_operation = {_outcome_key(o)[0] for o in old}
     facts = []
-    for o in rule.get("outcomes") or []:
-        key = _outcome_key(o)
-        if key[0] in _REACH_OPERATIONS and key not in old:
-            text = " ".join(x for x in (o.get("operation"), outcome_target(o.get("target"))) if x)
-            facts.append(gold_fact(fill("gold_reach.html", text=esc(text)), o.get("citation"), repo))
-    for d in before.get("decisions") or []:
-        if " ".join(str(d.get("condition") or "").split()) not in now:
-            what = fill("gold_check.html", condition=esc(d.get("condition")))
-            facts.append(gold_fact(what, d.get("citation"), repo))
+    for o in pair_off(old, rule.get("outcomes") or [], _outcome_key)[2]:
+        operation = _outcome_key(o)[0]
+        if operation in _REACH_OPERATIONS:
+            mark = "Changed" if operation in had_operation else "New"
+            what = fill("gold_reach.html", mark=mark, text=esc(outcome_text(o)))
+            facts.append(gold_fact(what, o.get("citation"), repo))
+    for d in pair_off(before.get("decisions") or [], rule.get("decisions") or [], _condition_key)[1]:
+        what = fill("gold_check.html", condition=esc(d.get("condition")))
+        facts.append(gold_fact(what, d.get("citation"), repo))
     return facts
 
 
@@ -574,7 +723,7 @@ def _flow_box(box: dict) -> str:
 
 
 def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: str) -> str:
-    """One side: the inline picture and the same steps as a list."""
+    """One side as an inline picture."""
     plan = flows.layout(steps, marks, lanes)
     body = []
     for head in plan["heads"]:
@@ -619,26 +768,30 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
                 number=str(box["number"]),
             )
         )
-    items = []
-    for step, mark in zip(steps, marks, strict=True):
-        lead = f"{mark}: " if mark else ""
-        when = f"when {step['when']}: " if step.get("when") else ""
-        items.append(
-            fill(
-                "flow_item.html",
-                **{"class": _mark_class(mark)},
-                head=esc(f"{lead}{step['from']} → {step['to']}"),
-                text=esc(when + step["text"]),
-            )
-        )
     return fill(
         "flow_picture.html",
         width=str(flows.WIDTH),
         height=str(plan["height"]),
         label=esc(label),
         body="".join(body),
-        items="".join(items),
     )
+
+
+def flow_list(steps: list[dict], marks: list[str]) -> str:
+    """One side's steps as a numbered list with their marks."""
+    items = "".join(
+        fill(
+            "flow_item.html",
+            **{"class": _mark_class(mark)},
+            number=str(number),
+            mark=fill("flow_mark.html", text=mark) if mark else "",
+            when=fill("flow_when.html", text=esc(step["when"])) if step.get("when") else "",
+            text=esc(capital(step["text"])),
+            lanes=esc(f"{step['from']} → {step['to']}"),
+        )
+        for number, (step, mark) in enumerate(zip(steps, marks, strict=True), 1)
+    )
+    return fill("flow_steps.html", items=items)
 
 
 def flow_missing(notes: dict | None, repo: dict) -> str:
@@ -674,27 +827,38 @@ def _flow_steps(flow: object, side: str) -> list[dict]:
     return steps
 
 
-def flow_html(report: dict) -> str:
-    """The before and after fold, the line saying it was left out, or nothing."""
-    flow = report.get("flow")
-    if flow is None:
-        return fill("flow_omitted.html") if report.get("flow_omitted") is True else ""
+def flow_view(report: dict, n: int) -> str:
+    """How it runs: both sides' steps as lists, and the two pictures under a fold."""
+    flow = report["flow"]
     before, after = _flow_steps(flow, "before"), _flow_steps(flow, "after")
     lanes = flows.lane_order(before, after)
     old, new = flows.marks(before, after)
     trigger = str(flow.get("trigger") or "")
-    sides = {}
+    columns, pictures = [], []
     for key, title, steps, marks, empty in (
         ("before", "Before", before, old, "Nothing ran here before"),
         ("after", "After this change", after, new, "This no longer runs"),
     ):
-        if steps:
-            body = flow_picture(steps, marks, lanes, f"{title}: {trigger} The steps are listed after it.")
-        else:
-            body = fill("flow_empty.html", text=esc(empty))
-        body += flow_missing((report.get("flow_notes") or {}).get(key), report.get("repo") or {})
-        sides[key] = fill("flow_side.html", title=esc(title), body=body)
-    return fill("flow.html", trigger=esc(trigger), **sides)
+        nothing = fill("flow_empty.html", text=esc(empty))
+        notes = flow_missing((report.get("flow_notes") or {}).get(key), report.get("repo") or {})
+        columns.append(
+            fill(
+                "flow_column.html",
+                title=esc(title),
+                body=(flow_list(steps, marks) if steps else nothing) + notes,
+            )
+        )
+        label = f"{title}: {trigger} The steps are listed above."
+        picture = flow_picture(steps, marks, lanes, label) if steps else nothing
+        pictures.append(fill("flow_side.html", title=esc(title), body=picture))
+    heading = fill("view_title.html", **{"class": "dt", "n": str(n), "text": "How it runs, before and after"})
+    return fill(
+        "flow.html",
+        heading=heading,
+        trigger=esc(trigger),
+        lists="".join(columns),
+        pictures="".join(pictures),
+    )
 
 
 def table_html(sec: dict, repo: dict) -> str:
@@ -710,28 +874,213 @@ def table_html(sec: dict, repo: dict) -> str:
     return fill("table.html", table_class=cls, head=head, rows=rows)
 
 
-def section_html(sec: dict, report: dict, repo: dict) -> str:
-    """One section of the page: the functions in the open, any other section as a fold."""
+def section_html(sec: dict, repo: dict) -> str:
+    """One section of the start view: a text in the open, a table as a fold.
+
+    A functions section gives only its intro here; its entries are views of their own.
+    """
     kind = sec.get("type")
-    extra, intro_template = "", "intro_sub.html"
+    intro_template = "intro_sub.html"
     if kind == "table":
         body = table_html(sec, repo)
         intro_template = "intro_p.html"
     elif kind == "functions":
-        extra = " browse"
-        body = functions_section(report, repo)
+        body = ""
+        if not sec.get("intro"):
+            return ""
     elif kind == "text":
         body = fill("intro_p.html", text=rich(sec.get("text"), repo))
     else:
         raise ReportError(f"unknown section type {kind!r}")
     intro = fill(intro_template, text=rich(sec["intro"], repo)) if sec.get("intro") else ""
+    heading = esc(_heading(sec))
+    if kind == "table":
+        open_ = " open" if sec.get("open") else ""
+        return fill("section_fold.html", open=open_, heading=heading, intro=intro, body=body)
+    return fill("section.html", heading=heading, intro=intro, body=body)
+
+
+def _heading(sec: dict) -> object:
+    """A section's heading; older reports call the entries functions, which not all of them are."""
     heading = sec.get("heading")
-    if kind == "functions" and heading == "Changed functions":
-        heading = "Changed code"
-    if kind == "functions":
-        return fill("section.html", extra_class=extra, heading=esc(heading), intro=intro, body=body)
-    open_ = " open" if sec.get("open") else ""
-    return fill("section_fold.html", open=open_, heading=esc(heading), intro=intro, body=body)
+    if sec.get("type") == "functions" and heading == "Changed functions":
+        return "Changed code"
+    return heading
+
+
+# ---------------------------------------------------------------- views and the panel that names them
+
+
+@dataclass
+class View:
+    """One thing the right side shows at a time, and its link on the left."""
+
+    anchor: str
+    title: str
+    kind: str
+    body: str
+    tag: str = ""
+
+
+def file_labels(names: list[str]) -> dict[str, str]:
+    """The short form of each file name: its last part, or more of them when two files share it."""
+    labels = {}
+    for name in names:
+        parts = name.split("/") if " " not in name else [name]
+        for keep in range(1, len(parts) + 1):
+            tail = parts[-keep:]
+            if sum(other.split("/")[-keep:] == tail for other in names) == 1:
+                break
+        labels[name] = "/".join(tail)
+    return labels
+
+
+def start_view(report: dict, repo: dict, *, gold: str, coverage: str, others: bool) -> View:
+    """Start here: what to look at, what is not explained, notes and the text and table sections."""
+    note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
+    left_out = report.get("flow") is None and report.get("flow_omitted") is True
+    body = "".join(
+        (
+            gold,
+            coverage,
+            note,
+            fill("flow_omitted.html") if left_out else "",
+            "".join(section_html(s, repo) for s in report.get("sections") or []),
+            "".join(panel_html(p, repo) for p in report.get("rail") or []),
+        )
+    )
+    if not body and others:
+        body = fill(
+            "note.html",
+            text="Choose an entry from the list, or use Next to go through them in order.",
+        )
+    heading = fill("view_title.html", **{"class": "sr", "n": "1", "text": "Start here"})
+    return View("start", "Start here", "start", heading + body)
+
+
+def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
+    """The entry views, source files first, and (file, entries shown, entries folded) for the panel.
+
+    Each file's first view also holds the anchor older pages gave that file.
+    """
+    if not any(s.get("type") == "functions" for s in report.get("sections") or []):
+        return [], []
+    views: list[View] = []
+    files = []
+    areas = ordered_areas(report.get("rules") or [])
+    anchors = area_ids([name for name, _ in areas])
+    taken = {*RESERVED_IDS, *anchors.values()}
+    for area, rules in areas:
+        groups = [r for r in rules if not folded(r)], [r for r in rules if folded(r)]
+        built = []
+        for group in groups:
+            mine = []
+            for rule in group:
+                if rule["id"] in taken:
+                    raise ReportError(f"rule id {rule['id']!r} is a name the page uses")
+                n = start + len(views)
+                test = is_test_area(area) or is_test_area(rule_file(rule))
+                body = entry_html(rule, repo, n, test)
+                if rule is (*groups[0], *groups[1])[0]:
+                    body = fill("anchor.html", id=esc(anchors[area])) + body
+                view = View(
+                    rule["id"],
+                    shown_names(rule)[0],
+                    "entry",
+                    body,
+                    status_tag(rule["status"], rule.get("status_label")),
+                )
+                views.append(view)
+                mine.append((n, view))
+            built.append(mine)
+        files.append((area, area_count(rules), *built))
+    return views, files
+
+
+def toc_link(n: int, view: View, template: str = "toc_link.html") -> str:
+    """A view's numbered link."""
+    return fill(
+        template,
+        n=str(n),
+        id=esc(quote(view.anchor, safe="")),
+        title=esc(view.title),
+        tag=view.tag,
+    )
+
+
+def panel_nav(views: list[View], files: list, label: object, back: tuple[str, str] | None) -> str:
+    """The left panel: the views in reading order, grouped by file, and a link that shows them all."""
+    items = []
+    if back:
+        items.append(fill("toc_extra.html", **{"class": "back", "href": esc(back[0]), "text": esc(back[1])}))
+    items += [toc_link(n, view) for n, view in enumerate(views, 1) if view.kind != "entry"]
+    names = file_labels([area for area, *_ in files])
+    for area, meta, shown, quiet in files:
+        short = names[area]
+        hidden = area[: len(area) - len(short)]
+        items.append(fill("toc_file.html", name=sr(hidden) + esc(short), meta=esc(meta)))
+        items += [toc_link(n, view) for n, view in shown]
+        if quiet:
+            items.append(
+                fill(
+                    "toc_fold.html",
+                    meta=esc(_plural(len(quiet), "function")),
+                    items="".join(toc_link(n, view) for n, view in quiet),
+                )
+            )
+            # A link cannot stay in view from inside a closed fold, so the open one has a second place.
+            items += [toc_link(n, view, "toc_pin.html") for n, view in quiet]
+    items.append(
+        fill("toc_extra.html", **{"class": "all", "href": "#all", "text": "Show everything on one page"})
+    )
+    here = "".join(
+        fill("toc_here.html", n=str(n), title=esc(view.title)).rstrip("\n") for n, view in enumerate(views, 1)
+    )
+    return fill("panel_nav.html", label=esc(label), here=here, items="".join(items))
+
+
+def views_html(views: list[View]) -> str:
+    """Each view with its links back and on."""
+    out = []
+    for n, view in enumerate(views, 1):
+        back = fill("pn_start.html")
+        if n > 1:
+            last = views[n - 2]
+            back = fill("pn_back.html", id=esc(quote(last.anchor, safe="")), title=esc(last.title))
+        nxt = fill("pn_end.html")
+        if n < len(views):
+            after = views[n]
+            nxt = fill("pn_next.html", id=esc(quote(after.anchor, safe="")), title=esc(after.title))
+        out.append(
+            fill(
+                "view.html",
+                **{"class": view.kind},
+                n=str(n),
+                id=esc(view.anchor),
+                body=view.body,
+                back=back,
+                next=nxt,
+            )
+        )
+    return "".join(out)
+
+
+def current_css(count: int) -> str:
+    """The rules that mark the open view's link. They hold numbers only, never text from the report."""
+
+    def select(tail: str) -> str:
+        return ",\n".join(
+            fill("current_at.html", n=str(n)) + tail.replace("#", str(n)) for n in range(1, count + 1)
+        )
+
+    return fill(
+        "current.css",
+        pin=select(".pin.n#"),
+        keep=select(".n#"),
+        link=select(".n#>a"),
+        said=select(".n#>a::after"),
+        here=select(".h#"),
+    )
 
 
 # ---------------------------------------------------------------- rail
@@ -810,7 +1159,6 @@ def render_one(
     counts = " · ".join(
         fill("count.html", value=esc(c["value"]), label=esc(c["label"])) for c in report.get("counts") or []
     )
-    note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
     # The bar above already names the tool, so the line starts at the project.
     left = str(page.get("tbar_left") or report.get("project") or "").removeprefix("code-manifest · ")
     kicker = " · ".join(x for x in (left, tbar_right(report)) if x)
@@ -818,35 +1166,43 @@ def render_one(
     hero = fill(
         "hero.html", kicker=esc(kicker), size=summary_size(summary), summary=esc(summary), counts=counts
     )
-    sections = "".join(section_html(s, report, repo) for s in report.get("sections") or [])
+    flow = report.get("flow")
+    rules, files = rule_views(report, repo, 2 if flow is None else 3)
+    flowing = [] if flow is None else [View("flow", "How it runs", "flow", flow_view(report, 2))]
+    start = start_view(
+        report,
+        repo,
+        gold=gold_html(look_first(report.get("rules") or [], repo) if first is None else first),
+        coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
+        others=bool(flowing or rules),
+    )
+    views = [start, *flowing, *rules]
+    css = _template("styles.css") + (_template("flow.css") if flow is not None else "")
+    css += current_css(len(views))
     lines = [rich(x, repo) for x in report.get("footer") or []]
     lines.append(esc(usage_text(report.get("run") or {})))
     if copied := (report.get("run") or {}).get("copied"):
         lines.append(esc(say("foot_copied", same=copied.get("same"), of=copied.get("of"))))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
     link = page.get("header_link")
-    header_link = ""
+    header_link, back = "", None
     if link and safe_href(link.get("href")):
         header_link = fill("header_link.html", href=esc(link["href"]), text=esc(link.get("text")))
+        back = (link["href"], str(link.get("text") or ""))
+    functions = [s for s in report.get("sections") or [] if s.get("type") == "functions"]
     description = page.get("description")
     page_html = fill(
         "page.html",
         title=esc(page.get("title") or f"Code manifest: {report.get('project', '')}"),
         meta_description=fill("meta_description.html", content=esc(description)) if description else "",
-        # The flow's styles travel only with a flow, so other pages do not change.
-        css=_template("styles.css") + (_template("flow.css") if report.get("flow") is not None else ""),
+        css=css,
         word=esc(page.get("word") or "report"),
         header_link=header_link,
         aria_label=esc(page.get("aria_label") or "What this change does"),
         hero=hero,
-        gold=gold_html(look_first(report.get("rules") or [], repo) if first is None else first),
-        flow=flow_html(report),
-        coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
-        note=note,
-        files=files_html(report.get("rules") or []),
-        sections=sections,
+        panel=panel_nav(views, files, (_heading(functions[0]) if functions else None) or "Report", back),
+        views=views_html(views),
         foot=foot,
-        rail="".join(panel_html(p, repo) for p in report.get("rail") or []),
     )
     try:
         page_html.encode("utf-8")
