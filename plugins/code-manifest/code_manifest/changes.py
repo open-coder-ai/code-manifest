@@ -13,12 +13,14 @@ from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .ids import git, norm_file
+from .folders import info, left_out_rows
+from .ids import Store, git, git_command, norm_file
 from .text import say
 
 _DATA = Path(__file__).parent / "data"
 _DRIVERS = json.loads((_DATA / "diff_drivers.json").read_text(encoding="utf-8"))
 _SKIP = json.loads((_DATA / "skip_files.json").read_text(encoding="utf-8"))
+EOL_NAMED = 20
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
 
 
@@ -33,11 +35,16 @@ class Changes:
     skipped: list[dict] = field(default_factory=list)
     patch: str = ""
     attributes_changed: bool = False
+    line_endings_only: list[str] = field(default_factory=list)
 
     def warnings(self) -> list[str]:
         found = [say("warn_skipped", **item) for item in self.skipped]
         if self.attributes_changed:
             found.append(say("warn_gitattributes"))
+        if names := self.line_endings_only:
+            more = len(names) - EOL_NAMED
+            listed = ", ".join(names[:EOL_NAMED]) + (f" and {more} more" if more > 0 else "")
+            found.append(say("warn_line_endings", count=len(names), files=listed))
         return found
 
 
@@ -54,11 +61,8 @@ def _blob_is_text(repo: str, oid: str) -> bool | None:
     """True when the blob has no NUL in its first 8000 bytes; None when that side is absent."""
     if set(oid) <= {"0"}:
         return None
-    proc = subprocess.Popen(
-        ["git", "-C", repo, "cat-file", "-p", oid],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
+    cmd, env = git_command(repo, "cat-file", "-p", oid)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     stdout = proc.stdout
     try:
         prefix = stdout.read(8000) if stdout else b""
@@ -83,8 +87,10 @@ def _sizes(repo: str, objects: set[str]) -> dict[str, int]:
     """Read blob sizes in one batch without checking out either revision."""
     if not objects:
         return {}
+    cmd, env = git_command(repo, "cat-file", "--batch-check=%(objectname) %(objectsize)")
     done = subprocess.run(
-        ["git", "-C", repo, "cat-file", "--batch-check=%(objectname) %(objectsize)"],
+        cmd,
+        env=env,
         input="".join(oid + "\n" for oid in objects).encode("ascii"),
         capture_output=True,
         check=False,
@@ -190,6 +196,9 @@ def _collect(result: Changes, file: str, patch: str) -> None:
 def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -> Changes:
     """Use temporary Git attributes for every diff, closing the file before Git reads it on Windows."""
     result = Changes()
+    # A store's index holds the after tree. Git reads .gitattributes from an index it has loaded, which a
+    # comparison with the index does and a comparison of two trees does not.
+    sides = ("--cached", base) if isinstance(repo, Store) else (base, head)
     with TemporaryDirectory() as folder:
         attrs = Path(folder) / "attributes"
         attrs.write_text("".join(f"{p} diff={d}\n" for p, d in _DRIVERS.items()), encoding="utf-8")
@@ -202,8 +211,7 @@ def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -
             "--no-renames",
             "--no-ext-diff",
             "--no-textconv",
-            base,
-            head,
+            *sides,
         )
         files = _select(repo, diff, result)
         for batch, args in _batches(files, bool(result.skipped)):
@@ -223,6 +231,10 @@ def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -
                 except StopIteration as exc:
                     raise InspectionError(f"git diff returned an incomplete patch for {file}.") from exc
                 _collect(result, file, section)
+    if isinstance(repo, Store):
+        record = info(repo)
+        result.skipped += left_out_rows(record)
+        result.line_endings_only = record["line_endings_only"]
     result.regions.sort(
         key=lambda r: (r["file"], min(lines[0][0] for lines in (r["old"], r["new"]) if lines))
     )

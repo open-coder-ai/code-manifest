@@ -271,7 +271,7 @@ def test_save_writes_the_notes_and_ignores_a_drafted_one(sleeper):
     report["flow_notes"] = {"after": {"missing": [], "unlisted": ["invented"]}}
     assert save(out, report, repo, range_) == 0
     stored, page = saved(out)
-    assert "invented" not in json.dumps(stored) and "Conditions not in this picture:" in page.get_text()
+    assert "invented" not in json.dumps(stored) and "Conditions not shown in these steps:" in page.get_text()
 
 
 # ------------------------------------------------------------ pictures

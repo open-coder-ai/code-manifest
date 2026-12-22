@@ -16,6 +16,11 @@ gives no verdict and does not claim to catch every change.
    - `RANGE`: `BASE..HEAD`, the commits the change covers.
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
    for the right path. Never choose another checkout yourself, even one that looks like the same repository.
+   Without git, ask for two folders: the old version and the new one.
+   For two folders (`--before A --after B`, or "compare the folders A and B"), `REPO` is the folder you work
+   in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
+   `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
+   If `launch` prints no prompt, tell the person why and stop.
 2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
    from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
@@ -77,6 +82,7 @@ gives no verdict and does not claim to catch every change.
    At most 3 reader rounds. If notes remain after round 3, show the report and list the remaining notes to
    the person under "Reader notes not resolved". The session itself never edits the report.
 6. Show the person the one-line summary and the path of `report.html`.
+   For two folders, then run `code-manifest finish --repo REPO`, also after a failed run.
 
 ## Limits
 
