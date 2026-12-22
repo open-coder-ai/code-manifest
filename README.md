@@ -1,4 +1,4 @@
-<img src="docs/assets/cover.svg" width="100%" alt="code-manifest cover: the question 'What does this change really do?', the four labels Added, Changed, Removed and Unchanged, and an example explanation of a changed function with its citation.">
+<img src="docs/assets/cover.svg" width="100%" alt="Code manifest cover: the question 'What does this change really do?', the labels Added, Changed, Removed and Behaviour unchanged, and an example entry for a changed function: what it did before, what it does now, and the line that shows it.">
 
 # Code manifest
 

@@ -1,41 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
-  <title id="t">code-manifest: What does this change really do?</title>
-  <desc id="d">Cover for code-manifest, a plugin for coding agents. Headline: What does this change really do? It explains changed functions and regions in plain English. Added, Changed and Removed describe functions. Unchanged refers to behaviour. The example shows the guard function and a citation to m.py, lines 2 and 3.</desc>
+  <title id="t">Code manifest: What does this change really do?</title>
+  <desc id="d">Cover for Code manifest, a plugin for coding agents. Headline: What does this change really do? Four labels: Added, Changed, Removed and Behaviour unchanged. An example entry for the function refund_amount says what it did before, what it does now, and which line shows it.</desc>
   <defs>
     <style>
-      .sans{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
-      .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
+      .sans{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif}
+      .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
     </style>
+    <radialGradient id="night" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 440) scale(1050 264)"><stop offset="0" stop-color="#2c4a84"/><stop offset=".66" stop-color="#101c40"/><stop offset="1" stop-color="#020417"/></radialGradient>
+    <radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 398) scale(448 70)"><stop offset=".04" stop-color="#fff9db"/><stop offset=".16" stop-color="#ffcd83"/><stop offset=".4" stop-color="#b77150" stop-opacity=".4"/><stop offset=".78" stop-color="#b77150" stop-opacity="0"/></radialGradient>
+    <radialGradient id="earth" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 398) scale(653 38)"><stop offset="0" stop-color="#fffbe6"/><stop offset=".1" stop-color="#f4b568"/><stop offset=".27" stop-color="#638fdc"/><stop offset=".52" stop-color="#244276"/><stop offset="1" stop-color="#070f29"/></radialGradient>
+    <filter id="glow" x="-5%" y="-30%" width="110%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="shade" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000817" flood-opacity=".45"/></filter>
   </defs>
-  <rect width="1280" height="440" fill="#111826"/>
-  <rect width="10" height="440" fill="#2dd4bf"/>
-  <text x="64" y="82" class="mono" font-size="15" letter-spacing="3" fill="#2dd4bf" font-weight="600">A PLUGIN FOR CODING AGENTS</text>
-  <text x="64" y="138" class="mono" font-size="30" fill="#e6edf4" font-weight="600">code-manifest</text>
-  <text x="64" y="206" class="sans" font-size="44" font-weight="700" fill="#ffffff">What does this change <tspan fill="#2dd4bf">really do</tspan>?</text>
-  <text x="64" y="252" class="sans" font-size="18" fill="#c3ccd8">Compare what changed code did before with what it does now.</text>
-  <text x="64" y="280" class="sans" font-size="18" fill="#c3ccd8">Follow citations to the code and decide what needs a closer look.</text>
-  <g class="sans" font-size="17" font-weight="600">
-    <rect x="64" y="310" width="112" height="40" rx="12" fill="none" stroke="#6ee7a8" stroke-width="2"/>
-    <circle cx="86" cy="330" r="6" fill="#6ee7a8"/><text x="100" y="336" fill="#6ee7a8">Added</text>
-    <rect x="190" y="310" width="136" height="40" rx="12" fill="none" stroke="#f3c77d" stroke-width="2"/>
-    <circle cx="212" cy="330" r="6" fill="#f3c77d"/><text x="226" y="336" fill="#f3c77d">Changed</text>
-    <rect x="340" y="310" width="140" height="40" rx="12" fill="none" stroke="#f5a39b" stroke-width="2"/>
-    <circle cx="362" cy="330" r="6" fill="#f5a39b"/><text x="376" y="336" fill="#f5a39b">Removed</text>
-    <rect x="494" y="310" width="164" height="40" rx="12" fill="none" stroke="#b9b0ff" stroke-width="2"/>
-    <circle cx="516" cy="330" r="6" fill="#b9b0ff"/><text x="530" y="336" fill="#b9b0ff">Unchanged</text>
-  </g>
-  <text x="64" y="384" class="sans" font-size="14" fill="#8a96a8">Unchanged means the code changed but its behaviour stayed the same.</text>
+  <rect width="1280" height="440" fill="url(#night)"/>
+  <g opacity=".55"><circle cx="51" cy="54" r="1" fill="#fff"/><circle cx="115" cy="121" r="1" fill="#b3ccff"/><circle cx="166" cy="23" r="1" fill="#fff"/><circle cx="243" cy="94" r="1" fill="#b3ccff"/><circle cx="333" cy="38" r="1" fill="#fff"/><circle cx="397" cy="132" r="1" fill="#b3ccff"/><circle cx="486" cy="12" r="1" fill="#fff"/><circle cx="563" cy="74" r="1" fill="#b3ccff"/><circle cx="678" cy="29" r="1" fill="#fff"/><circle cx="742" cy="108" r="1" fill="#b3ccff"/><circle cx="819" cy="45" r="1" fill="#fff"/><circle cx="909" cy="138" r="1" fill="#b3ccff"/><circle cx="973" cy="19" r="1" fill="#fff"/><circle cx="1050" cy="87" r="1" fill="#b3ccff"/><circle cx="1139" cy="32" r="1" fill="#fff"/><circle cx="1216" cy="116" r="1" fill="#b3ccff"/><circle cx="26" cy="210" r="1" fill="#b3ccff"/><circle cx="614" cy="176" r="1" fill="#fff"/><circle cx="717" cy="232" r="1" fill="#b3ccff"/><circle cx="781" cy="196" r="1" fill="#fff"/><circle cx="1242" cy="214" r="1" fill="#fff"/><circle cx="666" cy="300" r="1" fill="#b3ccff"/><circle cx="13" cy="316" r="1" fill="#fff"/><circle cx="1254" cy="302" r="1" fill="#b3ccff"/></g>
+  <rect width="1280" height="440" fill="url(#sun)"/>
+  <ellipse cx="640" cy="486" rx="1088" ry="90" fill="#7ab4ff" filter="url(#glow)" opacity=".9"/>
+  <ellipse cx="640" cy="488" rx="1088" ry="90" fill="url(#earth)" stroke="#fff" stroke-width="1.6"/>
+  <rect x="64" y="44" width="38" height="38" rx="10" fill="#0d1626" stroke="#8a7440" stroke-width="1.2"/>
+  <g fill="none" stroke="#e6c374" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M75 58l-4.5 5 4.5 5"/><path d="M91 58l4.5 5-4.5 5"/><path d="M83 58.6l4.4 4.4-4.4 4.4-4.4-4.4z"/></g>
+  <text x="114" y="70" class="sans" font-size="23" font-weight="700" letter-spacing="-.5" fill="#fff">Code manifest</text>
+  <text x="64" y="122" class="mono" font-size="15" fill="#ffdf99">A plugin for coding agents</text>
+  <text class="sans" font-size="54" font-weight="700" letter-spacing="-1.6" fill="#fff"><tspan x="64" y="180">What does this change</tspan><tspan x="64" y="238" fill="#ffdf99">really do?</tspan></text>
+  <text class="sans" font-size="18" fill="#e3ebff"><tspan x="64" y="273">What the code did before, what it does now,</tspan><tspan x="64" y="297">and the lines that show it.</tspan></text>
+  <g class="sans" font-size="16" font-weight="700"><rect x="64" y="322" width="88" height="34" rx="17" fill="#15352a"/><text x="108" y="345" text-anchor="middle" fill="#9fe3c4">Added</text><rect x="164" y="322" width="108" height="34" rx="17" fill="#3a2d17"/><text x="218" y="345" text-anchor="middle" fill="#f1cf9b">Changed</text><rect x="284" y="322" width="110" height="34" rx="17" fill="#3d1f1d"/><text x="339" y="345" text-anchor="middle" fill="#f4b9b2">Removed</text><rect x="406" y="322" width="194" height="34" rx="17" fill="#1d2944"/><text x="503" y="345" text-anchor="middle" fill="#d0dcf2">Behaviour unchanged</text></g>
+  <g class="sans" filter="url(#shade)"><rect x="764" y="44" width="452" height="336" rx="19" fill="#fff"/></g>
   <g class="sans">
-    <rect x="800" y="70" width="416" height="300" rx="18" fill="#182233" stroke="#2c3a50" stroke-width="2"/>
-    <text x="828" y="112" font-size="18" font-weight="600" fill="#ffffff">Example: guard (m.py)</text>
-    <rect x="824" y="132" width="368" height="64" rx="10" fill="#3a3220"/>
-    <text x="844" y="158" font-size="14" font-weight="700" fill="#f3c77d">Changed</text>
-    <text x="844" y="182" font-size="13.5" fill="#e6edf4">Redirects when user.is_anonymous is true</text>
-    <rect x="824" y="206" width="368" height="64" rx="10" fill="#1d3a36"/>
-    <text x="844" y="232" font-size="14" font-weight="700" fill="#ffffff">Before</text>
-    <text x="844" y="256" font-size="13.5" fill="#c3ccd8">Redirected when user.is_authenticated was false</text>
-    <rect x="824" y="280" width="368" height="64" rx="10" fill="#1d3a36"/>
-    <text x="844" y="306" font-size="14" font-weight="700" fill="#ffffff">Cited at</text>
-    <text x="844" y="330" class="mono" font-size="13.5" fill="#2dd4bf">m.py:2–3</text>
+    <rect x="790" y="68" width="88" height="28" rx="14" fill="#fff1d4"/><text x="834" y="87" text-anchor="middle" font-size="15" font-weight="700" fill="#714300">Changed</text>
+    <text x="790" y="130" font-size="26" font-weight="700" letter-spacing="-.5" fill="#0d1626">refund_amount</text>
+    <rect x="790" y="148" width="400" height="76" rx="14" fill="#eef2fa"/><text x="808" y="174" font-size="13" font-weight="700" letter-spacing="1" fill="#475777">BEFORE</text>
+    <text x="808" y="201" font-size="16.5" fill="#0d1626">Added the store credit to the requested amount.</text>
+    <rect x="790" y="236" width="400" height="76" rx="14" fill="#e6f5ee"/><text x="808" y="262" font-size="13" font-weight="700" letter-spacing="1" fill="#1e654b">NOW</text>
+    <text x="808" y="289" font-size="16.5" fill="#0d1626">Subtracts the store credit from that amount.</text>
+    <text x="790" y="348" font-size="15" fill="#475777">Shown by</text><rect x="862" y="331" width="122" height="25" rx="6" fill="#eef2fa"/><text x="923" y="348.5" text-anchor="middle" class="mono" font-size="14" fill="#2b4a80">amounts.py:41</text>
   </g>
 </svg>
