@@ -18,7 +18,7 @@ Code manifest is a reading aid. It does not sandbox the code it reads, and a wro
 security report unless it hides a security-relevant change in a way the tool promises not to.
 
 On a project you do not trust: the launchers and the floor do not load Python files from the folder they run
-in, and do not start a `git` that lies in the project.
+in, and do not start a `git` that lies in the project. That `git` is not let fetch anything for the project.
 
 ## Supported versions
 
