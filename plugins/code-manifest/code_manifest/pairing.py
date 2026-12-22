@@ -1,0 +1,215 @@
+"""Which old and new lines of code are one thing: conditions rewritten, and code that is still there."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+_DATA = json.loads((Path(__file__).parent / "data" / "pairing.json").read_text(encoding="utf-8"))
+_TOKEN = re.compile(_DATA["token"])
+_NAME = re.compile(r"[^\W\d]\w*\Z")
+_NUMBER = re.compile(r"\d[\w.]*\Z")
+_WORDS = set(_DATA["not_names"])
+_LEADING = set(_DATA["leading"])
+_JOINS = set(_DATA["joins"])
+_COMPARES = set(_DATA["compares"])
+_NOTS = {"not", "!"}
+_OPEN, _CLOSE = {"(", "[", "{"}, {")", "]", "}"}
+
+
+def tokens(text: str) -> list[str]:
+    """The text as code words and marks, so that white space makes no difference."""
+    return _TOKEN.findall(text)
+
+
+def _names(part: list[str]) -> set[str]:
+    return {t for t in part if _NAME.match(t) and t not in _WORDS}
+
+
+def expression(condition: str) -> list[str]:
+    """A quoted condition without the keyword before it and the colon or brace after it."""
+    found = tokens(condition)
+    while found and found[0] in _LEADING:
+        found = found[1:]
+    while found and found[-1] in (":", "{", "then", "do"):
+        found = found[:-1]
+    return found
+
+
+def _depths(part: list[str]) -> list[int]:
+    """Each token's depth in brackets."""
+    depth, out = 0, []
+    for t in part:
+        depth -= t in _CLOSE
+        out.append(depth)
+        depth += t in _OPEN
+    return out
+
+
+def _unwrap(part: list[str]) -> list[str]:
+    """The part without brackets that hold all of it."""
+    while len(part) > 1 and part[0] == "(" and part[-1] == ")" and min(_depths(part)[1:-1], default=1) > 0:
+        part = part[1:-1]
+    return part
+
+
+def clauses(part: list[str]) -> list[tuple[str, ...]]:
+    """The checks an expression joins with and, or; of a choice ("a ? b : c"), the checks of a."""
+    part = _unwrap(part)
+    depths = _depths(part)
+    if choice := [i for i, t in enumerate(part) if t == "?" and depths[i] == 0]:
+        part = part[: choice[0]]
+        depths = depths[: choice[0]]
+    cuts = [i for i, t in enumerate(part) if t in _JOINS and depths[i] == 0]
+    if not cuts:
+        part = _unwrap(part)
+        return (
+            clauses(part)
+            if any(t in _JOINS for t, d in zip(part, _depths(part), strict=True) if not d)
+            else [tuple(part)]
+        )
+    out = []
+    for lo, hi in zip([-1, *cuts], [*cuts, len(part)], strict=True):
+        out += clauses(part[lo + 1 : hi])
+    return out
+
+
+def _bare(clause: tuple) -> list[str]:
+    """A check without a "not" in front of it."""
+    part = _unwrap(list(clause))
+    while part and part[0] in _NOTS:
+        part = _unwrap(part[1:])
+    return part
+
+
+def _split(part: list[str]) -> tuple[list[str], str, list[str]]:
+    """(left, comparison, right) of a check; the comparison is empty when it has none."""
+    depths = _depths(part)
+    for i, t in enumerate(part):
+        if depths[i] == 0 and t in _COMPARES:
+            end = i + 1
+            while end < len(part) and part[end] in ("not", "in"):
+                end += 1
+            return part[:i], " ".join(part[i:end]), part[end:]
+    return part, "", []
+
+
+def _extends(old: list[str], new: list[str]) -> bool:
+    """True when new is old with more inside it: a wrapper or an owner added, the same last name kept."""
+    old_names = [t for t in old if _NAME.match(t) and t not in _WORDS]
+    new_names = [t for t in new if _NAME.match(t) and t not in _WORDS]
+    if not old_names or not new_names or old_names[-1] != new_names[-1]:
+        return False
+    rest = iter(new)
+    return all(t in rest for t in old)
+
+
+def _called(old: list[str], new: list[str]) -> bool:
+    """True when new is old with one call of no argument on it, as name.lower() is of name."""
+    return len(new) == len(old) + 4 and new[: len(old)] == old and new[-4::2] == [".", "("] and new[-1] == ")"
+
+
+def _same_check(a: tuple, b: tuple) -> bool:
+    """True when two checks are one check written again: negated, its bound moved, or its value wrapped."""
+    old, new = _bare(a), _bare(b)
+    if not _names(old) or not _names(new):
+        return False
+    if old == new:
+        return True
+    (left, op, right), (left2, op2, right2) = _split(old), _split(new)
+    if op and op2:
+        if left == left2 and right == right2:
+            return True
+        if op == op2 and left == left2:
+            return all(_NUMBER.match(t) for t in (*right, *right2))
+        same = right == right2 and op == op2
+        return same and any(_extends(a, b) or _called(a, b) for a, b in ((left, left2), (left2, left)))
+    return not op and not op2 and (_extends(old, new) or _extends(new, old))
+
+
+def rewritten(old: str, new: str) -> bool:
+    """True when a gone condition and a new one are one condition, narrowed, widened or written again."""
+    a, b = clauses(expression(old)), clauses(expression(new))
+    small, large = (a, b) if len(a) <= len(b) else (b, a)
+    if not any(_names(list(c)) for c in small):
+        return False
+    have = [tuple(_unwrap(list(c))) for c in large]
+    if all(tuple(_unwrap(list(c))) in have for c in small):
+        return True
+    shared = sum(1 for c in small if tuple(_unwrap(list(c))) in have)
+    if shared >= 2 and 3 * shared >= 2 * len(large):
+        return True
+    return all(any(_same_check(c, d) for d in large) for c in small) and len(small) == len(large)
+
+
+def _one_change(old: dict, new: dict) -> bool:
+    """True when the two may be one row. Two checks that both stand in both versions are not one change."""
+    if old.get("found") and new.get("found"):
+        return False
+    return rewritten(*(d.get("expanded") or d.get("condition") or "" for d in (old, new)))
+
+
+def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], list, list]:
+    """(rows, only gone, only new); a row is (gone conditions, new conditions) that are one change.
+
+    Each gone condition takes the first free new one; one left over joins a row that absorbed or split it.
+    """
+    rows: list[tuple[list, list]] = []
+    taken: set[int] = set()
+    left = []
+    for d in gone:
+        match = next((n for n in new if id(n) not in taken and _one_change(d, n)), None)
+        if match is None:
+            left.append(d)
+        else:
+            taken.add(id(match))
+            rows.append(([d], [match]))
+    only_gone = []
+    for d in left:
+        row = next((r for r in rows if _one_change(d, r[1][0])), None)
+        row[0].append(d) if row else only_gone.append(d)
+    only_new = []
+    for n in (n for n in new if id(n) not in taken):
+        row = next((r for r in rows if _one_change(r[0][0], n)), None)
+        row[1].append(n) if row else only_new.append(n)
+    return rows, only_gone, only_new
+
+
+def code_lines(text: str) -> list[list[str]]:
+    """Each line's tokens; a line that is only a comment has none."""
+    marks = tuple(_DATA["comment_starts"])
+    return [[] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines()]
+
+
+def places(lines: list[list[str]], part: list[str]) -> list[int]:
+    """The line (from 1) of each place the tokens of part stand, whatever the white space and line breaks."""
+    if not part:
+        return []
+    flat = [(t, n) for n, line in enumerate(lines, 1) for t in line]
+    words = [t for t, _ in flat]
+    size = len(part)
+    return [flat[i][1] for i, t in enumerate(words) if t == part[0] and words[i : i + size] == part]
+
+
+def still_at(part: list[str], there: list[list[str]], here: list[list[str]]) -> int | None:
+    """Where the other version of the file holds part, when it holds it as often as this one or more."""
+    if not _names(part) and len(part) < 3:
+        return None
+    count = len(places(here, part))
+    found = places(there, part)
+    return found[0] if count and len(found) >= count else None
+
+
+_ALIAS = re.compile(_DATA["alias"])
+
+
+def expanded(condition: str, around: list[str]) -> str | None:
+    """The condition with each local name it uses put back to what the lines before give it."""
+    values = {}
+    for line in around:
+        if found := _ALIAS.match(line):
+            values[found[1]] = found[2]
+    part = tokens(condition)
+    out = [values[t] if t in values and part[i - 1 : i] != ["."] else t for i, t in enumerate(part)]
+    return " ".join(out) if out != part else None

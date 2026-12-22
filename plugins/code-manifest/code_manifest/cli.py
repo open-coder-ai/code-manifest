@@ -18,6 +18,7 @@ from .cite import (
     flow_hints,
     flow_notes,
     plain_location_problems,
+    reworded_hints,
     unchanged_steps,
     unchanged_warnings,
 )
@@ -35,6 +36,7 @@ from .render import (
 )
 from .schema_check import schema_errors
 from .text import say
+from .truth import mark, strip_floor_fields
 from .words import scan
 
 SCHEMA = json.loads((Path(__file__).parent / "report_schema.json").read_text(encoding="utf-8"))
@@ -360,9 +362,13 @@ LABELS = {"changed": "Changed", "new": "Added", "missing": "Removed"}
 def counts(report: dict) -> list[dict]:
     """The count tiles: how many entries are changed, added or removed."""
     rules = report.get("rules") or []
-    return [
-        {"label": LABELS[s], "value": n} for s in LABELS if (n := sum(1 for r in rules if r["status"] == s))
+    renamed = [r for r in rules if "renamed" in r]
+    found = [
+        {"label": LABELS[s], "value": n}
+        for s in LABELS
+        if (n := sum(1 for r in rules if r["status"] == s and "renamed" not in r))
     ]
+    return found + ([{"label": "Renamed", "value": len(renamed)}] if renamed else [])
 
 
 def write_report(path: Path, report: dict) -> None:
@@ -446,6 +452,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     base, head = (resolve(where, r) for r in (base_rev, head_rev))
     pinned = base + ".." + head
     report = assign_ids(draft)
+    strip_floor_fields(report)
     if record:
         report.pop("repo", None)
         _drop_links(report)
@@ -475,11 +482,12 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if flow is not None and shaped and not schema_problems({**report, "flow": flow}):
         # Warnings only: they ask for another try but never cost the report its diagram.
         marked = unchanged_warnings(flow, unchanged_steps(flow, where, base, head, changes))
-        hints = flow_hints(flow)
+        hints = flow_hints(flow) + reworded_hints(flow, where)
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
     failed, refused = _failed_flow_tries(tries_file, key)
     retry = bool(flow_found or marked) and failed + 1 < FLOW_TRIES
     if not problems:
+        mark(report, where, base, head, changes)
         # A diagram that fails, or is withdrawn after failing, never holds the report back.
         if flow_found or (flow is None and refused):
             report["flow_omitted"] = True
@@ -576,9 +584,14 @@ def usage(out: str, measured: dict) -> int:
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    report.setdefault("run", {"id": "unmeasured"})["usage"] = {
-        k: v for k, v in measured.items() if v is not None
-    }
+    run = report.setdefault("run", {"id": "unmeasured"})
+    given = {k: v for k, v in measured.items() if v is not None}
+    if prior := run.get("usage"):
+        # Every turn is added up; a figure one turn did not give is left out, not understated.
+        given = {k: prior[k] + v for k, v in given.items() if k in prior} | {
+            "turns": prior.get("turns", 1) + 1
+        }
+    run["usage"] = given
     if problems := schema_problems(report):
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -757,7 +770,13 @@ def _dispatch(a: argparse.Namespace) -> int:
         if bad := draft_problem(a.source, a.repo):
             print(bad, file=sys.stderr)
             return 1
-        return save(a.out, json.loads(Path(a.source).read_text(encoding="utf-8")), a.repo, a.range)
+        try:
+            draft = json.loads(Path(a.source).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            reason = exc.strerror if isinstance(exc, OSError) else " ".join(str(exc).split())
+            print(say("draft_unreadable", path=a.source, reason=reason), file=sys.stderr)
+            return 1
+        return save(a.out, draft, a.repo, a.range)
     elif a.cmd == "usage":
         keys = ("total_tokens", "tool_uses", "duration_ms", "cost_usd")
         return usage(a.out, {k: getattr(a, k) for k in keys})

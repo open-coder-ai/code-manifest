@@ -13,7 +13,7 @@
  "regions": [
   {
    "file": "notes.txt",
-   "name": "one",
+   "name": "line 2",
    "change": "changed",
    "language": null,
    "old": [

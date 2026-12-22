@@ -64,6 +64,9 @@ not "reads 8000 bytes from a Popen pipe".
 
 Use the pattern "When <trigger>, it now <does X>. Before, it <did Y>." for each behaviour change.
 
+When the change fixes something that failed, was slow or was refused, say what happened before for a user
+(import error, seconds, dead link).
+
 - `title`: an action of at most 8 words.
 - `summary`: one sentence, at most 25 words.
 - `explanation`: at most 2 sentences, about 40 words.

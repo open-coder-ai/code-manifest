@@ -54,7 +54,7 @@ gives no verdict and does not claim to catch every change.
    `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/report.html`; no separate render step is needed.
    A report of more than 150 rules (one per changed function or region) is split: `report.html` is an index and
    each file, or each `area`, has its own `report-*.html`.
-   If the explainer's result reports its token use, tool calls or time, record them, each as its own command:
+   Each time an explainer result reports token use, tool calls or time, record them as their own command:
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.

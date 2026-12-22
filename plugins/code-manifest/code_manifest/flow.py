@@ -57,14 +57,15 @@ def _opcodes(a: list, b: list) -> list:
     return SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
 
 
-def marks(before: list[dict], after: list[dict]) -> tuple[list[str], list[str]]:
-    """A mark per step: "" unchanged, "Changes"/"Changed", or "Gone"/"New".
+def _aligned(before: list[dict], after: list[dict]) -> tuple[list[str], list[str], dict[int, int]]:
+    """A mark per step, and which after step each before step is lined up with.
 
     Identical steps are lined up first, so a repeated (from, to) pair cannot shift them; the gaps between
     them are then lined up on (from, to).
     """
     old = ["Gone"] * len(before)
     new = ["New"] * len(after)
+    partners: dict[int, int] = {}
 
     def full(step: dict) -> tuple:
         return step["from"], step["to"], step["text"], step.get("when") or ""
@@ -73,6 +74,7 @@ def marks(before: list[dict], after: list[dict]) -> tuple[list[str], list[str]]:
         if tag == "equal":
             old[i1:i2] = [""] * (i2 - i1)
             new[j1:j2] = [""] * (j2 - j1)
+            partners.update(zip(range(i1, i2), range(j1, j2), strict=True))
             continue
         pairs = [(s["from"], s["to"]) for s in before[i1:i2]], [(s["from"], s["to"]) for s in after[j1:j2]]
         for inner, a1, a2, b1, _ in _opcodes(*pairs):
@@ -80,7 +82,86 @@ def marks(before: list[dict], after: list[dict]) -> tuple[list[str], list[str]]:
                 for k in range(a2 - a1):
                     old[i1 + a1 + k] = "Changes"
                     new[j1 + b1 + k] = "Changed"
+                    partners[i1 + a1 + k] = j1 + b1 + k
+    return old, new, partners
+
+
+def _words(step: dict) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]{3,}", step["text"].lower()) if w not in _FLOW["plain_filler"]}
+
+
+def _alike(a: dict, b: dict, lines_a: tuple, lines_b: tuple) -> bool:
+    """True when two steps to one outside lane are about one thing: half their words, or most cited code."""
+    words = _words(a), _words(b)
+    if min(map(len, words)) and 2 * len(words[0] & words[1]) >= min(map(len, words)):
+        return True
+    return SequenceMatcher(None, lines_a, lines_b, autojunk=False).ratio() >= 0.6
+
+
+def marks(
+    before: list[dict], after: list[dict], cited: tuple[list[tuple], list[tuple]] | None = None
+) -> tuple[list[str], list[str]]:
+    """A mark per step: "" unchanged, "Changes"/"Changed", "Moved", or "Gone"/"New".
+
+    cited holds, per step of each side, the code of its cited lines. A step with the same ends and the same
+    code on both sides is not new or gone, whatever its words: it is unmarked or Moved.
+    """
+    old, new, partners = _aligned(before, after)
+    if cited is None:
+        return old, new
+    for i, j in same_code(before, after, cited):
+        if not old[i] and not new[j]:
+            continue
+        # Whatever was lined up with either step goes back to being gone or new.
+        for a, b in list(partners.items()):
+            if a == i or b == j:
+                del partners[a]
+                old[a], new[b] = "Gone", "New"
+        if (before[i].get("when") or "") != (after[j].get("when") or ""):
+            old[i], new[j] = "Changes", "Changed"
+        elif partners_order(partners, i, j):
+            old[i], new[j] = "", ""
+        else:
+            old[i], new[j] = "Moved", "Moved"
+        partners[i] = j
+    for i, j in list(partners.items()):
+        weak = before[i]["to"] in _FLOW["outside_lanes"]
+        other = cited[0][i] != cited[1][j]
+        if (
+            old[i] == "Changes"
+            and weak
+            and other
+            and not _alike(before[i], after[j], cited[0][i], cited[1][j])
+        ):
+            old[i], new[j] = "Gone", "New"
     return old, new
+
+
+def partners_order(partners: dict[int, int], i: int, j: int) -> bool:
+    """True when pairing i with j crosses none of the pairs already made."""
+    return all((a < i) == (b < j) for a, b in partners.items() if a != i and b != j)
+
+
+def same_code(before: list[dict], after: list[dict], cited: tuple[list, list]) -> list[tuple[int, int]]:
+    """Pairs of steps with the same ends and the same cited code, identical steps first, then in order."""
+    pairs, taken = [], set()
+    for whole in (True, False):
+        for i, a in enumerate(before):
+            if any(i == done for done, _ in pairs):
+                continue
+            for j, b in enumerate(after):
+                if j in taken or (a["from"], a["to"]) != (b["from"], b["to"]) or not cited[0][i]:
+                    continue
+                said = (a["text"], a.get("when") or "") == (b["text"], b.get("when") or "")
+                if cited[0][i] == cited[1][j] and (said or not whole):
+                    pairs.append((i, j))
+                    taken.add(j)
+                    break
+    return sorted(pairs, key=lambda p: (not _said_alike(before[p[0]], after[p[1]]), p))
+
+
+def _said_alike(a: dict, b: dict) -> bool:
+    return (a["text"], a.get("when") or "") == (b["text"], b.get("when") or "")
 
 
 def lane_order(before: list[dict], after: list[dict]) -> list[str]:

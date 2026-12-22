@@ -1,0 +1,440 @@
+"""Labels say no more than the diff shows: one group of tests for each fault seen in runs of 0.4.12."""
+
+import json
+
+import pytest
+from bs4 import BeautifulSoup
+from test_floor import git, run_dir, save
+from test_regions import citation, commit_pair, decision, draft, floor, rule
+
+from code_manifest import cli
+from code_manifest.pairing import rewritten
+from code_manifest.render import render
+
+
+def saved(path, proposal, base, head):
+    """Save a draft and return the report."""
+    assert save(path, proposal, base, head) in (0, 1)
+    return json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
+
+
+def page_of(report):
+    return BeautifulSoup(render(report), "html.parser")
+
+
+def front(report):
+    box = page_of(report).select_one(".gold")
+    return box.get_text(" ", strip=True) if box else ""
+
+
+def chips(report, n=0):
+    """(chip, text) of each row of an entry."""
+    entry = page_of(report).select("section.entry")[n]
+    rows = entry.select(".rows > li")
+    return [(li.find("span").get_text(strip=True), li.get_text(" ", strip=True)) for li in rows]
+
+
+def entry(name, file, before=(), after=(), **more):
+    body = {
+        "decisions": list(after),
+        "before": {"explanation": {"text": "Did it."}, "decisions": list(before)},
+    }
+    return rule(f"{name} ({file})", **{**body, **more})
+
+
+# 1. A narrowed or rewritten condition
+
+SAME_CONDITION = [
+    ("strict is True", "strict is True and use_default"),
+    ("label.isBlank()", "label.isBlank() && !looksLikeLink(node.value())"),
+    ("tag.nset", "(wanted && tag.nset) || (!wanted && tag.pset)"),
+    ('hit ? path : ""', 'hit && !isLink(path) ? path : ""'),
+    ("limit >= 5", "limit > 5"),
+    ("retries < 3", "retries < 5"),
+    ("ready", "!ready"),
+    ('kind == "admin"', 'kind.lower() == "admin"'),
+    ("port > 0", "config.port > 0"),
+    ("first || second", "second || first"),
+]
+OTHER_CONDITION = [
+    ("user.active", "user.admin"),
+    ("port == 0", "port > 65535"),
+    ("len(items) == 0", "len(extra) == 0"),
+    ("count > 10", "count < 0"),
+    ("err != nil && a", "err != nil && b"),
+    ('mode == "fast"', 'mode == "debug"'),
+    ("user", "user.admin"),
+    ("token is None", "token in seen"),
+    ("items.isEmpty()", "users.isEmpty()"),
+]
+
+
+@pytest.mark.parametrize(("old", "new"), SAME_CONDITION)
+def test_one_condition_written_again_is_paired(old, new):
+    assert rewritten(old, new)
+
+
+@pytest.mark.parametrize(("old", "new"), OTHER_CONDITION)
+def test_two_checks_that_share_a_name_are_not_paired(old, new):
+    assert not rewritten(old, new)
+
+
+def test_a_narrowed_condition_is_one_changed_row_and_not_in_the_front_box(tmp_path):
+    before = "def pick(verify):\n    if verify is True:\n        return 1\n"
+    after = before.replace("verify is True:", "verify is True and use_default:")
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+    old = decision(citation("m.py", base, 2, "pick"), "if verify is True:")
+    new = decision(citation("m.py", head, 2, "pick"), "if verify is True and use_default:")
+    report = saved(tmp_path, draft(entry("pick", "m.py", [old], [new])), base, head)
+    [(chip, text)] = chips(report)
+    assert chip == "Changed" and "Was" in text and "and use_default" in text
+    assert "removed" not in front(report)
+
+
+GO_CHECKS = """package flags
+
+func Store(f *Flag, val string) error {
+	if f.pending {
+		reset(f)
+	}
+	if err := f.value.Set(val); err != nil {
+		return err
+	}
+	if f.gone {
+		return nil
+	}
+	return nil
+}
+"""
+GO_MOVED = """package flags
+
+func Store(f *Flag, val string) error {
+	if f.pending {
+		reset(f)
+	} else {
+		if err := f.value.Set(val); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+"""
+
+
+def test_a_condition_still_in_the_file_is_not_gone_and_a_removed_one_is_said(tmp_path):
+    base, head = commit_pair(tmp_path, {"flags.go": GO_CHECKS}, {"flags.go": GO_MOVED})
+    old = [
+        decision(citation("flags.go", base, 7), "if err := f.value.Set(val); err != nil {"),
+        decision(citation("flags.go", base, 10), "if f.gone {"),
+    ]
+    report = saved(tmp_path, draft(entry("Store", "flags.go", old)), base, head)
+    assert sorted(chip for chip, _ in chips(report)) == ["Gone", "Still there"]
+    assert front(report).count("This check was removed") == 1 and "f.gone" in front(report)
+    assert "Set(val)" not in front(report)
+
+
+def test_an_outcome_whose_lines_both_versions_hold_is_not_new(tmp_path):
+    step = "      - run: echo $SECRET | docker login --password-stdin\n"
+    before = "jobs:\n  release:\n    steps:\n" + step + "      - run: make publish\n"
+    after = "jobs:\n  release:\n    steps:\n" + step + "      - run: tool release\n"
+    base, head = commit_pair(tmp_path, {"release.yml": before}, {"release.yml": after})
+    body = rule(
+        "jobs.release.steps (release.yml)",
+        outcomes=[
+            {"operation": "send", "target": "the password", "citation": citation("release.yml", head, 4)}
+        ],
+        before={
+            "explanation": {"text": "Built."},
+            "outcomes": [
+                {"operation": "run", "target": "make", "citation": citation("release.yml", base, 5)}
+            ],
+        },
+    )
+    report = saved(tmp_path, draft(body), base, head)
+    assert "the password" not in front(report)
+    assert ("Was there" in [c for c, _ in chips(report)]) and ("New" not in [c for c, _ in chips(report)])
+
+
+# 2. A region is named by a definition line, else by its lines
+
+ADDED_FUNCTION = {
+    "a.go": (
+        "package a\n\nfunc Old() int {\n\treturn 1\n}\n",
+        "\nfunc Fresh() int {\n\treturn 2\n}\n",
+        "Fresh",
+    ),
+    "A.java": (
+        "class Box {\n  int old() {\n    return 1;\n  }\n}\n",
+        "class Box {\n  int old() {\n    return 1;\n  }\n\n  /** Doc. */\n  int fresh() {\n    return 2;\n  }\n}\n",
+        "Box.fresh",
+    ),
+    "A.cs": (
+        "class Box\n{\n    public int Old()\n    {\n        return 1;\n    }\n}\n",
+        (
+            "class Box\n{\n    public int Old()\n    {\n        return 1;\n    }\n\n"
+            "    public async Task<int> Fresh(int a)\n    {\n        return a;\n    }\n}\n"
+        ),
+        "Box.Fresh",
+    ),
+    "a.js": ("function old() {\n  return 1;\n}\n", "\nconst fresh = (a) => {\n  return a;\n};\n", "fresh"),
+    "a.ts": (
+        "class Box {\n  old(): number {\n    return 1;\n  }\n}\n",
+        "class Box {\n  old(): number {\n    return 1;\n  }\n\n  fresh(a: string): string {\n    return a;\n  }\n}\n",
+        "Box.fresh",
+    ),
+    "a.rs": (
+        "fn old() -> u8 {\n    1\n}\n",
+        "\npub(crate) fn fresh<'a>(a: &'a str) -> &'a str {\n    a\n}\n",
+        "fresh",
+    ),
+    "Dockerfile": (
+        "FROM golang:1 AS build\nRUN make\n",
+        "\nFROM alpine:3 AS run\nRUN apk add git\n",
+        "stage run",
+    ),
+    "ci.yml": (
+        "jobs:\n  test:\n    runs-on: x\n",
+        "jobs:\n  test:\n    runs-on: x\n  ship:\n    runs-on: x\n",
+        "jobs.ship",
+    ),
+}
+
+
+@pytest.mark.parametrize("file", ADDED_FUNCTION)
+def test_a_region_takes_the_name_of_the_definition_it_adds(tmp_path, capsys, file):
+    before, after, name = ADDED_FUNCTION[file]
+    after = before + after if after.startswith("\n") else after
+    base, head = commit_pair(tmp_path, {file: before}, {file: after})
+    [region] = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
+    assert (region["name"], region["change"]) == (name, "added")
+
+
+def test_a_change_inside_a_body_is_that_definition_and_outside_it_is_its_lines(tmp_path, capsys):
+    body = "".join(f"\tx{n} := {n}\n" for n in range(20))
+    before = 'package a\n\nimport "os"\n\n' + "// pad\n" * 12 + "func Work() {\n" + body + "}\n"
+    after = before.replace('import "os"', 'import "io"').replace("x15 := 15", "x15 := 0")
+    base, head = commit_pair(tmp_path, {"a.go": before}, {"a.go": after})
+    regions = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
+    assert [(r["name"], r["change"]) for r in regions] == [("line 3", "changed"), ("Work", "changed")]
+
+
+def test_an_entry_called_added_for_a_name_the_old_file_has_is_changed(tmp_path):
+    before = "package a\n\nfunc Join(a string) string {\n\treturn a\n}\n"
+    base, head = commit_pair(tmp_path, {"a.go": before}, {"a.go": before.replace("return a", "return a + a")})
+    body = rule(
+        "Join (a.go)",
+        status="new",
+        status_label="Added",
+        outcomes=[{"operation": "return", "target": "a", "citation": citation("a.go", head, 4)}],
+    )
+    report = saved(tmp_path, draft(body), base, head)
+    assert report["rules"][0]["status"] == "changed" and report["counts"] == [
+        {"label": "Changed", "value": 1}
+    ]
+
+
+# 3. Removed code that is no function, and renamed files
+
+
+@pytest.mark.parametrize(
+    ("file", "before", "after", "name", "said"),
+    [
+        (
+            "a.py",
+            "import os\n\ndef f():\n    return 1\n",
+            "def f():\n    return 1\n",
+            "import os",
+            "Code removed.",
+        ),
+        ("Dockerfile", "FROM a AS one\nRUN x\nFROM b\n", "FROM b\n", "stage one", "Code removed."),
+        (
+            "a.py",
+            "def f():\n    return 1\n\ndef g():\n    return 2\n",
+            "def g():\n    return 2\n",
+            "f",
+            "Function removed.",
+        ),
+    ],
+)
+def test_only_a_function_is_a_removed_function(tmp_path, file, before, after, name, said):
+    base, head = commit_pair(tmp_path, {file: before}, {file: after})
+    body = rule(f"{name} ({file})", status="missing", before={"explanation": {"text": "Was."}})
+    assert said in front(saved(tmp_path, draft(body), base, head))
+
+
+def test_a_renamed_file_says_so(tmp_path, capsys):
+    text = "".join(f"RUN step-{n}\n" for n in range(9))
+    base, head = commit_pair(tmp_path, {"old.Dockerfile": "FROM a\n" + text}, {"keep.txt": "k\n"})
+    git(tmp_path, "mv", "old.Dockerfile", "new.Dockerfile")
+    (tmp_path / "new.Dockerfile").write_text("FROM b\n" + text)
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "rename")
+    base, head = head, git(tmp_path, "rev-parse", "HEAD")
+    regions = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
+    assert {(r["file"], r.get("renamed_from"), r.get("renamed_to")) for r in regions} == {
+        ("new.Dockerfile", "old.Dockerfile", None),
+        ("old.Dockerfile", None, "new.Dockerfile"),
+    }
+    rules = [
+        rule("FROM b (new.Dockerfile)", status="new", status_label="Added"),
+        rule("FROM a (old.Dockerfile)", status="missing", status_label="Removed"),
+    ]
+    report = saved(tmp_path, draft(*rules), base, head)
+    tags = [t.get_text() for t in page_of(report).select("section.entry .tg")]
+    assert sorted(tags) == ["Renamed from old.Dockerfile", "Renamed to new.Dockerfile"]
+    assert report["counts"] == [{"label": "Renamed", "value": 2}]
+    assert "removed" not in front(report).lower()
+
+
+# 4. A step that runs the same code on both sides
+
+WORK = "def run(n):\n    drop(n)\n    read(n)\n    return n\n"
+WORK_AFTER = "def run(n):\n    read(n)\n    drop(n)\n    return n\n"
+
+
+def steps(commit, *found):
+    return [
+        {"from": "run", "to": to, "text": text, "citation": citation("m.py", commit, line)}
+        for to, text, line in found
+    ]
+
+
+def test_a_moved_call_is_not_gone_and_new_whatever_its_words(tmp_path, capsys):
+    base, head = commit_pair(tmp_path, {"m.py": WORK}, {"m.py": WORK_AFTER})
+    proposal = draft(rule("run (m.py)"))
+    proposal["flow"] = {
+        "trigger": "When it runs.",
+        "before": steps(base, ("drop", "drop the count before reading", 2), ("read", "read it", 3)),
+        "after": steps(head, ("read", "read it", 2), ("drop", "drop the count after reading", 3)),
+    }
+    assert save(tmp_path, proposal, base, head) in (0, 1)
+    said = capsys.readouterr()
+    print(said.out, said.err)
+    assert "run the same lines in other words" in said.err
+    report = json.loads((run_dir(tmp_path) / "report.json").read_text(encoding="utf-8"))
+    marks = [m.get_text() for m in page_of(report).select("section.flow li b, section.flow .fl-mark")]
+    assert "Gone" not in " ".join(marks) and "New" not in " ".join(marks)
+    assert "Moved" in page_of(report).get_text()
+
+
+# 5. The footer adds every turn up
+
+
+def test_the_footer_adds_the_turns_up(tmp_path):
+    base, head = commit_pair(tmp_path, {"a.txt": "a\n"}, {"a.txt": "b\n"})
+    saved(tmp_path, draft(rule("line 1 (a.txt)")), base, head)
+    for tokens, uses, ms in ((100, 21, 9000), (50, 2, 1000), (25, 4, 2000)):
+        argv = ["usage", str(run_dir(tmp_path)), "--total-tokens", str(tokens), "--tool-uses", str(uses)]
+        assert cli.main([*argv, "--duration-ms", str(ms)]) == 0
+    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    assert "Explainer use: 175 tokens, 27 tool calls, 12 s (explainer, 3 turns)" in page
+
+
+# 6. A missing draft
+
+
+def test_save_from_a_missing_file_is_one_line_that_names_it(tmp_path, capsys):
+    base, head = commit_pair(tmp_path, {"a.txt": "a\n"}, {"a.txt": "b\n"})
+    missing = run_dir(tmp_path) / "draft-9.json"
+    argv = ["save", str(run_dir(tmp_path)), "--repo", str(tmp_path), "--range", f"{base}..{head}"]
+    assert cli.main([*argv, "--from", str(missing)]) == 1
+    [line] = capsys.readouterr().err.strip().splitlines()
+    assert "draft-9.json" in line
+
+
+# 7. False alarms of save
+
+
+def test_a_heading_about_bug_fixes_is_not_a_judgement():
+    from code_manifest.words import scan
+
+    assert scan({"summary": "Adds to the Bug Fixes notes a bug fix and bug-fix line."}) == []
+    assert scan({"summary": "Removes a bug."})
+
+
+CALLEE = """def send(req):
+    conn = fetch(req)
+    return conn
+
+def fetch(req):
+    if proxy:
+        conn = one()
+    else:
+        conn = two()
+    return conn
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "caller", "to", "lines", "at", "condition"),
+    [
+        (CALLEE, "send", "fetch", (2, 3), 6, "if proxy:"),
+        (
+            "def make(t):\n    start()\n    out = build(t)\n    if t.zip:\n        out = pack(out)\n",
+            "make",
+            "build",
+            (2, 5),
+            4,
+            "if t.zip:",
+        ),
+    ],
+)
+def test_no_when_is_asked_for_a_callee_or_a_part_of_a_step(
+    tmp_path, capsys, source, caller, to, lines, at, condition
+):
+    base, head = commit_pair(tmp_path, {"m.py": source}, {"m.py": source + "\n\nX = 1\n"})
+    owner = "fetch" if to == "fetch" else "make"
+    proposal = draft(
+        rule(
+            f"{owner} (m.py)",
+            decisions=[
+                decision(
+                    dict(citation("m.py", head, at, owner), end_line=at + 3 if owner == "fetch" else at),
+                    condition,
+                )
+            ],
+        )
+    )
+    step = {"from": caller, "to": to, "text": "do the work", "citation": citation("m.py", head, lines[0])}
+    step["citation"]["end_line"] = lines[1]
+    proposal["flow"] = {"trigger": "When it runs.", "before": [], "after": [step]}
+    save(tmp_path, proposal, base, head)
+    assert "has no when" not in capsys.readouterr().err
+
+
+# 8, 9. No bookkeeping lines; the product's facts before the tests'
+
+
+def test_the_page_prints_no_line_for_a_name_with_no_conditions():
+    report = draft()
+    report["flow"] = {"trigger": "t", "before": [], "after": []}
+    report["flow_notes"] = {"after": {"missing": [], "unlisted": ["send"]}}
+    assert "No conditions are listed" not in render({**report, "rules": []})
+
+
+def test_the_front_box_is_never_only_a_closed_fold_of_tests():
+    write = {"operation": "write", "target": "a file", "citation": citation("tests/x.py", "a" * 40, 1)}
+    body = rule("test_x (tests/x.py)", outcomes=[write])
+    body["id"] = "r1"
+    box = page_of(draft(body)).select_one(".gold")
+    assert box.select_one("details") is None and box.select_one("ul")
+
+
+# 10, 11. The prompt and the version
+
+
+def test_the_explainer_is_asked_what_happened_before():
+    from test_install import PLUGIN
+
+    text = " ".join(
+        (PLUGIN / "code_manifest" / "prompt_templates" / "explainer.md").read_text(encoding="utf-8").split()
+    )
+    assert "failed, was slow or was refused" in text
+
+
+def test_the_package_takes_the_plugins_number():
+    from test_install import PLUGIN, ROOT
+
+    number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
+    assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert number == "0.4.14"

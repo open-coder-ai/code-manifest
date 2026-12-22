@@ -8,9 +8,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from .changes import Changes, inspect_range, overlaps
-from .flow import marks
+from .defs import definitions
+from .flow import marks, same_code
 from .ids import flat, norm_file, read_source, resolve
 from .impact import parse_functions, rule_citations
+from .pairing import code_lines
 from .text import say
 
 _SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
@@ -187,8 +189,20 @@ def _lines_of(c: dict, lines: list[str]) -> tuple[int, int] | None:
     return (lo, hi) if 1 <= lo <= hi <= len(lines) else None
 
 
+def _holder(functions: list, line: int) -> object:
+    """The innermost function that holds a line, or None."""
+    return max((f for f in functions if f.line <= line <= f.end), key=lambda f: f.line, default=None)
+
+
+def _part_only(step: dict, lo: int, first: int, lines: list[str]) -> bool:
+    """True when the step starts its work before the condition does: the condition is on a part of it."""
+    if step["to"] in _FLOW["outside_lanes"]:
+        return first - lo > _FLOW["part_lines"]
+    return first > lo and _named(step["to"], "\n".join(lines[lo - 1 : first - 1]))
+
+
 def _tied_conditions(
-    step: dict, span: tuple[int, int], lines: list[str], decisions: list[tuple[dict, str]]
+    step: dict, span: tuple[int, int], lines: list[str], decisions: list[tuple[dict, str]], file: str
 ) -> list[tuple[dict, str]]:
     """The conditions a step depends on, as (citation, quoted condition).
 
@@ -197,10 +211,17 @@ def _tied_conditions(
     """
     lo, hi = span
     used = "\n".join(lines[lo - 1 : hi])
+    functions = [d for d in definitions("\n".join(lines), file) if d.kind == "function"]
     found = []
     for c, condition in decisions:
         first, last = int(c["start_line"]), int(c.get("end_line", c["start_line"]))
         if step["to"] not in _FLOW["outside_lanes"] and _named(step["to"], condition):
+            continue
+        # A condition inside another function, the called one too, is not the step's.
+        where = _holder(functions, first)
+        if where and where != _holder(functions, lo) and not lo <= where.line <= hi:
+            continue
+        if lo < first <= hi and _part_only(step, lo, first, lines):
             continue
         near = (first <= hi and last >= lo) or last == lo - 1
         if not near:
@@ -272,6 +293,39 @@ def _has_function(text: str, file: str, name: str) -> bool:
     return _named(name, text)
 
 
+def _step_code(step: dict, repo: str) -> tuple[str, ...]:
+    """The code a step cites, as tokens: the lines that call its target, or all of them."""
+    c = step["citation"]
+    lines = (read_source(repo, c.get("commit"), c["file"]) or "").splitlines()
+    span = _lines_of(c, lines)
+    if not span:
+        return ()
+    cited = lines[span[0] - 1 : span[1]]
+    if step["to"] not in _FLOW["outside_lanes"]:
+        cited = [line for line in cited if _named(step["to"], line)] or cited
+    return tuple(t for line in code_lines("\n".join(cited)) for t in line)
+
+
+def step_codes(flow: dict, repo: str) -> tuple[list, list]:
+    """Both sides' step codes."""
+    return tuple([_step_code(step, repo) for step in flow[side]] for side in ("before", "after"))
+
+
+def flow_marks(flow: dict, repo: str) -> tuple[list[str], list[str]]:
+    """The marks of both sides, the cited code read."""
+    return marks(flow["before"], flow["after"], step_codes(flow, repo))
+
+
+def reworded_hints(flow: dict, repo: str) -> list[str]:
+    """Hints for steps that run the same lines on both sides in other words."""
+    found = []
+    for i, j in same_code(flow["before"], flow["after"], step_codes(flow, repo)):
+        a, b = flow["before"][i], flow["after"][j]
+        if (a["text"], a.get("when") or "") != (b["text"], b.get("when") or ""):
+            found.append(say("warn_flow_reworded", before=i, after=j))
+    return found
+
+
 def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Changes) -> dict[str, list[int]]:
     """Per side, the numbers (from 1) of New or Gone steps whose cited lines hold no line of the diff.
 
@@ -281,7 +335,7 @@ def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Change
     """
     lines = _changed_lines(changes)
     skipped = {norm_file(item["file"]) for item in changes.skipped}
-    old, new = marks(flow["before"], flow["after"])
+    old, new = flow_marks(flow, repo)
     found: dict[str, list[int]] = {}
     for side, side_marks, hunk_side, want, other in (
         ("before", old, "old", base, head),
@@ -447,7 +501,7 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
                     say("problem_cite_function", path=where, lo=lo, hi=hi, function=caller, file=c["file"])
                 )
             if not step.get("when"):
-                for cited, condition in _tied_conditions(step, span, lines, decisions.get(file, [])):
+                for cited, condition in _tied_conditions(step, span, lines, decisions.get(file, []), file):
                     problems.append(
                         say(
                             "problem_flow_condition",
@@ -496,11 +550,12 @@ def flow_notes(
 ) -> dict:
     """What the page adds to a checked flow, per side.
 
-    Conditions not in its words and names with none listed, so a condition the checks cannot require
-    still reaches the reader; and, given the diff, the New or Gone steps whose lines did not change.
+    Conditions not in its words, so a condition the checks cannot require still reaches the reader; the
+    marks the cited code gives; and, given the diff, the New or Gone steps whose lines did not change.
     """
     notes = {}
     unchanged = unchanged_steps(flow, repo, base, head, changes) if changes else {}
+    settled = dict(zip(("before", "after"), flow_marks(flow, repo), strict=True))
     for side, want in (("before", base), ("after", head)):
         steps = flow[side]
         names = dict.fromkeys(name for step in steps for name in (step["from"], step["to"]))
@@ -515,9 +570,8 @@ def flow_notes(
             lines = (read_source(repo, c["commit"], c["file"]) or "").splitlines()
             span = _lines_of(c, lines)
             if step.get("when") and span:
-                for cited, condition in _tied_conditions(
-                    step, span, lines, decisions.get(norm_file(c["file"]), [])
-                ):
+                file = norm_file(c["file"])
+                for cited, condition in _tied_conditions(step, span, lines, decisions.get(file, []), file):
                     first = int(cited["start_line"])
                     tied.add((cited["file"], first, int(cited.get("end_line", first)), condition))
         said = "\n".join(step.get("when", "") + "\n" + step["text"] for step in steps)
@@ -531,13 +585,11 @@ def flow_notes(
                 if not _is_shown(cited, condition, lines, said, tied):
                     key = (cited["file"], cited["start_line"], condition)
                     missing[key] = {"condition": condition, "citation": cited}
-        unlisted = [
-            name
-            for name, found in described.items()
-            if not _decisions_by_file([_rule_body(r, side) for r in found], repo, want)
-        ]
-        if missing or unlisted or side in unchanged:
-            notes[side] = {"missing": list(missing.values()), "unlisted": unlisted}
-        if side in unchanged:
-            notes[side]["unchanged"] = unchanged[side]
+        plain = marks(flow["before"], flow["after"])[side == "after"]
+        if missing or side in unchanged or settled[side] != plain:
+            notes[side] = {"missing": list(missing.values())}
+            if side in unchanged:
+                notes[side]["unchanged"] = unchanged[side]
+            if settled[side] != plain:
+                notes[side]["marks"] = settled[side]
     return notes

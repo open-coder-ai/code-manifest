@@ -6,6 +6,7 @@ import ast
 
 from .changes import Changes, inspect_range, overlaps
 from .ids import git, norm_file
+from .impact_names import parse_functions
 from .text import say
 
 
@@ -13,30 +14,6 @@ def split_range(range_: str) -> tuple[str, str] | None:
     """(base, head) of A..B; None when the range is not of that form."""
     base, sep, head = range_.partition("..")
     return (base, head or "HEAD") if sep and base else None
-
-
-def parse_functions(text: str, file: str) -> list[dict]:
-    """Every function and method in a source text: qualified name, file and line span."""
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return []
-    out: list[dict] = []
-    _walk(tree.body, "", file, out)
-    return out
-
-
-def _walk(body: list, prefix: str, file: str, out: list[dict]) -> None:
-    """Add the defs of a body and of the classes and functions inside it."""
-    for node in body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            name = prefix + node.name
-            # A function's span starts at its first decorator, so a citation may cover the decorators too.
-            start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
-            out.append({"name": name, "file": file, "line": start, "end": node.end_lineno})
-            _walk(node.body, name + ".", file, out)
-        elif isinstance(node, ast.ClassDef):
-            _walk(node.body, prefix + node.name + ".", file, out)
 
 
 def changed_lines(repo: str, base: str, head: str) -> dict[str, dict[str, list[tuple[int, int]]]]:

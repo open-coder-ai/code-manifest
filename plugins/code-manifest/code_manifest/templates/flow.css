@@ -45,6 +45,6 @@
 .fl-missing ul{margin:0;padding-left:20px}
 .fl-missing code{background:var(--code);padding:1px 5px;border-radius:5px}
 .fl-more>summary{cursor:pointer;padding:6px 0;font-weight:bold}
-.fl-unlisted,.fl-ran{color:var(--muted)}
+.fl-ran{color:var(--muted)}
 .fl-ran{font-size:13px;margin-top:8px}
 @media screen and (max-width:559px){.diagram{display:none}}

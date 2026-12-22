@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from . import flow as flows
+from .pairing import pair_conditions
 from .text import say
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -28,6 +29,7 @@ _REACH_OPERATIONS = set(
 _MODE_WORDS = json.loads((Path(__file__).parent / "data" / "mode_words.json").read_text(encoding="utf-8"))
 # Ids the page gives itself; a rule may not take one.
 RESERVED_IDS = ("all", "start", "flow", "summary")
+_TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
 GOLD_SHOWN = 3
 SKIPPED_SHOWN = 5
 
@@ -119,6 +121,16 @@ def status_tag(status: str, label: str | None = None) -> str:
         raise ReportError(f"unknown status {status!r}")
     kind, default = STATUS[status]
     return fill("tag.html", kind=kind, label=esc(label or default))
+
+
+def entry_tag(rule: dict) -> str:
+    """An entry's tag: its status, or the other name of its renamed file."""
+    if renamed := rule.get("renamed"):
+        word, name = (
+            ("Renamed from", renamed["from"]) if "from" in renamed else ("Renamed to", renamed.get("to"))
+        )
+        return fill("tag.html", kind="changed", label=esc(f"{word} {name}"))
+    return status_tag(rule["status"], rule.get("status_label"))
 
 
 def tag(item: dict) -> str:
@@ -375,13 +387,22 @@ def _was_now(was: str, now: str) -> str:
     )
 
 
+def _cite_at(entry: Entry, item: dict, word: str) -> str:
+    """Where one side of a row is, named."""
+    return fill("cite_at.html", word=word, cite=entry.cite(item)) if item.get("citation") else ""
+
+
+def _still(entry: Entry, item: dict, body: str, kind: str) -> str:
+    """A line listed on one side only that the other version of the file holds too."""
+    other = {"citation": item["found"]}
+    old, new = (item, other) if kind == "gone" else (other, item)
+    label = "Still there" if kind == "gone" else "Was there"
+    return row("same", label, body, _two_cites(entry, old, new, ("before", "now")))
+
+
 def _two_cites(entry: Entry, old: dict, new: dict, words: tuple[str, str]) -> str:
     """Where a row's two sides are, each named."""
-    return "".join(
-        fill("cite_at.html", word=word, cite=entry.cite(item))
-        for word, item in zip(words, (old, new), strict=True)
-        if item.get("citation")
-    )
+    return "".join(_cite_at(entry, item, word) for word, item in zip(words, (old, new), strict=True))
 
 
 def _lists(headed: list[tuple[str, list[str]]]) -> str:
@@ -424,15 +445,29 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
         before.get("outcomes") or [], rule.get("outcomes") or []
     )
     cond, what = entry.condition, lambda o: prose(outcome_text(o))
-    diff = [row("gone", "Gone", cond(d), entry.cite(d)) for d in gone_c]
-    diff += [row("new", "New", cond(d), entry.cite(d)) for d in new_c]
+    rewritten, gone_c, new_c = pair_conditions(gone_c, new_c)
+    diff, stands = [], []
+    for olds, news in rewritten:
+        body = _was_now("".join(map(cond, olds)), "".join(map(cond, news)))
+        cites = _two_cites(entry, olds[0], news[0], ("was", "now"))
+        cites += "".join(_cite_at(entry, item, "was") for item in olds[1:])
+        cites += "".join(_cite_at(entry, item, "now") for item in news[1:])
+        diff.append(row("chg", "Changed", body, cites))
+    # A line that both versions hold is neither gone nor new, listed on one side or not.
+    for items, kind, label, body in (
+        (gone_c, "gone", "Gone", cond),
+        (new_c, "new", "New", cond),
+    ):
+        diff += [row(kind, label, body(d), entry.cite(d)) for d in items if "found" not in d]
+        stands += [_still(entry, d, body(d), kind) for d in items if "found" in d]
     for changed, body in ((changed_c, cond), (changed_o, what)):
         diff += [
             row("chg", "Changed", _was_now(body(a), body(b)), _two_cites(entry, a, b, ("was", "now")))
             for a, b in changed
         ]
-    diff += [row("gone", "Gone", what(o), entry.cite(o)) for o in gone_o]
-    diff += [row("new", "New", what(o), entry.cite(o)) for o in new_o]
+    for items, kind, label in ((gone_o, "gone", "Gone"), (new_o, "new", "New")):
+        diff += [row(kind, label, what(o), entry.cite(o)) for o in items if "found" not in o]
+        stands += [_still(entry, o, what(o), kind) for o in items if "found" in o]
     same, reworded = [], 0
     for old, new in same_c:
         differs = _flat(old.get("effect")) != _flat(new.get("effect"))
@@ -440,6 +475,7 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
         body = entry.both_effects(old, new) if differs else cond(new)
         same.append(row("same", "Same", body, _two_cites(entry, old, new, ("before", "now"))))
     same += [row("same", "Same", what(b), _two_cites(entry, a, b, ("before", "now"))) for a, b in same_o]
+    same += stands
     if not diff and not same:
         return ""
     out = _lists([("What is different", diff)])
@@ -449,6 +485,8 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
         )
     if same:
         label = f"{len(same)} listed the same before and now"
+        if stands:
+            label = f"{len(same)} with the same code before and now"
         if reworded:
             label = f"{len(same)} with the same code before and now ({reworded} described differently)"
         out += fill("same_fold.html", label=esc(label), rows=fill("rows.html", items="".join(same)))
@@ -500,7 +538,7 @@ def entry_html(rule: dict, repo: dict, n: int, test: bool) -> str:
     title, _, _ = shown_names(rule)
     name, file = code_name(rule), rule_file(rule)
     entry = Entry(repo, name, test)
-    tags = status_tag(rule["status"], rule.get("status_label"))
+    tags = entry_tag(rule)
     if folded(rule):
         tags += " " + fill("inline_span.html", **{"class": "quiet", "text": "Behaviour unchanged"})
     before = rule.get("before") or {}
@@ -611,12 +649,13 @@ def code_html(name: str) -> str:
 
 
 def is_test_area(name: str) -> bool:
-    """True when an area is a test file: a file under a tests or test folder.
+    """True when an area is a test file: a file under a tests or test folder, or one the tools name so.
 
-    A name alone cannot tell test_runner.py or latest_test.py (source) from test_floor.py (a test),
-    so only the folder decides.
+    A Python name alone cannot tell test_runner.py or latest_test.py (source) from test_floor.py (a test).
+    Go's "_test.go" and the ".test." and ".spec." of JavaScript are what their test runners read.
     """
-    return bool({"tests", "test"} & set(re.split(r"[\\/]", name)[:-1]))
+    *folders, file = re.split(r"[\\/]", name)
+    return bool({"tests", "test"} & set(folders)) or bool(_TEST_FILE.search(file))
 
 
 def ordered_areas(rules: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -651,22 +690,24 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
     """The panel lines of one function, from structured fields only."""
     before = rule.get("before") or {}
     if rule["status"] == "missing":
+        if "renamed" in rule:
+            return []
         conditions = before.get("decisions") or []
         had = f" It had {_plural(len(conditions), 'condition')}." if conditions else ""
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
-        return [gold_fact(esc("Function removed." + had), cited[0] if cited else None, repo)]
-    old = before.get("outcomes") or []
-    had_operation = {_outcome_key(o)[0] for o in old}
+        what = "Code removed." if rule.get("not_function") else "Function removed."
+        return [gold_fact(esc(what + had), cited[0] if cited else None, repo)]
+    _, changed, _, added = compare_outcomes(before.get("outcomes") or [], rule.get("outcomes") or [])
     facts = []
-    for o in pair_off(old, rule.get("outcomes") or [], _outcome_key)[2]:
-        operation = _outcome_key(o)[0]
-        if operation in _REACH_OPERATIONS:
-            mark = "Changed" if operation in had_operation else "New"
+    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in added if "found" not in o]:
+        if _outcome_key(o)[0] in _REACH_OPERATIONS:
             what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))
-    for d in pair_off(before.get("decisions") or [], rule.get("decisions") or [], _condition_key)[1]:
-        what = fill("gold_check.html", condition=esc(d.get("condition")))
-        facts.append(gold_fact(what, d.get("citation"), repo))
+    _, _, gone, new = compare_conditions(before.get("decisions") or [], rule.get("decisions") or [])
+    for d in pair_conditions(gone, new)[1]:
+        if "found" not in d:
+            what = fill("gold_check.html", condition=esc(d.get("condition")))
+            facts.append(gold_fact(what, d.get("citation"), repo))
     return facts
 
 
@@ -695,16 +736,19 @@ def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = Non
 
 
 def gold_html(entries: list[tuple[bool, str]]) -> str:
-    """The panel, or nothing when the report holds no such fact. Test files never take an open place."""
+    """The panel, or nothing when the report holds no such fact. The product's changes are open first."""
     if not entries:
         return ""
     source = [entry for test, entry in entries if not test]
-    shown = source[:GOLD_SHOWN]
-    rest = source[GOLD_SHOWN:] + [entry for test, entry in entries if test]
-    items = fill("gold_list.html", items="".join(shown)) if shown else ""
+    tests = [entry for test, entry in entries if test]
+    # The product's changes come first; with none, the tests' take the open places rather than a closed fold.
+    first = source or tests
+    shown = first[:GOLD_SHOWN]
+    rest = first[GOLD_SHOWN:] + (tests if source else [])
+    items = fill("gold_list.html", items="".join(shown))
     more = ""
     if rest:
-        label = f"{len(rest)} more" if shown else f"{len(rest)} more in test files"
+        label = f"{len(rest)} more"
         more = fill("gold_more.html", label=esc(label), items=fill("gold_list.html", items="".join(rest)))
     return fill("gold.html", items=items, more=more)
 
@@ -724,6 +768,7 @@ _MARK_CLASS = {
     "Changed": " fl-changed",
     "New": " fl-new",
     "Gone": " fl-gone",
+    "Moved": " fl-changed",
     # The lines are there on both sides: coloured as a change, not as new or removed code.
     "Now runs": " fl-changed",
     "No longer runs": " fl-changed",
@@ -818,7 +863,7 @@ def flow_list(steps: list[dict], marks: list[str]) -> str:
 
 
 def flow_missing(notes: dict | None, repo: dict) -> str:
-    """The conditions a side's words leave out, the first few open, and the names with none listed."""
+    """The conditions a side's words leave out, the first few open."""
     if not notes:
         return ""
     items = []
@@ -832,8 +877,6 @@ def flow_missing(notes: dict | None, repo: dict) -> str:
         if rest := items[FLOW_SHOWN:]:
             more = fill("flow_more.html", label=esc(f"{len(rest)} more"), items="".join(rest))
         out = fill("flow_missing.html", items="".join(items[:FLOW_SHOWN]), more=more)
-    if names := notes.get("unlisted"):
-        out += fill("flow_unlisted.html", names=esc(", ".join(names)))
     return out
 
 
@@ -875,6 +918,8 @@ def flow_view(report: dict, n: int) -> str:
     ):
         nothing = fill("flow_empty.html", text=esc(empty))
         side_notes = (report.get("flow_notes") or {}).get(key) or {}
+        if len(given := side_notes.get("marks") or []) == len(steps):
+            marks = given
         marks, legend = ran_marks(marks, side_notes.get("unchanged") or [])
         notes = legend + flow_missing(side_notes, report.get("repo") or {})
         columns.append(
@@ -1024,7 +1069,7 @@ def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
                     shown_names(rule)[0],
                     "entry",
                     body,
-                    status_tag(rule["status"], rule.get("status_label")),
+                    entry_tag(rule),
                 )
                 views.append(view)
                 mine.append((n, view))
@@ -1163,7 +1208,8 @@ def usage_text(run: dict) -> str:
         parts.append(f"{use['duration_ms'] / 1000:.0f} s")
     if "cost_usd" in use:
         parts.append(f"${use['cost_usd']:.2f}")
-    return "Explainer use: " + (", ".join(parts) or "unmeasured")
+    said = "Explainer use: " + (", ".join(parts) or "unmeasured")
+    return said + (f" (explainer, {use['turns']} turns)" if use.get("turns", 1) > 1 else "")
 
 
 def folders_text(compared: dict) -> str:
@@ -1318,7 +1364,7 @@ def index_sections(report: dict, files: dict[str, list[dict]], names: dict[str, 
     shown = [
         [
             index_cell(f"{names[f]}#{quote(r['id'], safe='')}", r),
-            r.get("status_label") or r["status"],
+            "renamed" if "renamed" in r else r.get("status_label") or r["status"],
         ]
         for f, rs in files.items()
         for r in rs
