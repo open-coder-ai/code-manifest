@@ -12,7 +12,7 @@ html = render(report)  # above 150 rules, only the index
 pages = render_pages(report)  # every page, by file name
 ```
 
-`python -m code_manifest.render report.json report.html` writes every page.
+`code-manifest show REPO/.code-manifest/run` writes every page again from `report.json`.
 
 The schema file ships inside the package (`importlib.resources.files("code_manifest") / "report_schema.json"`).
 `code-manifest save` validates a draft against it before it writes `report.json`; the renderer itself checks only
