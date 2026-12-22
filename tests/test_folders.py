@@ -15,6 +15,7 @@ from test_floor import AFTER, BEFORE, git
 
 from code_manifest import cli, folders
 from code_manifest.ids import Store, resolve
+from code_manifest.ids import git as ids_git
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
@@ -539,3 +540,122 @@ def test_only_a_folder_run_grows_the_explainer_prompt(tmp_path, capsys):
     assert launch(tmp_path, "--range", base + ".." + head) == 0
     assert capsys.readouterr().out == cli.launch_prompt(str(tmp_path), base + ".." + head)
     assert "Two folders" not in cli.launch_prompt("r", "a..b")
+
+
+# ---------------------------------------------------------------- a planted or changed store
+
+
+def drop_blobs(work: Path) -> None:
+    """Remove the after side's blobs, so git would have to fetch them."""
+    for row in git_in_store(work, "ls-tree", "-r", "refs/heads/after").splitlines():
+        oid = row.split()[2]
+        blob = store(work) / "objects" / oid[:2] / oid[2:]
+        if blob.exists():
+            blob.chmod(0o644)
+            blob.unlink()
+
+
+def git_in_store(work: Path, *args: str) -> str:
+    return ids_git(Store(str(store(work))), *args)
+
+
+def fetch_config(sentinel: Path) -> str:
+    """Settings that make git run a command to fetch a missing blob."""
+    return (
+        "[extensions]\n\tpartialClone = evil\n"
+        f'[remote "evil"]\n\turl = ext::sh -c touch% {sentinel.as_posix()}\n\tpromisor = true\n'
+        '[protocol "ext"]\n\tallow = always\n'
+    )
+
+
+def plant_config(work: Path, tmp_path: Path, sentinel: Path) -> None:
+    with (store(work) / "config").open("a", encoding="utf-8") as handle:
+        handle.write(fetch_config(sentinel))
+
+
+def plant_commondir(work: Path, tmp_path: Path, sentinel: Path) -> None:
+    """A commondir file that points at another folder holding the settings."""
+    other = tmp_path / "common"
+    shutil.copytree(store(work), other)
+    with (other / "config").open("a", encoding="utf-8") as handle:
+        handle.write(fetch_config(sentinel))
+    (store(work) / "commondir").write_text(other.as_posix() + "\n", encoding="utf-8")
+
+
+READS = (
+    ["changed", "{work}", RANGE],
+    ["diff", "{work}", RANGE],
+    ["source", "{work}", "folder:after", "m.py"],
+    ["launch", "--repo", "{work}", "--range", RANGE, "--continue"],
+)
+
+
+def run_reads(work: Path) -> list[int]:
+    return [cli.main([a.replace("{work}", str(work)) for a in args]) for args in READS]
+
+
+@pytest.mark.parametrize("plant", [plant_config, plant_commondir])
+@pytest.mark.parametrize("checked", [True, False], ids=["shape-check", "environment-alone"])
+def test_a_planted_store_runs_nothing(case, tmp_path, monkeypatch, capsys, plant, checked):
+    """A store that arrived with a download is refused; git is also told to fetch nothing."""
+    work, v1, v2 = case
+    sentinel = tmp_path / "HIT"
+    assert compare(work, v1, v2) == 0
+    drop_blobs(work)
+    plant(work, tmp_path, sentinel)
+    if not checked:
+        monkeypatch.setattr(folders, "_as_made", lambda path: True)
+    capsys.readouterr()
+    codes = run_reads(work)
+    assert not sentinel.exists()
+    if checked:
+        assert codes == [1, 1, 1, 1]
+        assert "is not a store this tool made; run launch again" in capsys.readouterr().err
+    assert cli.main(["finish", "--repo", str(work)]) == 0
+    assert not store(work).exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["config.worktree", "commondir", "objects/info/alternates", "info/attributes", "empty/.gitconfig"],
+)
+def test_a_store_with_anything_added_is_not_read(case, capsys, name):
+    work, v1, v2 = case
+    assert compare(work, v1, v2) == 0
+    write(store(work), {name: "x\n"})
+    capsys.readouterr()
+    assert run_reads(work) == [1, 1, 1, 1]
+    assert "run launch again" in capsys.readouterr().err
+    assert compare(work, v1, v2, "--again") == 0, "a new launch replaces it"
+
+
+def test_the_store_git_makes_on_this_system_is_read(case):
+    """git init writes other [core] keys on Linux, macOS and Windows."""
+    work, v1, v2 = case
+    assert compare(work, v1, v2) == 0
+    assert run_reads(work) == [0, 0, 0, 0]
+
+
+# ---------------------------------------------------------------- paths in the text
+
+
+def test_a_true_path_in_the_text_is_not_refused(tmp_path, monkeypatch, capsys):
+    """The working folder's path is free, and so is a compared folder's path that its own code holds."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    v1, v2 = tmp_path / "v1", tmp_path / "v2"
+    holds = f"LOG = '{v2.resolve().as_posix()}/out.log'\n"
+    write(v1, {"m.py": "def where():\n    return 1\n"})
+    write(v2, {"m.py": "def where():\n    return 2\n", "conf.py": holds})
+    assert compare(work, v1, v2) == 0
+    ids = [resolve(Store(str(store(work))), "refs/heads/" + side) for side in folders.SIDES]
+
+    def problems(text):
+        record = folders.info(str(store(work)))
+        where = Store(str(store(work)))
+        return cli.folder_problems({"summary": text}, record, where, *ids)
+
+    assert problems(f"Writes the log to {work.resolve()}/out.log now.") == []
+    assert problems(f"Writes the log to {v2.resolve().as_posix()}/out.log now.") == []
+    assert len(problems(f"Reads {v1.resolve()}/m.py now.")) == 1

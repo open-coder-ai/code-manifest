@@ -33,10 +33,16 @@ _STORE_SETTINGS = (
 
 
 def _store_env(store: str) -> dict[str, str]:
-    """This process's environment without any git variable, system or personal setting."""
+    """This process's environment without any git variable, system or personal setting.
+
+    Git may fetch nothing for a store and takes no other folder's settings for it, whatever its files say.
+    """
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_") or k == "GIT_EXEC_PATH"}
-    env.update(HOME=store, XDG_CONFIG_HOME=store, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    home = os.path.join(store, STORE_WORK)  # empty, so an older git finds no personal setting there
+    env.update(HOME=home, XDG_CONFIG_HOME=home, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     env.update(GIT_ATTR_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
+    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_COMMON_DIR=store)
+    env.update(GIT_DEFAULT_HASH="sha1", GIT_DEFAULT_REF_FORMAT="files")
     return env
 
 

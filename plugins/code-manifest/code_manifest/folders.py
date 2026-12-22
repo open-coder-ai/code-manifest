@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -31,6 +32,14 @@ NAME_LIMIT = 60
 BATCH = 500
 PROGRESS_SECONDS = 5
 LONG_PATH = 250  # from here a Windows path may be more than git opens by name
+# The settings git itself writes into a new bare store, on Linux, macOS and Windows.
+_INIT_KEYS = frozenset(
+    {"repositoryformatversion", "filemode", "bare", "logallrefupdates", "symlinks", "ignorecase"}
+    | {"precomposeunicode"}
+)
+_INIT_LINE = re.compile(r"\t(\w+) = (?:true|false|0)")
+# Files that make git take settings or objects from elsewhere; this tool writes none of them.
+_NEVER = ("commondir", "config.worktree", "objects/info/alternates", "info/attributes")
 _NAME_SURROGATE = 0x20000000  # the reparse tags that stand for another path: links and junctions
 _WHO = {"NAME": "code-manifest", "EMAIL": "code-manifest@invalid", "DATE": "2000-01-01T00:00:00Z"}
 _IDENTITY = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER") for key, value in _WHO.items()}
@@ -96,11 +105,28 @@ def info(where: str) -> dict:
     return data
 
 
+def _as_made(path: Path) -> bool:
+    """True when a store holds only what this tool puts in one. The record alone is no proof: it can be copied."""
+    config, work = path / "config", path / STORE_WORK
+    if any(os.path.lexists(path / name) for name in _NEVER) or _is_link(config) or _is_link(work):
+        return False
+    try:
+        head, *rows = config.read_text(encoding="utf-8").splitlines()
+        if os.listdir(work):
+            return False
+    except (OSError, ValueError):
+        return False
+    found = [_INIT_LINE.fullmatch(row) for row in rows]
+    return head == "[core]" and all(m is not None and m[1] in _INIT_KEYS for m in found)
+
+
 def _store(repo: str) -> Store:
-    """The store of a working folder, refused when there is none of this tool's making."""
+    """The store of a working folder, for a command that did not just build it: refused unless as made."""
     path = store_path(repo)
     if _info(path) is None:
         raise FolderError(say("folders_gone"))
+    if not _as_made(path):
+        raise FolderError(say("folders_changed", path=path))
     return Store(str(path))
 
 
@@ -121,7 +147,7 @@ def locate_rev(repo: str, rev: str) -> tuple[str, str]:
     if rev in _REFS:
         return _store(repo), _REFS[rev]
     if git(repo, "rev-parse", "--git-dir") is None and _info(store_path(repo)) is not None:
-        return Store(str(store_path(repo))), rev
+        return _store(repo), rev
     return repo, rev
 
 

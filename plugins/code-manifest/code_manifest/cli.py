@@ -402,11 +402,15 @@ def _drop_links(value: object) -> None:
             _drop_links(part)
 
 
-def folder_problems(report: dict, record: dict, repo: str, base: str, head: str) -> list[str]:
-    """Texts that would show a store id as a revision, or a folder's place on this computer."""
+def folder_problems(report: dict, record: dict, where: str, base: str, head: str) -> list[str]:
+    """Texts that would show a store id as a revision, or a compared folder's place on this computer.
+
+    A place that the compared code itself holds is a fact about the code, and is free to say.
+    """
     ids = {sha[:7]: record["names"][side] for sha, side in ((base, "before"), (head, "after"))}
-    places = {str(Path(repo).resolve()), *record["paths"].values()}
+    places = set(record["paths"].values())
     places |= {p.replace("\\", "/") for p in places}
+    places = {p for p in places if git(where, "grep", "-q", "-w", "-F", "-e", p, base, head) is None}
     # A whole folder name only: /a/v1 does not match /a/v10.
     at_place = re.compile("(?:" + "|".join(map(re.escape, sorted(places))) + r")(?![\w-])")
     found = []
@@ -414,7 +418,7 @@ def folder_problems(report: dict, record: dict, repo: str, base: str, head: str)
         for short, name in ids.items():
             if re.search(r"(?<![0-9A-Za-z])" + short + r"[0-9a-f]*(?![0-9A-Za-z])", text):
                 found.append(say("problem_folder_id", path=path, name=name))
-        if at_place.search(text):
+        if places and at_place.search(text):
             found.append(say("problem_folder_path", path=path))
     return found
 
@@ -451,7 +455,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if record:
         own = {k: v for k, v in report.items() if k not in ("run", "rules")}
         rules = [{k: v for k, v in r.items() if k != "id"} for r in report.get("rules") or []]
-        problems += folder_problems({**own, "rules": rules, "flow": flow}, record, repo, base, head)
+        problems += folder_problems({**own, "rules": rules, "flow": flow}, record, where, base, head)
     flow_found = flow_problems(report, flow, where, base, head) if flow is not None and shaped else []
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
     failed = _failed_flow_tries(tries_file, key)
