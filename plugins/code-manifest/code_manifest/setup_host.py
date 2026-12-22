@@ -1,7 +1,8 @@
 """`setup opencode|antigravity`: write the skill and the two agents into that agent's folder, or remove them.
 
 It writes into a person's home folder, so it touches only the names listed by host_files(), keeps the text it
-wrote in a record file beside them, never overwrites a file it did not write and never goes through a link.
+wrote in a record file beside them, never overwrites a file it did not write and never goes through a link below the folder it sets up. In the person's own folders a link at or above that
+folder is followed (dotfiles); with --project no link is.
 """
 
 from __future__ import annotations
@@ -10,11 +11,13 @@ import argparse
 import contextlib
 import json
 import os
-import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from .links import is_link
+from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
 VERSION = "0.4.13"
@@ -54,7 +57,7 @@ def _agent(host: str, role: str) -> str:
         tools = "".join(f"  - {tool}\n" for tool in ANTIGRAVITY_TOOLS[role])
         head = f"name: code-manifest-{role}\n{head}tools:\n{tools}mainAgent: false\nsubagent: true\n"
     body = (PACKAGE / "prompt_templates" / f"{role}.md").read_text(encoding="utf-8")
-    return f"---\n{head}---\n\n{body}"
+    return f"---\n{head}---\n\n" + body.replace("__PLAIN_WORDS__", plain_words_text())
 
 
 def host_files(host: str) -> dict[str, bytes]:
@@ -83,10 +86,7 @@ def _project_root() -> Path:
 
 
 def locate(host: str, project: bool) -> tuple[Path, Path]:
-    """(base, root): the folder the person already has, and the folder under it that setup writes.
-
-    No link is accepted between the two.
-    """
+    """(base, root): the folder the person already has, and the folder under it that setup writes."""
     if project:
         base = _project_root()
         parts = (".opencode",) if host == "opencode" else (".agents", "plugins", "code-manifest")
@@ -103,14 +103,12 @@ def locate(host: str, project: bool) -> tuple[Path, Path]:
     return base, base.joinpath(*parts)
 
 
-def _is_link(path: Path) -> bool:
-    """True for a symbolic link and, on Windows, a junction or any other reparse point."""
-    try:
-        info = os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-    return stat.S_ISLNK(info.st_mode) or bool(reparse)
+def follow(base: Path, root: Path) -> tuple[Path, Path]:
+    """(base, root) with the links at or above the root followed, as many folders apart as before."""
+    levels = len(root.relative_to(base).parts)
+    real = Path(os.path.realpath(root))
+    above = [real, *real.parents]
+    return above[min(levels, len(above) - 1)], real
 
 
 def _check_path(base: Path, path: Path, *, folder: bool = False) -> None:
@@ -119,13 +117,21 @@ def _check_path(base: Path, path: Path, *, folder: bool = False) -> None:
     parts = path.relative_to(base).parts
     for i, part in enumerate(parts):
         step = step / part
-        if _is_link(step):
-            raise SetupError(f"{step} is a link; setup does not write or remove through links.")
+        if is_link(step):
+            raise SetupError(
+                f"{step} is a link; setup does not write or remove through it. "
+                "Put a real file or folder there, or remove the link, then run this again."
+            )
         if not os.path.lexists(step):
             return
         wanted_folder = folder or i < len(parts) - 1
         if not (step.is_dir() if wanted_folder else step.is_file()):
             raise SetupError(f"{step} is in the way: it is not a {'folder' if wanted_folder else 'file'}.")
+
+
+def _level(folder: Path, root: Path) -> str:
+    """A folder as the record names it: from the root, so the name holds wherever a link leads."""
+    return Path(os.path.relpath(folder, root)).as_posix()
 
 
 def _known_folders(files: dict[str, bytes], base: Path, root: Path) -> list[Path]:
@@ -169,7 +175,8 @@ def _as_written(path: Path, texts: list[str]) -> bool:
 
 
 def _write_record(root: Path, wrote: dict[str, list[str]], folders: list[str]) -> None:
-    text = json.dumps({"files": wrote, "folders": folders}, indent=2, sort_keys=True) + "\n"
+    record = {"files": wrote, "folders": folders, "place": str(root)}
+    text = json.dumps(record, indent=2, sort_keys=True) + "\n"
     _write(root / RECORD, text.encode("utf-8"))
 
 
@@ -187,7 +194,7 @@ def _foreign(root: Path, host: str, files: dict[str, bytes], wrote: dict[str, li
     found = [root / name for name in files if os.path.lexists(root / name) and name not in wrote]
     if host == "antigravity" and root.is_dir():
         for folder, folders, names in os.walk(root):
-            links = [n for n in folders if _is_link(Path(folder) / n)]
+            links = [n for n in folders if is_link(Path(folder) / n)]
             for path in (Path(folder) / n for n in (*names, *links)):
                 name = path.relative_to(root).as_posix()
                 if name not in files and name != RECORD and path.name not in NOISE:
@@ -205,7 +212,7 @@ def install(host: str, base: Path, root: Path) -> int:
         raise SetupError(f"setup did not write these files and changes nothing:{listed}\nMove them first.")
     changed = [n for n in wrote if (root / n).is_file() and not _as_written(root / n, wrote[n])]
     made = [f for f in reversed(_known_folders(files, base, root)) if not f.exists()]
-    folders = sorted({*folders, *(f.relative_to(base).as_posix() for f in made)})
+    folders = sorted({*folders, *(_level(f, root) for f in made)})
     for folder in made:
         folder.mkdir(exist_ok=True)
     # The record names the new content before it is written, so a run that stops half way can be run again.
@@ -254,7 +261,7 @@ def remove(host: str, base: Path, root: Path) -> int:
         (root / RECORD).unlink()
         print(f"removed: {root / RECORD}")
     for folder in _known_folders(files, base, root):
-        if folder.relative_to(base).as_posix() in folders and folder.is_dir() and not any(folder.iterdir()):
+        if _level(folder, root) in folders and folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
             print(f"removed empty folder: {folder}")
     return 1 if kept else 0
@@ -272,6 +279,10 @@ def run(args: argparse.Namespace) -> int:
     """Run `setup`; 1 when it stopped or left a changed file."""
     try:
         base, root = locate(args.host, args.project)
+        if not args.project:
+            asked, (base, root) = root, follow(base, root)
+            if root != asked:
+                print(f"{asked} leads through a link to {root}")
         if not args.remove:
             base.mkdir(parents=True, exist_ok=True)
         return (remove if args.remove else install)(args.host, base, root)

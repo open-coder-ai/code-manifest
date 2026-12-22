@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from code_manifest import cli, setup_host
+from code_manifest.render import plain_words_text
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
@@ -195,15 +196,34 @@ def test_an_unreadable_record_stops_setup(host, home, capsys):
     assert (home / WHERE[host] / AGENTS[0]).is_file()
 
 
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A git project to run `--project` in."""
+    folder = tmp_path / "repo"
+    folder.mkdir()
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    monkeypatch.chdir(folder)
+    return folder
+
+
 @pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("at", ["parent", "agents", "file"])
-def test_links_are_refused(host, at, home, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("project", "at"),
+    [(False, "agents"), (False, "file"), (True, "parent"), (True, "root"), (True, "agents"), (True, "file")],
+)
+def test_links_are_refused(host, project, at, home, repo, tmp_path, capsys):
+    """Below the root everywhere, and at or above it too with --project."""
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "f").write_bytes(b"f")
-    root = home / WHERE[host]
+    top, where = (repo, IN_PROJECT[host]) if project else (home, WHERE[host])
+    root = top / where
     if at == "parent":
-        path = home / WHERE[host].split("/")[0]
+        path = top / where.split("/")[0]
+        link(path, elsewhere)
+    elif at == "root":
+        path = root
+        path.parent.mkdir(parents=True, exist_ok=True)
         link(path, elsewhere)
     elif at == "agents":
         root.mkdir(parents=True)
@@ -213,9 +233,37 @@ def test_links_are_refused(host, at, home, tmp_path, capsys):
         path = root / AGENTS[0]
         path.parent.mkdir(parents=True)
         link(path, elsewhere / "f", folder=False)
-    assert setup(host) == 1
-    assert f"{path} is a link" in capsys.readouterr().err
+    flags = ["--project"] if project else []
+    assert setup(host, *flags) == 1
+    err = capsys.readouterr().err
+    assert f"{path} is a link" in err and "remove the link" in err
+    assert setup(host, *flags, "--remove") == 1
     assert files(elsewhere) == {"f": b"f"}
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize("at", ["above", "root"])
+def test_a_link_in_the_persons_own_folders_is_followed(host, at, home, tmp_path, capsys):
+    """Dotfiles: the config folder, or the folder setup writes, is a link into another place."""
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    (dotfiles / "keep.txt").write_bytes(b"keep")
+    parts = WHERE[host].split("/")
+    path = home / parts[0] if at == "above" else home / WHERE[host]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    link(path, dotfiles)
+    real = dotfiles.joinpath(*parts[1:]) if at == "above" else dotfiles
+    if at == "root" and host == "antigravity":
+        (dotfiles / "keep.txt").unlink()  # any other file in the plugin folder stops setup
+    before = tree(dotfiles)
+    assert setup(host) == 0
+    out = capsys.readouterr().out
+    assert f"leads through a link to {os.path.realpath(real)}" in out
+    assert set(files(real)) - {"keep.txt"} == {*NAMES[host], setup_host.RECORD}
+    record = json.loads((real / setup_host.RECORD).read_text(encoding="utf-8"))
+    assert record["place"] == os.path.realpath(real)
+    assert setup(host, "--remove") == 0
+    assert tree(dotfiles) == before and path.is_symlink()
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -250,7 +298,8 @@ def test_the_texts_are_those_of_every_other_host(host):
     for role in ("explainer", "reader"):
         head, body = split(written[f"agents/code-manifest-{role}.md"])
         claude_head, claude_body = split((PLUGIN / f"agents/{role}.md").read_bytes())
-        assert body == claude_body
+        assert body == claude_body.replace("__PLAIN_WORDS__", plain_words_text())
+        assert "__PLAIN_WORDS__" not in body
         assert json.dumps(claude_head.split("description: ")[1].split("\n")[0]) in head
 
 
