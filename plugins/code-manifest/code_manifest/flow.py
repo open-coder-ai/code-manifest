@@ -86,14 +86,20 @@ def _aligned(before: list[dict], after: list[dict]) -> tuple[list[str], list[str
     return old, new, partners
 
 
-def _words(step: dict) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]{3,}", step["text"].lower()) if w not in _FLOW["plain_filler"]}
+def content_words(text: str) -> set[str]:
+    """The words of a text that say what it is about."""
+    return {w for w in re.findall(r"[a-z0-9]{3,}", text.lower()) if w not in _FLOW["plain_filler"]}
+
+
+def half_shared(a: str, b: str) -> bool:
+    """True when half the content words of the shorter text stand in the other."""
+    words = content_words(a), content_words(b)
+    return bool(min(map(len, words))) and 2 * len(words[0] & words[1]) >= min(map(len, words))
 
 
 def _alike(a: dict, b: dict, lines_a: tuple, lines_b: tuple) -> bool:
     """True when two steps to one outside lane are about one thing: half their words, or most cited code."""
-    words = _words(a), _words(b)
-    if min(map(len, words)) and 2 * len(words[0] & words[1]) >= min(map(len, words)):
+    if half_shared(a["text"], b["text"]):
         return True
     return SequenceMatcher(None, lines_a, lines_b, autojunk=False).ratio() >= 0.6
 

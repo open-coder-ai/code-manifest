@@ -65,8 +65,8 @@ reader and browser passing that on. Following a link moves focus to the view, wh
 
 **Look at this first** has one entry per function, named by its `title` with the code name under it. It repeats
 structured facts, each citing file and lines: a current outcome whose `operation` is listed in
-`code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when the old side has
-an outcome with that operation, else "New:"), a `before.decisions[]` condition that is neither rewritten in
+`code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when a gone outcome
+of that operation is about much the same target, else "New:"), a `before.decisions[]` condition that is neither rewritten in
 `decisions[]` nor found in the file now ("This check was removed:"), and, for removed code, one line with its number
 of conditions ("Function removed." only for a function, else "Code removed."). Three functions show, test files' only
 when there is no other; the rest are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,

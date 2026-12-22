@@ -698,6 +698,15 @@ def gold_fact(what: str, citation: dict | None, repo: dict) -> str:
     return fill("gold_fact.html", what=what, at=at)
 
 
+def _reach_mark(outcome: dict, gone: list) -> str:
+    """ "Changed" when a gone outcome of the same operation is about much the same thing, else "New"."""
+    operation, target = _outcome_key(outcome)
+    alike = any(
+        _outcome_key(o)[0] == operation and flows.half_shared(target, _outcome_key(o)[1]) for o in gone
+    )
+    return "Changed" if alike else "New"
+
+
 def rule_facts(rule: dict, repo: dict) -> list[str]:
     """The panel lines of one function, from structured fields only."""
     before = rule.get("before") or {}
@@ -711,7 +720,9 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
         return [gold_fact(esc(what + had), cited[0] if cited else None, repo)]
     _, changed, gone_o, added = compare_outcomes(before.get("outcomes") or [], rule.get("outcomes") or [])
     facts = []
-    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in still_there(added, gone_o)[0]]:
+    for mark, o in [("Changed", b) for _, b in changed] + [
+        (_reach_mark(o, gone_o), o) for o in still_there(added, gone_o)[0]
+    ]:
         if _outcome_key(o)[0] in _REACH_OPERATIONS:
             what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))
