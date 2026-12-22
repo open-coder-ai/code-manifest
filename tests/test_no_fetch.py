@@ -110,12 +110,10 @@ def test_a_partial_clone_starts_nothing(tmp_path, server, kind):
     assert not mark.exists()
 
 
-@pytest.fixture
-def origin(tmp_path):
-    """A repository that serves blobless clones: a change, a rename, a removal and an untouched file."""
-    repo = tmp_path / "origin"
+def make_origin(repo: Path, hashes: str) -> Path:
+    """A repository that serves partial clones: a change, a rename, a removal and an untouched file."""
     (repo / "sub").mkdir(parents=True)
-    git(repo, "init", "-q")
+    git(repo, "init", "-q", "--object-format=" + hashes)
     lines = "".join(f"line {n}\n" for n in range(40))
     files = {"m.py": "def a():\n    return 1\n", "old.txt": lines, "gone.txt": "g\n", "sub/keep.txt": "k\n"}
     for name, text in files.items():
@@ -152,12 +150,21 @@ def draft_report(base: str, head: str) -> dict:
     return {**head_of, "rules": [rule]}
 
 
-@pytest.mark.parametrize("checkout", [True, False], ids=["head checked out", "nothing checked out"])
-def test_a_blobless_clone_is_refused_with_the_command_that_fills_it(tmp_path, origin, checkout):
+DIFF = "git diff --no-ext-diff --no-textconv --shortstat "
+CLONES = {
+    "head checked out": ("sha1", "blob:none", [], [DIFF]),
+    "nothing checked out": ("sha1", "blob:none", ["--no-checkout"], [DIFF, DIFF]),
+    "without trees": ("sha1", "tree:0", ["--no-checkout"], [DIFF, DIFF]),
+    "sha256": ("sha256", "blob:none", ["--no-checkout"], ["git fetch --refetch --no-filter origin"]),
+}
+
+
+@pytest.mark.parametrize(("hashes", "partial", "extra", "wanted"), CLONES.values(), ids=CLONES)
+def test_a_partial_clone_is_refused_with_what_fills_it(tmp_path, hashes, partial, extra, wanted):
+    origin = make_origin(tmp_path / "origin", hashes)
     clone, home = tmp_path / "clone", tmp_path / "home"
     home.mkdir()
-    extra = [] if checkout else ["--no-checkout"]
-    git(tmp_path, "clone", "-q", "--filter=blob:none", *extra, origin.as_uri(), str(clone))
+    git(tmp_path, "clone", "-q", "--filter=" + partial, *extra, origin.as_uri(), str(clone))
     base, head = git(clone, "rev-parse", "HEAD~1"), git(clone, "rev-parse", "HEAD")
     span = base + ".." + head
     launch = ("launch", "--again", "--repo", str(clone), "--range", span)
@@ -165,9 +172,11 @@ def test_a_blobless_clone_is_refused_with_the_command_that_fills_it(tmp_path, or
     done = floor(clone, home, *launch)
     assert done.returncode == 1
     said = done.stderr.decode()
-    command = re.search(r"run `(git [^`]+)` in ", said)[1]
-    assert command.startswith("git diff " if checkout else "git fetch --refetch "), said
-    git(clone, *shlex.split(command)[1:])  # what the person types
+    commands = re.findall(r"`(git [^`]+)`", said)
+    assert len(commands) == len(wanted), said
+    assert all(command.startswith(start) for command, start in zip(commands, wanted, strict=True)), said
+    for command in commands:
+        git(clone, *shlex.split(command)[1:])  # what the person types
 
     for args in (
         launch,
