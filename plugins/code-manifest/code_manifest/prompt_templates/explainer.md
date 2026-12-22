@@ -69,6 +69,7 @@ When the change fixes something that failed, was slow or was refused, say what h
 
 For what the old code did, follow the calls after the line you cite: a later line may undo it.
 Say "the same as before" only where a line shows it: an unchanged line, or a test that still expects it.
+Say "everything", "never" or "can no longer" only where the code shows no exception.
 
 - `title`: an action of at most 8 words.
 - `summary`: one sentence, at most 25 words.

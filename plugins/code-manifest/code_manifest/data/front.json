@@ -23,6 +23,11 @@
   ".adoc",
   ".txt"
  ],
+ "notices": {
+  "headings": ["who notices"],
+  "fails": ["error", "fail"],
+  "empty": ["nobody", "no one", "none", "nothing"]
+ },
  "shown": 3,
  "more": 7
 }

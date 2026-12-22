@@ -599,6 +599,10 @@
      },
      "description": "Set by save only: the local names the condition uses, with the calls that gave them."
     },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only, on an old line: new lines stand where it stood."
+    },
     "held": {
      "type": "boolean",
      "description": "Set by save only: in a settings file, the block of the line that was found is unchanged."
@@ -631,6 +635,10 @@
     "found": {
      "$ref": "#/$defs/citation",
      "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only, on an old line: new lines stand where it stood."
     },
     "held": {
      "type": "boolean",

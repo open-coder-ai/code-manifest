@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 
 from .changes import Changes
 from .defs import Definition, definitions, language_of
 from .ids import norm_file, read_source
 from .impact import entry_identity
 from .pairing import code_lines, expression, local_names, places, still_at, substantial
-from .settings import BLOCKS, LINES, bare, is_settings, list_item, ranked_key
+from .settings import BLOCKS, LINES, bare, is_settings, list_item, proves_little, ranked_key
 
 # Fields only save writes; a draft that holds one loses it.
-_ITEM_FIELDS = ("found", "aliases", "moved", "held")
+_ITEM_FIELDS = ("found", "aliases", "moved", "held", "replaced")
 _RULE_FIELDS = ("renamed", "not_function", "minor", "settings")
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 # A line that gives a value to one of NAMES: an assignment, or one step up or down.
@@ -53,6 +54,7 @@ class _Versions:
         self.texts: dict = {}
         self.held: dict = {}
         self.tokens: dict = {}
+        self.swaps: dict = {}
         # By side, the changed lines of every file: removed ones at base, added ones at head.
         self.changed: tuple[dict, dict] = ({}, {})
         self.regions = {(r["file"], r["name"]): r for r in changes.regions}
@@ -69,6 +71,15 @@ class _Versions:
         if (side, file) not in self.texts:
             self.texts[side, file] = read_source(self.repo, self.commits[side], file) or ""
         return self.texts[side, file]
+
+
+def _replaced(versions: _Versions, file: str, lo: int, hi: int) -> bool:
+    """True when new lines stand where some of the old lines lo to hi stood: what they did may still be done."""
+    if file not in versions.swaps:
+        lines = [versions.text(side, versions.path(file, side)).splitlines() for side in (0, 1)]
+        found = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+        versions.swaps[file] = [(i1 + 1, i2) for tag, i1, i2, _, _ in found if tag == "replace"]
+    return any(first <= hi and last >= lo for first, last in versions.swaps[file])
 
 
 def _holding(versions: _Versions, side: int, part: list[str], loose: bool) -> dict[tuple, list[int]]:
@@ -204,7 +215,7 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
             return
     if line:
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
-        if is_settings(file) and all(
+        if proves_little(file) and all(
             _unchanged(versions, s, name, first, first + hi - lo)
             for s, name, first in ((side, file, lo), (1 - side, other, line))
         ):
@@ -221,7 +232,7 @@ def _unchanged(versions: _Versions, side: int, file: str, lo: int, hi: int) -> b
     text = versions.text(side, file).splitlines()
     spans = [(lo, hi)]
     for n in range(lo, hi + 1):
-        if item := list_item(text, n):
+        if language_of(file) == "yaml" and (item := list_item(text, n)):
             spans.append(item)
         elif holder := _holder(versions, side, file, n):
             spans.append((holder.line, holder.end))
@@ -274,6 +285,15 @@ def _settings(versions: _Versions, file: str, name: str, version_only: bool) -> 
 def _cite_line(versions: _Versions, side: int, file: str, line: int) -> dict:
     """A citation of one line at one side."""
     return {"file": file, "start_line": line, "commit": versions.commits[side]}
+
+
+def _mark_replaced(versions: _Versions, item: dict) -> None:
+    """Say of an old line that new ones stand where it stood; of one also found, that none do."""
+    if c := item.get("citation"):
+        lo = c["start_line"]
+        swapped = _replaced(versions, norm_file(c["file"]), lo, c.get("end_line", lo))
+        if swapped or "found" in item:
+            item["replaced"] = swapped
 
 
 def _only(lines: list[list[str]], held: list[Definition]) -> list[list[str]]:
@@ -355,3 +375,5 @@ def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> Non
         _mark_rule(versions, rule)
         for before, kind, item in _items(rule):
             _mark_item(versions, before, kind, item)
+            if before:
+                _mark_replaced(versions, item)

@@ -160,11 +160,12 @@ def _holds(new: dict, old: dict) -> bool:
 def _one_change(old: dict, new: dict) -> bool:
     """True when the two may be one row.
 
-    A condition the other version also holds was not rewritten, unless it is a part of the other one: then
-    the check gained or lost a part.
+    A condition the other version also holds was not rewritten, unless it is a part of the other one and new
+    lines came where the old ones stood: then the check gained or lost a part.
     """
-    if any("found" in one and not _holds(other, one) for one, other in ((old, new), (new, old))):
-        return False
+    for one, other in ((old, new), (new, old)):
+        if "found" in one and (not _holds(other, one) or old.get("replaced") is False):
+            return False
     was, now = old.get("condition") or "", new.get("condition") or ""
     return rewritten(was, now) or rewritten(was, _expanded(now, new.get("aliases") or {}, was))
 

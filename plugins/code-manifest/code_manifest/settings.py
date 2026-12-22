@@ -20,6 +20,11 @@ def is_settings(file: str) -> bool:
     return any(fnmatchcase(file.rsplit("/", 1)[-1], pattern) for pattern in _DATA["files"])
 
 
+def proves_little(file: str) -> bool:
+    """True when a line of the file that still stands does not show that what it said still holds."""
+    return is_settings(file) or any(fnmatchcase(file.rsplit("/", 1)[-1], p) for p in _DATA["prose"])
+
+
 def holds_jobs(file: str) -> bool:
     """True when the file's top-level actors are jobs, whose names may read as something else."""
     return any(fnmatchcase(file, pattern) for pattern in _DATA["job_files"])

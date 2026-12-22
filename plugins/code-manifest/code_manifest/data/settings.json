@@ -1,6 +1,7 @@
 {
  "files": ["*.yml", "*.yaml", "*.toml", "*.ini", "*.cfg", "*.conf", "*.env", "*.properties", "*.tf", "Dockerfile", "Dockerfile.*", "*.Dockerfile", "*.dockerfile"],
- "blocks": ["yaml", "dockerfile"],
+ "prose": ["*.md", "*.markdown"],
+ "blocks": ["yaml", "dockerfile", "markdown"],
  "job_files": [".github/workflows/*"],
  "keys": [
   {"kind": "rights", "keys": ["permissions", "id-token", "roles", "privileged", "runAsUser", "secrets"]},

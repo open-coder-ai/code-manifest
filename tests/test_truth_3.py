@@ -298,3 +298,102 @@ def test_save_calls_a_call_that_changed_its_place_moved(tmp_path):
     }
     page = page_of(saved(tmp_path, proposal, base, head))
     assert page.get_text().count("Moved") >= 2
+
+
+# 9. An old line the diff left alone is never the "Was" of anything, and "Gone" needs proof
+
+
+def outcome(commit, operation, target, line, file="m.py"):
+    cite = citation(file, commit, line, "send" if file == "m.py" else None)
+    return {"operation": operation, "target": target, "citation": cite}
+
+
+def rows(tmp_path, before, after, old, new, file="m.py", name="send"):
+    tmp_path.mkdir(exist_ok=True)
+    base, head = commit_pair(tmp_path, {file: before}, {file: after})
+    had = {"explanation": {"text": "Had it."}, "outcomes": [outcome(base, *o, file) for o in old]}
+    body = rule(f"{name} ({file})", outcomes=[outcome(head, *o, file) for o in new], before=had)
+    return chips(saved(tmp_path, draft(body), base, head))
+
+
+def test_a_line_added_after_an_untouched_one_is_new_not_changed(tmp_path):
+    before = "# Log\n\n- document the boundary change\n"
+    after = before + "- document the wider reach\n"
+    found = rows(
+        tmp_path,
+        before,
+        after,
+        [("document", "the boundary change", 3)],
+        [("document", "the wider reach", 4)],
+        "LOG.md",
+        "# Log",
+    )
+    assert sorted(chip for chip, _ in found) == ["Before", "New"]
+
+
+def test_a_line_that_was_rewritten_is_still_changed(tmp_path):
+    before = "def send(body):\n    write(body)\n"
+    after = "def send(body):\n    write(body.strip())\n"
+    found = rows(tmp_path, before, after, [("write", "the body", 2)], [("write", "the trimmed body", 2)])
+    assert [chip for chip, _ in found] == ["Changed"]
+
+
+BUILD = "def send(body):\n    app = build(body)\n    keep(app)\n"
+
+
+def test_an_old_outcome_whose_line_was_replaced_is_before_not_gone(tmp_path):
+    after = BUILD.replace("app = build(body)", "app = lock(build(body))")
+    found = rows(tmp_path, BUILD, after, [("build", "the app", 2)], [("freeze", "the app", 2)])
+    assert [chip for chip, _ in found] == ["Before", "New"]
+
+
+def test_an_old_outcome_whose_line_was_only_removed_is_gone(tmp_path):
+    after = BUILD.replace("    app = build(body)\n", "")
+    found = rows(tmp_path, BUILD, after, [("build", "the app", 2)], [("keep", "what was passed", 2)])
+    assert [chip for chip, _ in found] == ["Gone", "New"]
+
+
+# 10. What can now fail opens "Look at this first"
+
+
+def who(text):
+    return {
+        "schema_version": "1",
+        "sections": [{"type": "text", "heading": "Who notices", "text": text}],
+    }
+
+
+def test_the_who_notices_sentence_opens_the_front_box():
+    from code_manifest.render import notice
+
+    text = "Only maps with freeze on. An app there now stops with an error. Others behave as before."
+    said = notice(who(text)["sections"])
+    assert "Only maps with freeze on. An app there now stops with an error." in said
+    assert "Others behave" not in said
+    assert notice(who([{"code": "x"}, " callers see it. More."])["sections"]).count("More") == 0
+
+
+@pytest.mark.parametrize("text", ["Nobody notices.", "Nothing changes for anyone.", ""])
+def test_a_sentence_that_says_nobody_notices_is_left_out(text):
+    from code_manifest.render import notice
+
+    assert notice(who(text)["sections"]) == ""
+
+
+def test_the_notice_stands_in_the_box_above_the_cards(tmp_path):
+    base, head = commit_pair(tmp_path, {"ci.yaml": WORKFLOW}, {"ci.yaml": LOCKED})
+    proposal = draft(rule("line 2 (ci.yaml)", status="new"))
+    proposal["sections"] = who("Every job now stops with an error without rights.")["sections"]
+    box = page_of(saved(tmp_path, proposal, base, head)).select_one(".gold")
+    assert box.find("p", recursive=False).get_text() == "Every job now stops with an error without rights."
+
+
+def test_a_report_saved_earlier_keeps_changed_where_the_new_line_holds_the_old():
+    from code_manifest.render import compare_outcomes
+
+    old = {"operation": "delete", "target": "three entries", "citation": citation("m.php", "a" * 40, 4)}
+    old["found"] = citation("m.php", "b" * 40, 4)
+    new = {"operation": "delete", "target": "four entries", "citation": citation("m.php", "b" * 40, 4)}
+    assert compare_outcomes([old], [new])[1] == [(old, new)]
+    beside = {**new, "citation": citation("m.php", "b" * 40, 5)}
+    assert compare_outcomes([old], [beside])[1] == []
