@@ -19,7 +19,7 @@
   "warn_copied": "__SAME__ of __OF__ texts are the same as in an earlier report of this change. The page says so; do not reword to change the count.",
   "foot_copied": "__SAME__ of __OF__ texts are the same as in an earlier report of this change.",
   "launch_running": "code-manifest: this range was started less than 60 minutes ago and has no saved report. If you are the explainer, write the report yourself. To start over, run launch --again.",
-  "launch_moved": "code-manifest: moved the earlier run's files to __FOLDER__.",
+  "launch_moved": "code-manifest: set the earlier run's files aside.",
   "launch_left": "code-manifest: files in .code-manifest/run that it did not write, left in place: __COUNT__.",
   "move_link": "__PATH__ is a link; launch moves no files through a link. Remove it and run launch again.",
   "move_failed": "Cannot move __PATH__ (__REASON__). Close any browser or editor that has it open, then run launch again.",
@@ -36,7 +36,12 @@
   "problem_flow_lanes": "flow: __COUNT__ lanes over before and after together (__NAMES__), at most __LIMIT__. Name a helper in a step's text instead of giving it a lane.",
   "problem_flow_self": "__PATH__: from and to are both __NAME__; a step goes from one lane to another.",
   "problem_flow_named": "__PATH__: __NAME__ is not named in __FILE__ lines __LO__-__HI__. Cite the lines that call it, or use an outside lane: __OUTSIDE__.",
-  "problem_flow_condition": "__PATH__: the step has no when, but it depends on the condition __TEXT__ (__FILE__ lines __LO__-__HI__). Say it in when, with its exact values; a result that differs by the condition needs one step per case.",
+  "problem_flow_condition": "__PATH__: the step has no when, but it depends on the condition __TEXT__ (__FILE__ lines __LO__-__HI__). Say it in when, in plain words with its exact values, not as pasted code; a result that differs by the condition needs one step per case.",
+  "problem_flow_twice": "__PATH__: repeats step __OTHER__ word for word, at the same lines. List it once.",
+  "warn_flow_unchanged": "__PATH__: __SOURCE__ → __TO__ is marked __MARK__, but __FILE__ lines __LO__-__HI__ did not change. If they also __RAN__, put the same step in flow.__OTHER__; if not, keep it and the page says __WORD__.",
+  "warn_flow_order": "flow.__SIDE__: step [__SECOND__] (line __LINE__) comes after step [__FIRST__] (line __BEFORE__), both from __NAME__. List steps in the order the code runs them; a loop may go back.",
+  "warn_flow_code": "__PATH__: when holds code (__TEXT__). Say it in plain words with the exact values.",
+  "flow_retry_marked": "NOT FINISHED: report.json and its diagram are saved. Fix flow as listed above, or keep it, and save again (try __N__ of __TRIES__).",
   "flow_retry": "NOT FINISHED: report.json was saved without the diagram. Fix flow as listed above and save again (try __N__ of __TRIES__).",
   "flow_dropped": "The diagram was left out: its steps still fail the checks. The report is saved."
 }

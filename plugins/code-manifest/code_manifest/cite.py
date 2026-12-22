@@ -7,7 +7,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from .changes import inspect_range, overlaps
+from .changes import Changes, inspect_range, overlaps
+from .flow import marks
 from .ids import flat, norm_file, read_source, resolve
 from .impact import parse_functions, rule_citations
 from .text import say
@@ -20,6 +21,8 @@ _NUMBER = re.compile(r"(?<![\w.])\d(?:[\d_]*\d)(?![\w.])")
 _ASSIGNED_TEXT = re.compile(r"""^\s*[A-Za-z_]\w*\s*=(?!=)\s*(["'])((?:(?!\1)[^\\])*)\1""", re.MULTILINE)
 # A plain assignment at the start of a line; ":=" and "==" are not one.
 _ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*[-+*/|]?=(?!=)", re.MULTILINE)
+# Code pasted into a when: a backticked "if ...", or a bare one that holds code's punctuation.
+_PASTED = re.compile(r"`\s*if\b[^`]*`|^\s*if\b.*(?:\w\(|==|!=|<=|>=|&&|\|\||\w_\w|:\s*$)")
 _LOCATION_EXTENSIONS = frozenset(
     json.loads((Path(__file__).parent / "data" / "location_extensions.json").read_text(encoding="utf-8"))[
         "extensions"
@@ -227,6 +230,149 @@ def _lane_problems(flow: dict) -> list[str]:
     return [say("problem_flow_lanes", count=len(names), names=listed, limit=_FLOW["max_lanes"])]
 
 
+def _called_again(steps: list[dict], first: int, last: int, name: str) -> bool:
+    """True when name may have run anew between two places, so its steps may start from the top again.
+
+    That is when a step between goes into name, or is taken by a function that calls it on this side.
+    """
+    if name in _FLOW["outside_lanes"]:
+        return False
+    callers = {step["from"] for step in steps if step["to"] == name}
+    return any(step["to"] == name or step["from"] in callers for step in steps[first + 1 : last])
+
+
+def _twice_problems(side: str, steps: list[dict]) -> list[str]:
+    """The same step listed twice on one side with no new call into its function between."""
+    problems, seen = [], {}
+    for n, step in enumerate(steps):
+        c = step["citation"]
+        key = (step["from"], step["to"], step["text"], step.get("when") or "")
+        key += (norm_file(c["file"]), c["start_line"], c.get("end_line", c["start_line"]))
+        if key in seen and not _called_again(steps, seen[key], n, step["from"]):
+            where = "flow." + side + "[" + str(n) + "]"
+            problems.append(say("problem_flow_twice", path=where, other="[" + str(seen[key]) + "]"))
+        seen[key] = n
+    return problems
+
+
+def _changed_lines(changes: Changes) -> dict[str, dict[str, list[tuple[int, int]]]]:
+    """By file, the line ranges of the diff's hunks on the old and new sides."""
+    found: dict = defaultdict(lambda: {"old": [], "new": []})
+    hunks = [*changes.python.items(), *((r["file"], r) for r in changes.regions)]
+    for file, sides in hunks:
+        for side in ("old", "new"):
+            found[norm_file(file)][side] += sides[side]
+    return found
+
+
+def _has_function(text: str, file: str, name: str) -> bool:
+    """True when the file's text defines (Python) or names (other languages) the function."""
+    if file.endswith(".py"):
+        return any(f["name"] == name for f in parse_functions(text, file))
+    return _named(name, text)
+
+
+def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Changes) -> dict[str, list[int]]:
+    """Per side, the numbers (from 1) of New or Gone steps whose cited lines hold no line of the diff.
+
+    Any line of a hunk counts as changed, a comment or an indent too: the diff is what the floor reads,
+    and telling those apart needs each language's rules. Every line counts as changed in a file the diff
+    does not show (skipped), and in a function or file that the other commit does not have.
+    """
+    lines = _changed_lines(changes)
+    skipped = {norm_file(item["file"]) for item in changes.skipped}
+    old, new = marks(flow["before"], flow["after"])
+    found: dict[str, list[int]] = {}
+    for side, side_marks, hunk_side, want, other in (
+        ("before", old, "old", base, head),
+        ("after", new, "new", head, base),
+    ):
+        for n, (step, mark) in enumerate(zip(flow[side], side_marks, strict=True), 1):
+            c = step["citation"]
+            file = norm_file(c["file"])
+            if mark not in ("New", "Gone") or file in skipped or resolve(repo, c.get("commit")) != want:
+                continue
+            lo, hi = int(c["start_line"]), int(c.get("end_line", c["start_line"]))
+            if any(start <= hi and end >= lo for start, end in lines.get(file, {}).get(hunk_side, ())):
+                continue
+            text = read_source(repo, other, file)
+            caller = step["from"]
+            if text is None or (
+                caller not in _FLOW["outside_lanes"] and not _has_function(text, file, caller)
+            ):
+                continue
+            found.setdefault(side, []).append(n)
+    return found
+
+
+def unchanged_warnings(flow: dict, unchanged: dict[str, list[int]]) -> list[str]:
+    """A warning for each unchanged step that the diagram does not itself show to be newly run.
+
+    A step is left alone when its function enters the picture on its side only: the step that calls it
+    is the news, and what it then runs is in no list of the other side.
+    """
+    found = []
+    for side, other, mark, word, ran in (
+        ("before", "after", "Gone", "No longer runs", "still run"),
+        ("after", "before", "New", "Now runs", "ran before"),
+    ):
+        there = {name for step in flow[other] for name in (step["from"], step["to"])}
+        entered = {step["to"] for step in flow[side]} - there - set(_FLOW["outside_lanes"])
+        for n in unchanged.get(side, []):
+            step = flow[side][n - 1]
+            if step["from"] in entered:
+                continue
+            c = step["citation"]
+            found.append(
+                say(
+                    "warn_flow_unchanged",
+                    path="flow." + side + "[" + str(n - 1) + "]",
+                    source=step["from"],
+                    to=step["to"],
+                    mark=mark,
+                    file=c["file"],
+                    lo=c["start_line"],
+                    hi=c.get("end_line", c["start_line"]),
+                    ran=ran,
+                    other=other,
+                    word=word,
+                )
+            )
+    return found
+
+
+def flow_hints(flow: dict) -> list[str]:
+    """Hints that never cost a try: steps of one function in backwards line order, code pasted into when."""
+    found = []
+    for side in ("before", "after"):
+        steps = flow[side]
+        last: dict[str, int] = {}
+        for n, step in enumerate(steps):
+            if _PASTED.search(step.get("when") or ""):
+                where = "flow." + side + "[" + str(n) + "]"
+                found.append(say("warn_flow_code", path=where, text=repr(step["when"])))
+            name = step["from"]
+            if name in _FLOW["outside_lanes"]:
+                continue
+            if name in last and not _called_again(steps, last[name], n, name):
+                was, now = steps[last[name]]["citation"], step["citation"]
+                end = int(now.get("end_line", now["start_line"]))
+                if norm_file(was["file"]) == norm_file(now["file"]) and end < int(was["start_line"]):
+                    found.append(
+                        say(
+                            "warn_flow_order",
+                            side=side,
+                            first=last[name],
+                            second=n,
+                            name=name,
+                            line=now["start_line"],
+                            before=was["start_line"],
+                        )
+                    )
+            last[name] = n
+    return found
+
+
 def _decisions_by_file(bodies: list[dict], repo: str, want: str) -> dict[str, list[tuple[dict, str]]]:
     """(citation, condition) of each decision cited at the commit want, by file."""
     found: dict[str, list[tuple[dict, str]]] = defaultdict(list)
@@ -254,7 +400,7 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
     outside = _FLOW["outside_lanes"]
     for side, want, which in (("before", base, "base"), ("after", head, "head")):
         steps = flow[side]
-        problems += _step_problems(side, steps)
+        problems += _step_problems(side, steps) + _twice_problems(side, steps)
         decisions = _decisions_by_file([_rule_body(rule, side) for rule in rules], repo, want)
         for n, step in enumerate(steps):
             where = "flow." + side + "[" + str(n) + "]"
@@ -345,12 +491,16 @@ def _is_shown(cited: dict, condition: str, lines: list[str], said: str, tied: se
     return bool(strings or numbers) or (cited["file"], first, last, condition) in tied
 
 
-def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -> dict:
-    """What a checked flow leaves out, per side: conditions not in its words and names with none listed.
+def flow_notes(
+    flow: dict, rules: list[dict], repo: str, base: str, head: str, changes: Changes | None = None
+) -> dict:
+    """What the page adds to a checked flow, per side.
 
-    The page prints both, so a condition the checks cannot require still reaches the reader.
+    Conditions not in its words and names with none listed, so a condition the checks cannot require
+    still reaches the reader; and, given the diff, the New or Gone steps whose lines did not change.
     """
     notes = {}
+    unchanged = unchanged_steps(flow, repo, base, head, changes) if changes else {}
     for side, want in (("before", base), ("after", head)):
         steps = flow[side]
         names = dict.fromkeys(name for step in steps for name in (step["from"], step["to"]))
@@ -386,6 +536,8 @@ def flow_notes(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
             for name, found in described.items()
             if not _decisions_by_file([_rule_body(r, side) for r in found], repo, want)
         ]
-        if missing or unlisted:
+        if missing or unlisted or side in unchanged:
             notes[side] = {"missing": list(missing.values()), "unlisted": unlisted}
+        if side in unchanged:
+            notes[side]["unchanged"] = unchanged[side]
     return notes

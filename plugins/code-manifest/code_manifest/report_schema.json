@@ -816,6 +816,14 @@
      "items": {
       "type": "string"
      }
+    },
+    "unchanged": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "description": "Numbers of the steps marked New or Gone whose cited lines the diff does not touch."
     }
    },
    "required": [

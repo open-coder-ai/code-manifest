@@ -11,8 +11,17 @@ import sys
 from pathlib import Path
 
 from .changes import InspectionError, inspect_range
-from .cite import check_flow, check_report, flow_notes, plain_location_problems
+from .cite import (
+    check_flow,
+    check_report,
+    flow_hints,
+    flow_notes,
+    plain_location_problems,
+    unchanged_steps,
+    unchanged_warnings,
+)
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
+from .flow import without_whens
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, split_range, uncovered, unparsed_warnings
 from .render import (
@@ -32,9 +41,11 @@ OUTPUT_GITIGNORE = json.loads(
     (Path(__file__).parent / "data" / "output_gitignore.json").read_text(encoding="utf-8")
 )["text"]
 LAUNCH_INPUTS = ("repo", "range")
+READER_ROUNDS = 3
 FLOW_TRIES = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))[
     "save_tries"
 ]
+LATER_ROUNDS = Path(__file__).parent / "prompt_templates" / "reader_later.md"
 PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
@@ -72,9 +83,10 @@ def launch_prompt(repo: str, range_: str) -> str:
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
 
 
-def reader_prompt(repo: str) -> str:
-    """The whole reader prompt, with only the repository as input."""
-    return fill("reader_launch.txt", repo=repo)
+def reader_prompt(repo: str, round_: int = 1) -> str:
+    """The whole reader prompt, with only the repository and the round as inputs."""
+    prompt = fill("reader_launch.txt", repo=repo)
+    return prompt if round_ == 1 else prompt + "\n" + LATER_ROUNDS.read_text(encoding="utf-8")
 
 
 def _word_count(text: str) -> int:
@@ -302,8 +314,8 @@ def start_run(repo: str, range_: str, again: bool) -> bool:
     with contextlib.suppress(OSError):  # without the folder only the second-start guard is lost
         ensure_output_gitignore(manifest)
     mark_started(manifest, key)
-    if folder:
-        print(say("launch_moved", folder=folder.relative_to(root).as_posix()), file=sys.stderr)
+    if folder:  # not named: a host that joins stderr to stdout would put its path in the prompt
+        print(say("launch_moved"), file=sys.stderr)
     if left:
         print(say("launch_left", count=left), file=sys.stderr)
     return True
@@ -350,12 +362,13 @@ def flow_problems(report: dict, flow: object, repo: str, base: str, head: str) -
     return scan({"flow": prose}) + check_flow(flow, report.get("rules") or [], repo, base, head)
 
 
-def _failed_flow_tries(path: Path, range_: str) -> int:
-    """How many saves of this range have already failed on the flow."""
+def _failed_flow_tries(path: Path, range_: str) -> tuple[int, bool]:
+    """How many saves of this range asked for another try, and whether any failed a check."""
     try:
-        return int(json.loads(path.read_text(encoding="utf-8")).get(range_, 0))
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        return int(stored.get(range_, 0)), bool(stored.get("refused"))
     except (OSError, ValueError, AttributeError, TypeError):
-        return 0
+        return 0, False
 
 
 def save(out: str, draft: dict, repo: str, range_: str) -> int:
@@ -374,6 +387,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     flow = report.pop("flow", None)
     report.pop("flow_omitted", None)
     report.pop("flow_notes", None)
+    flow = without_whens(flow)
     shaped = not schema_problems(report)
     problems = (
         schema_problems(report)
@@ -382,16 +396,21 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         + plain_location_problems(report)
     )
     flow_found = flow_problems(report, flow, repo, base, head) if flow is not None and shaped else []
+    marked, hints = [], []
+    if flow is not None and shaped and not schema_problems({**report, "flow": flow}):
+        # Warnings only: they ask for another try but never cost the report its diagram.
+        marked = unchanged_warnings(flow, unchanged_steps(flow, repo, base, head, changes))
+        hints = flow_hints(flow)
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
-    failed = _failed_flow_tries(tries_file, key)
-    retry = bool(flow_found) and failed + 1 < FLOW_TRIES
+    failed, refused = _failed_flow_tries(tries_file, key)
+    retry = bool(flow_found or marked) and failed + 1 < FLOW_TRIES
     if not problems:
         # A diagram that fails, or is withdrawn after failing, never holds the report back.
-        if flow_found or (flow is None and failed):
+        if flow_found or (flow is None and refused):
             report["flow_omitted"] = True
         elif flow is not None:
             report["flow"] = flow
-            if notes := flow_notes(flow, report.get("rules") or [], repo, base, head):
+            if notes := flow_notes(flow, report.get("rules") or [], repo, base, head, changes):
                 report["flow_notes"] = notes
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
@@ -405,7 +424,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             run["skipped"] = changes.skipped
         else:
             run.pop("skipped", None)
-    for p in problems + flow_found:
+    for p in problems + flow_found + marked + hints:
         print(p, file=sys.stderr)
     functions = changed_functions(repo, range_, changes)
     extra = []
@@ -431,13 +450,15 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         return 1
     write_report(Path(out) / "report.json", report)
     if retry:
-        tries_file.write_text(json.dumps({key: failed + 1}) + "\n", encoding="utf-8")
+        state = {key: failed + 1, "refused": refused or bool(flow_found)}
+        tries_file.write_text(json.dumps(state) + "\n", encoding="utf-8")
     else:
         tries_file.unlink(missing_ok=True)
     print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
     status = show(out)
     if retry:
-        print(say("flow_retry", n=failed + 1, tries=FLOW_TRIES), file=sys.stderr)
+        asked = "flow_retry" if flow_found else "flow_retry_marked"
+        print(say(asked, n=failed + 1, tries=FLOW_TRIES), file=sys.stderr)
         return 1
     if flow_found:
         print(say("flow_dropped"), file=sys.stderr)
@@ -508,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
     start.add_argument("--again", action="store_true", help="start over a range that was just started")
     p = sub.add_parser("reader-prompt", help="print the reader prompt")
     p.add_argument("--repo", required=True)
+    p.add_argument("--round", type=int, choices=range(1, READER_ROUNDS + 1), default=1, help="default 1")
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -573,7 +595,7 @@ def _dispatch(a: argparse.Namespace) -> int:
         if not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None:
             print(say("input_repo", repo=a.repo), file=sys.stderr)
             return 1
-        print(reader_prompt(a.repo), end="")
+        print(reader_prompt(a.repo, a.round), end="")
     elif a.cmd == "schema":
         print(schema_text())
     elif a.cmd == "save":
