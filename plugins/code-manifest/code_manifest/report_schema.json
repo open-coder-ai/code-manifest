@@ -754,6 +754,7 @@
       "type": "object",
       "properties": {
        "kind": {"enum": ["rights", "setting"]},
+       "group": {"type": "integer", "minimum": 0, "description": "Its key's place in data/settings.json."},
        "was": {"type": "string"},
        "now": {"type": "string"},
        "citation": {"$ref": "#/$defs/citation"}

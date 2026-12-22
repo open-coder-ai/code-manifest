@@ -271,13 +271,14 @@ def _settings(versions: _Versions, file: str, name: str, version_only: bool) -> 
     found = []
     for rank, kind, key, value, n, line in new:
         was = next((o for o in old if o[2] == key and key and o[3] and value), None)
-        item = {"kind": kind, "now": line, "citation": _cite_line(versions, 1, file, n)}
+        item = {"kind": kind, "group": rank, "now": line, "citation": _cite_line(versions, 1, file, n)}
         if was:
             old.remove(was)
             item["was"] = was[5]
         found.append((rank, item))
     found += [
-        (o[0], {"kind": o[1], "was": o[5], "citation": _cite_line(versions, 0, file, o[4])}) for o in old
+        (o[0], {"kind": o[1], "group": o[0], "was": o[5], "citation": _cite_line(versions, 0, file, o[4])})
+        for o in old
     ]
     return [item for _, item in sorted(found, key=lambda f: f[0])[:LINES]]
 

@@ -948,13 +948,26 @@ def front_lines(rule: dict, repo: dict, known: frozenset) -> tuple[int, str]:
     return rank(facts[0][0]), "".join(lines)
 
 
+def card_order(rule: dict, file: str) -> tuple[int, bool]:
+    """Among cards of one rank: the earliest key group of its settings lines, then what says it publishes.
+
+    A card with no settings line comes after those with one; a file or job says it publishes by a word of
+    its name.
+    """
+    groups = [s["group"] for s in rule.get("settings") or [] if "group" in s]
+    names = f"{file.rsplit('/', 1)[-1]} {code_name(rule)}".lower()
+    publishes = bool(set(re.split(r"[^a-z]+", names)) & set(_FRONT["publishing"]))
+    return min(groups, default=sys.maxsize), not publishes
+
+
 def look_first(
     rules: list[dict], repo: dict, summary: object = "", pages: dict[str, str] | None = None
 ) -> list[tuple[bool, str, str, str]]:
     """The panel's entries, each as (of a document, link, entry, entry when open), most telling first: every entry that is not "Behaviour unchanged".
 
     Tests stand here only when the product has no change. Code stands before documents, then the kind of
-    the line, then how many of the summary's words the entry uses. pages maps a file to its page.
+    the line, then card_order, then how many of the summary's words the entry uses. pages maps a file to its
+    page.
     """
     about = flows.content_words(str(summary or ""))
     known = frozenset(
@@ -985,7 +998,12 @@ def look_first(
                 for top in ("", said_line)
             )
             said = f"{title} {(rule.get('explanation') or {}).get('text') or ''}"
-            key = (file.endswith(tuple(_FRONT["documents"])), rank, -len(about & flows.content_words(said)))
+            key = (
+                file.endswith(tuple(_FRONT["documents"])),
+                rank,
+                *card_order(rule, file),
+                -len(about & flows.content_words(said)),
+            )
             found[is_test_area(area) or is_test_area(file)].append((key, (key[0], href, entry, open_entry)))
     return [entry for _, entry in sorted(found[0] or found[1], key=lambda e: e[0])]
 

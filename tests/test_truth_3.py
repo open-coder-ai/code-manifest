@@ -397,3 +397,33 @@ def test_a_report_saved_earlier_keeps_changed_where_the_new_line_holds_the_old()
     assert compare_outcomes([old], [new])[1] == [(old, new)]
     beside = {**new, "citation": citation("m.php", "b" * 40, 5)}
     assert compare_outcomes([old], [beside])[1] == []
+
+
+# Cards of one rank: key groups, then what publishes, then the summary's words
+
+
+def front_titles(report):
+    return [a.get_text() for a in page_of(report).select(".gold .gname")]
+
+
+def workflows(tmp_path, names, summary):
+    tmp_path.mkdir(exist_ok=True)
+    before = dict.fromkeys(names, WORKFLOW)
+    base, head = commit_pair(tmp_path, before, dict.fromkeys(names, LOCKED))
+    rules = []
+    for name, title in zip(names, ("Lock the first", "Lock the second"), strict=True):
+        none = {"operation": "set", "target": "no rights", "citation": citation(name, head, 2)}
+        rules.append(rule(f"line 2 ({name})", title=title, status="new", outcomes=[none]))
+    return saved(tmp_path, {**draft(*rules), "summary": summary}, base, head)
+
+
+def test_a_workflow_named_for_publishing_comes_first_among_equals(tmp_path):
+    report = workflows(tmp_path, ("checks.yaml", "publish.yaml"), "Lock the first.")
+    assert front_titles(report) == ["Lock the second", "Lock the first"]
+
+
+def test_without_such_names_the_summary_words_still_order_equals(tmp_path):
+    report = workflows(tmp_path, ("checks.yaml", "published.yaml"), "The second.")
+    assert front_titles(report) == ["Lock the second", "Lock the first"]
+    report = workflows(tmp_path / "two", ("checks.yaml", "tests.yaml"), "Nothing shared.")
+    assert front_titles(report) == ["Lock the first", "Lock the second"]
