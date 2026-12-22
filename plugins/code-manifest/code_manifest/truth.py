@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 from .changes import Changes
-from .defs import definitions
+from .defs import Definition, definitions
 from .ids import norm_file, read_source
 from .impact import entry_identity
-from .pairing import code_lines, expanded, expression, still_at
+from .pairing import code_lines, expression, local_names, places, still_at
 
 # Fields only save writes; a draft that holds one loses it.
-_ITEM_FIELDS = ("found", "expanded")
+_ITEM_FIELDS = ("found", "aliases")
 _RULE_FIELDS = ("renamed", "not_function")
-_AROUND = 30
 
 
 def _items(rule: dict):
@@ -66,16 +65,43 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
     lo, hi = c["start_line"], c.get("end_line", c["start_line"])
     if kind == "decisions":
         part = expression(item["condition"])
-        longer = expanded(item["condition"], text.splitlines()[max(0, lo - 1 - _AROUND) : lo])
-        if longer:
-            item["expanded"] = longer
+        holder = _holder(versions, side, file, lo)
+        first = holder.line if holder else lo
+        if not before and (names := local_names(item["condition"], text.splitlines()[first - 1 : lo])):
+            item["aliases"] = names
     else:
         part = [t for line in here[lo - 1 : hi] for t in line]
         if len(part) < 3:
             return
     other = versions.path(file, 1 - side)
-    if line := still_at(part, code_lines(versions.text(1 - side, other)), here):
+    there = code_lines(versions.text(1 - side, other))
+    if kind == "outcomes" and (mine := _holder(versions, side, file, lo)):
+        # Within one name: the same line in another function says nothing about this one.
+        named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
+        if named:
+            here = _only(here, [d for d in _definitions(versions, side, file) if d.name == mine.name])
+            there = _only(there, named)
+    if line := still_at(part, there, here):
+        # Where it stands in the definition of the same name is the place to point at.
+        if mine := _holder(versions, side, file, lo):
+            named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
+            line = next(iter(places(_only(there, named), part)), line)
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
+
+
+def _only(lines: list[list[str]], held: list[Definition]) -> list[list[str]]:
+    """The lines of these definitions, the rest emptied so that each keeps its number."""
+    return [line if any(d.line <= n <= d.end for d in held) else [] for n, line in enumerate(lines, 1)]
+
+
+def _definitions(versions: _Versions, side: int, file: str) -> list[Definition]:
+    return definitions(versions.text(side, file), file)
+
+
+def _holder(versions: _Versions, side: int, file: str, line: int) -> Definition | None:
+    """The innermost definition that holds a line."""
+    held = [d for d in _definitions(versions, side, file) if d.line <= line <= d.end]
+    return max(held, key=lambda d: d.line, default=None)
 
 
 def _defined(versions: _Versions, side: int, file: str) -> dict[str, str]:

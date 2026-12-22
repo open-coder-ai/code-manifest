@@ -592,9 +592,12 @@
      "$ref": "#/$defs/citation",
      "description": "Set by save only: where the other version of the file holds the same code."
     },
-    "expanded": {
-     "type": "string",
-     "description": "Set by save only: the condition with its local names put back to their values."
+    "aliases": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Set by save only: the local names the condition uses, with the calls that gave them."
     }
    },
    "required": [

@@ -339,6 +339,16 @@ def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
     return same, changed, gone, added
 
 
+def still_there(outcomes: list, others: list) -> tuple[list, list]:
+    """(to report, standing): an outcome of one side whose lines the other side holds too stands.
+
+    Not one that takes the place of another of its operation: its lines may have been there, saying less.
+    """
+    replaced = {_outcome_key(o)[0] for o in others if "found" not in o}
+    standing = [o for o in outcomes if "found" in o and _outcome_key(o)[0] not in replaced]
+    return [o for o in outcomes if o not in standing], standing
+
+
 @dataclass(frozen=True)
 class Entry:
     """What the rows of one entry share."""
@@ -465,9 +475,11 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
             row("chg", "Changed", _was_now(body(a), body(b)), _two_cites(entry, a, b, ("was", "now")))
             for a, b in changed
         ]
-    for items, kind, label in ((gone_o, "gone", "Gone"), (new_o, "new", "New")):
-        diff += [row(kind, label, what(o), entry.cite(o)) for o in items if "found" not in o]
-        stands += [_still(entry, o, what(o), kind) for o in items if "found" in o]
+    gone_o, stood_gone = still_there(gone_o, new_o)
+    new_o, stood_new = still_there(new_o, gone_o)
+    for items, stood, kind, label in ((gone_o, stood_gone, "gone", "Gone"), (new_o, stood_new, "new", "New")):
+        diff += [row(kind, label, what(o), entry.cite(o)) for o in items]
+        stands += [_still(entry, o, what(o), kind) for o in stood]
     same, reworded = [], 0
     for old, new in same_c:
         differs = _flat(old.get("effect")) != _flat(new.get("effect"))
@@ -697,9 +709,9 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
         what = "Code removed." if rule.get("not_function") else "Function removed."
         return [gold_fact(esc(what + had), cited[0] if cited else None, repo)]
-    _, changed, _, added = compare_outcomes(before.get("outcomes") or [], rule.get("outcomes") or [])
+    _, changed, gone_o, added = compare_outcomes(before.get("outcomes") or [], rule.get("outcomes") or [])
     facts = []
-    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in added if "found" not in o]:
+    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in still_there(added, gone_o)[0]]:
         if _outcome_key(o)[0] in _REACH_OPERATIONS:
             what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))

@@ -143,11 +143,18 @@ def rewritten(old: str, new: str) -> bool:
     return all(any(_same_check(c, d) for d in large) for c in small) and len(small) == len(large)
 
 
+def _holds(new: dict, old: dict) -> bool:
+    """True when the new condition has the old one's words inside it."""
+    part = expression(old.get("condition") or "")
+    return bool(places([expression(new.get("condition") or "")], part))
+
+
 def _one_change(old: dict, new: dict) -> bool:
     """True when the two may be one row. Two checks that both stand in both versions are not one change."""
-    if old.get("found") and new.get("found"):
+    if old.get("found") and (new.get("found") or not _holds(new, old)):
         return False
-    return rewritten(*(d.get("expanded") or d.get("condition") or "" for d in (old, new)))
+    was, now = old.get("condition") or "", new.get("condition") or ""
+    return rewritten(was, now) or rewritten(was, _expanded(now, new.get("aliases") or {}, was))
 
 
 def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], list, list]:
@@ -204,12 +211,22 @@ def still_at(part: list[str], there: list[list[str]], here: list[list[str]]) -> 
 _ALIAS = re.compile(_DATA["alias"])
 
 
-def expanded(condition: str, around: list[str]) -> str | None:
-    """The condition with each local name it uses put back to what the lines before give it."""
+def local_names(condition: str, before: list[str]) -> dict[str, str]:
+    """The local names a condition uses, each with the call whose result it was given on a line before."""
     values = {}
-    for line in around:
+    for line in before:
         if found := _ALIAS.match(line):
             values[found[1]] = found[2]
     part = tokens(condition)
-    out = [values[t] if t in values and part[i - 1 : i] != ["."] else t for i, t in enumerate(part)]
-    return " ".join(out) if out != part else None
+    return {t: values[t] for i, t in enumerate(part) if t in values and part[i - 1 : i] != ["."]}
+
+
+def _expanded(condition: str, names: dict[str, str], unless: str) -> str:
+    """The condition with the local names the other condition does not use put back to their values."""
+    other = set(tokens(unless))
+    part = tokens(condition)
+    out = [
+        names[t] if t in names and t not in other and part[i - 1 : i] != ["."] else t
+        for i, t in enumerate(part)
+    ]
+    return " ".join(out)
