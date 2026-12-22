@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .ids import STORE_WORK, Store, git, git_command, resolve
-from .links import is_link
+from .links import is_link, within
 from .text import say
 
 # What a range holds in this mode. No branch or tag name can hold ":", and neither shell reads it.
@@ -145,11 +145,6 @@ def locate_rev(repo: str, rev: str) -> tuple[str, str]:
 # ---------------------------------------------------------------- reading the two folders
 
 
-def _within(path: Path, root: Path) -> bool:
-    """True when path is root or lies inside it, by identity, so the letter case of a name does not matter."""
-    return any(p.exists() and os.path.samefile(p, root) for p in (path, *path.parents))
-
-
 def checked_folders(repo: str, before: str, after: str) -> tuple[Path, Path]:
     """The two folders as resolved once, refused when they cannot be compared."""
     if not Path(repo).is_dir():
@@ -169,11 +164,11 @@ def checked_folders(repo: str, before: str, after: str) -> tuple[Path, Path]:
     old, new = real
     if os.path.samefile(old, new):
         raise FolderError(say("folders_same"))
-    if _within(old, new) or _within(new, old):
+    if within(old, new) or within(new, old):
         raise FolderError(say("folders_nested"))
     work = Path(repo).resolve()
     for path in real:
-        if _within(work, path):
+        if within(work, path):
             raise FolderError(say("folders_work_inside", folder=str(path)))
     return old, new
 
@@ -317,10 +312,9 @@ def _only_line_endings(old: str, new: str, name: str) -> bool:
 
 def _fill(store: Store, sides: list[Side]) -> tuple[list[str], bool]:
     """Write both sides into a new store; the files differing only in line endings, and any difference."""
-    _, env = git_command(store)
-    done = subprocess.run(
-        ["git", "init", "-q", "--bare", "--template=", str(store)], capture_output=True, env=env, check=False
-    )
+    cmd, env = git_command(store)
+    init = [cmd[0], "init", "-q", "--bare", "--template=", str(store)]
+    done = subprocess.run(init, capture_output=True, env=env, check=False)
     if done.returncode:
         raise FolderError(say("folders_git", command="init", reason=done.stderr.decode("utf-8", "replace")))
     os.mkdir(os.path.join(str(store), STORE_WORK))

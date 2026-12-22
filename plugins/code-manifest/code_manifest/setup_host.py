@@ -17,11 +17,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .gitexe import GitMissing, git_exe
 from .links import is_link
 from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
-VERSION = "0.4.16"
+VERSION = "0.4.17"
 DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
 RECORD = "code-manifest-setup.json"
 SKILL = "skills/code-manifest/SKILL.md"
@@ -81,7 +82,9 @@ def host_files(host: str) -> dict[str, bytes]:
 
 def _project_root() -> Path:
     """The git top level of the current folder, or the current folder outside git."""
-    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, check=False)
+    done = subprocess.run(
+        [git_exe(os.getcwd()), "rev-parse", "--show-toplevel"], capture_output=True, check=False
+    )
     top = done.stdout.decode("utf-8", errors="replace").strip() if done.returncode == 0 else ""
     return Path(top or Path.cwd())
 
@@ -287,6 +290,6 @@ def run(args: argparse.Namespace) -> int:
         if not args.remove:
             base.mkdir(parents=True, exist_ok=True)
         return (remove if args.remove else install)(args.host, base, root)
-    except (SetupError, OSError) as exc:
+    except (SetupError, GitMissing, OSError) as exc:
         print(f"code-manifest setup: {exc}", file=sys.stderr)
         return 1

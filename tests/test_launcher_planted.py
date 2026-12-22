@@ -33,22 +33,22 @@ def launchers() -> list[list[str]]:
     return [[str(BIN / "code-manifest.cmd")], *found] if NT else found
 
 
-def project_with_draft(folder: Path) -> list[tuple[str, ...]]:
-    """A project with two commits and a draft report; the floor commands to run on it."""
+def project_with_draft(folder: Path) -> tuple[list[tuple[str, ...]], str]:
+    """A project with two commits; the floor commands to run on it, and the draft report that save reads."""
     base, head = _build(folder)
     run = folder / ".code-manifest" / "run"
     run.mkdir(parents=True)
     draft = run / "draft-1.json"
-    draft.write_text(json.dumps(_draft(base, head)), encoding="utf-8")
     span = base + ".." + head
     # launch comes after the others: it moves the run folder aside.
-    return [
+    commands = [
         ("save", str(run), "--repo", str(folder), "--range", span, "--from", str(draft)),
         ("show", str(run)),
         ("usage", str(run), "--total-tokens", "1"),
-        ("launch", "--repo", str(folder), "--range", span),
+        ("launch", "--again", "--repo", str(folder), "--range", span),
         ("setup", "opencode", "--project"),
     ]
+    return commands, json.dumps(_draft(base, head))
 
 
 def environment(home: Path, **extra: str) -> dict[str, str]:
@@ -66,10 +66,14 @@ def marks(folder: Path) -> list[str]:
     return [mark.relative_to(folder).as_posix().removesuffix(".ran") for mark in found]
 
 
-def check(project: Path, env: dict, commands: list[tuple[str, ...]]) -> None:
+def check(project: Path, env: dict, commands: list[tuple[str, ...]], draft: str) -> None:
     """Run each command with each launcher from inside project: nothing planted runs, and each works."""
     ran, failed = {}, {}
     for launcher in launchers():
+        # The launch of the launcher before moved the run folder, draft included, aside.
+        run = project / ".code-manifest" / "run"
+        run.mkdir(exist_ok=True)
+        (run / "draft-1.json").write_text(draft, encoding="utf-8")
         for args in commands:
             name = Path(launcher[-1]).name + " " + args[0]
             done = subprocess.run([*launcher, *args], capture_output=True, env=env, cwd=project, check=False)
@@ -86,11 +90,11 @@ def test_python_files_in_the_project_are_not_loaded(tmp_path):
     project, home = tmp_path / "project", tmp_path / "home"
     project.mkdir()
     home.mkdir()
-    commands = project_with_draft(project)
+    commands, draft = project_with_draft(project)
     for name in MODULES:
         (project / name).parent.mkdir(exist_ok=True)
         (project / name).write_text(MODULE, encoding="ascii")
-    check(project, environment(home, PYTHONPATH=os.pathsep.join(["", "."])), commands)
+    check(project, environment(home, PYTHONPATH=os.pathsep.join(["", "."])), commands, draft)
 
 
 def test_a_python_in_the_project_is_not_started(tmp_path):
@@ -98,7 +102,7 @@ def test_a_python_in_the_project_is_not_started(tmp_path):
     project, home = tmp_path / "project", tmp_path / "home"
     project.mkdir()
     home.mkdir()
-    commands = project_with_draft(project)
+    commands, draft = project_with_draft(project)
     for name in ("py", "python", "python3"):
         script = project / name
         script.write_text('#!/bin/sh\n: > "$0.ran"\nexit 1\n', encoding="ascii")
@@ -106,7 +110,7 @@ def test_a_python_in_the_project_is_not_started(tmp_path):
         if NT:  # cmd.exe looks into the current folder before PATH
             (project / (name + ".cmd")).write_bytes(b'@echo off\r\necho ran>"%~f0.ran"\r\nexit /b 1\r\n')
     path = os.pathsep.join(["", ".", os.environ["PATH"]])
-    check(project, environment(home, PATH=path), commands)
+    check(project, environment(home, PATH=path), commands, draft)
 
 
 def test_the_cmd_launcher_called_by_a_quoted_name(tmp_path):
