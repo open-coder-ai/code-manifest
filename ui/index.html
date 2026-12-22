@@ -183,6 +183,7 @@ details.fold[open]>summary::before{content:"▾"}
   table,thead,tbody,tr,th,td{display:block}
   thead{display:none}
   td{padding:4px 0;border-bottom:0}
+  td::before{content:attr(data-label);display:block;color:var(--muted);font:bold 11px/1.6 var(--mono)}
   tr{padding:6px 0;border-bottom:1px solid var(--line)}
 }
 @media screen and (max-width:860px){
@@ -265,10 +266,12 @@ details.fold[open]>summary::before{content:"▾"}
 <ul class="gfacts"><li>Function removed. <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71"><span class="sr">billing/</span>amounts.py:70-71</a></li></ul></li>
 <li><a class="gname" href="#log-refund">log_refund</a>
 <ul class="gfacts"><li>New: append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13</a></li></ul></li>
+<li><a class="gname" href="#refund-amount">refund_amount</a>
+<ul class="gfacts"><li>Changed: return requested - order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41</a></li></ul></li>
 </ul>
 </section>
 <details class="tsec"><summary><h2 class="th">What the change can now reach</h2></summary>
-<div class="sbody"><table><thead><tr><th>Function</th><th>Reach</th><th>Where</th></tr></thead><tbody><tr><td><code>log_refund</code></td><td>Writes a file: refunds.log, one line per refund.</td><td><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13 · log_refund</a></td></tr><tr><td><code>refund_amount</code></td><td>Passes a negative amount on to the code that sends the refund.</td><td><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41 · refund_amount</a></td></tr></tbody></table>
+<div class="sbody"><table><thead><tr><th>Function</th><th>Reach</th><th>Where</th></tr></thead><tbody><tr><td data-label="Function"><code>log_refund</code></td><td data-label="Reach">Writes a file: refunds.log, one line per refund.</td><td data-label="Where"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13 · log_refund</a></td></tr><tr><td data-label="Function"><code>refund_amount</code></td><td data-label="Reach">Passes a negative amount on to the code that sends the refund.</td><td data-label="Where"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41 · refund_amount</a></td></tr></tbody></table>
 </div></details>
 <details class="panel"><summary><h2 class="label">How to read this page</h2></summary>
 <div class="sbody"><p>Each function the change touches shows what it does now and what it did before, with the lines quoted.</p>

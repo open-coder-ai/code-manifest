@@ -152,11 +152,11 @@ def condition(text):
 
 
 def test_the_panel_has_one_entry_per_function_with_its_lines_under_it():
-    """The sample's removed function and new file write are listed, each citing file and lines only."""
+    """The sample's removed function, new file write and changed function are listed."""
     panel = gold_of(load())
     assert panel.h2.get_text() == "Look at this first"
-    assert names(panel) == ["legacy_total", "log_refund"]
-    assert lines(panel) == [
+    assert names(panel) == ["legacy_total", "log_refund", "refund_amount"]
+    assert lines(panel)[:2] == [
         "Function removed. at billing/amounts.py:70-71",
         "New: append one line to refunds.log at billing/audit.py:12-13",
     ]
@@ -209,14 +209,12 @@ def test_a_removed_function_is_one_line(count, line):
 @pytest.mark.parametrize(
     "change",
     [
-        {},
-        {"outcomes": [outcome("return", "x")]},
-        {"outcomes": [outcome("write", "log")], "before": {"outcomes": [outcome("Write", "LOG")]}},
+        {"behaviour": "unchanged"},
         {"outcomes": [outcome("write", "log")], "behaviour": "unchanged"},
     ],
 )
-def test_without_such_a_fact_there_is_no_panel_and_no_clean_claim(change):
-    """A plain return, an outcome that did not change and a folded function make no panel."""
+def test_without_a_change_of_behaviour_there_is_no_panel_and_no_clean_claim(change):
+    """Entries folded as unchanged make no panel."""
     report = minimal()
     report["rules"][0].update(change)
     html = render(report)
@@ -231,7 +229,7 @@ def writer(n, file="a.py"):
 
 
 def test_the_panel_shows_three_functions_and_folds_the_rest():
-    """Three source functions are in the open; other sources and every test file are under more."""
+    """Three source functions are in the open, other sources under more; a test file is left out."""
     rules = [writer(0, "tests/test_a.py"), *(writer(n) for n in range(1, 6))]
     panel = gold_of(report_of(*rules))
     assert GOLD_SHOWN == 3
@@ -240,8 +238,8 @@ def test_the_panel_shows_three_functions_and_folds_the_rest():
         "fn2",
         "fn3",
     ]
-    assert panel.select_one("details summary").get_text() == "3 more"
-    assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5", "fn0"]
+    assert panel.select_one("details summary").get_text() == "2 more"
+    assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5"]
 
 
 def test_facts_from_test_files_alone_are_shown_open():

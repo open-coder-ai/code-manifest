@@ -18,7 +18,6 @@ from .cite import (
     flow_hints,
     flow_notes,
     plain_location_problems,
-    reworded_hints,
     unchanged_steps,
     unchanged_warnings,
 )
@@ -44,6 +43,8 @@ OUTPUT_GITIGNORE = json.loads(
     (Path(__file__).parent / "data" / "output_gitignore.json").read_text(encoding="utf-8")
 )["text"]
 LAUNCH_INPUTS = ("repo", "range")
+# What the turns of one run used, beside its report; save rewrites the report, never this.
+USAGE_FILE = "usage.json"
 READER_ROUNDS = 3
 FLOW_TRIES = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))[
     "save_tries"
@@ -485,7 +486,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if flow is not None and shaped and not schema_problems({**report, "flow": flow}):
         # Warnings only: they ask for another try but never cost the report its diagram.
         marked = unchanged_warnings(flow, unchanged_steps(flow, where, base, head, changes))
-        hints = flow_hints(flow) + reworded_hints(flow, where)
+        hints = flow_hints(flow)
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
     failed, refused = _failed_flow_tries(tries_file, key)
     retry = bool(flow_found or marked) and failed + 1 < FLOW_TRIES
@@ -500,14 +501,13 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
                 report["flow_notes"] = notes
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
-        prior = report.get("run") or {}
         run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head}
         if record:
             # The ids stay for the checks; the names are what a person reads.
             run["id"] = record["names"]["before"] + ".." + record["names"]["after"]
             run["folders"] = folders.run_record(record)
-        if "usage" in prior:
-            run["usage"] = prior["usage"]
+        if used := _used(Path(out)):
+            run["usage"] = used
         report["run"] = run
         # Only Git can tell us what was excluded from this range.
         if changes.skipped:
@@ -579,6 +579,16 @@ def show(out: str) -> int:
     return 0
 
 
+def _used(out: Path) -> dict:
+    """What the turns so far used; nothing when no turn was recorded."""
+    try:
+        found = json.loads((out / USAGE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    fits = not schema_errors(found, SCHEMA["properties"]["run"]["properties"]["usage"])
+    return found if fits else {}
+
+
 def usage(out: str, measured: dict) -> int:
     """Record the explainer's own use in report.json and render the pages again."""
     path = Path(out) / "report.json"
@@ -589,7 +599,7 @@ def usage(out: str, measured: dict) -> int:
         return 1
     run = report.setdefault("run", {"id": "unmeasured"})
     given = {k: v for k, v in measured.items() if v is not None}
-    if prior := run.get("usage"):
+    if prior := _used(Path(out)):
         # Every turn is added up; a figure one turn did not give is left out, not understated.
         given = {k: prior[k] + v for k, v in given.items() if k in prior} | {
             "turns": prior.get("turns", 1) + 1
@@ -599,6 +609,7 @@ def usage(out: str, measured: dict) -> int:
         print("\n".join(problems), file=sys.stderr)
         return 1
     write_report(path, report)
+    write_report(Path(out) / USAGE_FILE, given)
     return show(out)
 
 

@@ -1,0 +1,24 @@
+{
+ "kinds": [
+  "gone",
+  "check",
+  "effect",
+  "condition",
+  "other",
+  "said"
+ ],
+ "all": [
+  "gone",
+  "check",
+  "effect",
+  "condition"
+ ],
+ "documents": [
+  ".md",
+  ".rst",
+  ".adoc",
+  ".txt"
+ ],
+ "shown": 3,
+ "more": 7
+}

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from . import flow as flows
-from .pairing import also_needs, pair_conditions, plain
+from .pairing import also_needs, pair_conditions, plain, test_of
 from .text import say
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -27,11 +27,12 @@ _REACH_OPERATIONS = set(
 )
 # Plain words for a decision's mode; a mode not listed is printed as it is.
 _MODE_WORDS = json.loads((Path(__file__).parent / "data" / "mode_words.json").read_text(encoding="utf-8"))
+# "Look at this first": the order of its kinds of line, and how many stand open.
+_FRONT = json.loads((Path(__file__).parent / "data" / "front.json").read_text(encoding="utf-8"))
+GOLD_SHOWN = _FRONT["shown"]
 # Ids the page gives itself; a rule may not take one.
 RESERVED_IDS = ("all", "start", "flow", "summary")
 _TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
-GOLD_SHOWN = 3
-GOLD_CHECKS = 3
 SKIPPED_SHOWN = 5
 
 
@@ -497,6 +498,12 @@ def listed_now(rule: dict, entry: Entry) -> str:
     )
 
 
+def one_row(gone: list[dict], new: list[dict]) -> list[dict]:
+    """The new conditions without those whose test stands on the gone side: one condition, one row."""
+    stands = {test_of(d.get("condition") or "") for d in gone if "found" in d}
+    return [d for d in new if test_of(d.get("condition") or "") not in stands]
+
+
 def new_or_changed_check(rule: dict) -> bool:
     """True when the entry lists a condition the old one did not."""
     old = (rule.get("before") or {}).get("decisions") or []
@@ -514,6 +521,7 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
     )
     cond, what = entry.condition, lambda o: prose(outcome_text(o))
     rewritten, gone_c, new_c = pair_conditions(gone_c, new_c)
+    new_c = one_row(gone_c, new_c)
     diff, stands = [], []
     for olds, news in rewritten:
         body = _was_now("".join(map(cond, olds)), "".join(map(cond, news)))
@@ -783,78 +791,119 @@ def gold_fact(what: str, citation: dict | None, repo: dict) -> str:
     return fill("gold_fact.html", what=what, at=at)
 
 
-def rule_facts(rule: dict, repo: dict) -> list[str]:
-    """The panel lines of one function, from structured fields only."""
+def rule_facts(rule: dict, repo: dict, known: frozenset = frozenset()) -> list[tuple[str, str]]:
+    """The lines a function's change gives the panel, as (kind, line), from its listed fields.
+
+    known holds the tests the report lists before: one of them in a new place is not a new condition.
+    """
     before = rule.get("before") or {}
+    facts: list[tuple[str, str]] = []
+
+    def add(kind: str, what: str, citation: dict | None) -> None:
+        facts.append((kind, gold_fact(what, citation, repo)))
+
+    def did(mark: str, o: dict) -> str:
+        return fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
+
     if rule["status"] == "missing":
         if "renamed" in rule:
             return []
         conditions = before.get("decisions") or []
         had = f" It had {_plural(len(conditions), 'condition')}." if conditions else ""
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
-        what = "Code removed." if rule.get("not_function") else "Function removed."
-        return [gold_fact(esc(what + had), cited[0] if cited else None, repo)]
+        word = "Code removed." if rule.get("not_function") else "Function removed."
+        kind = "gone" if conditions or not rule.get("not_function") else "other"
+        line = esc(word + had)
+        # "Code removed" names nothing; what the lines did says more.
+        said = first_sentence((before.get("explanation") or {}).get("text"))
+        if rule.get("not_function") and said:
+            said = capital(re.sub(r"^before,\s*", "", said, flags=re.IGNORECASE))
+            line = fill("gold_reach.html", mark="Before", text=prose(said))
+        add(kind, line, cited[0] if cited else None)
+        return facts
     old = before.get("outcomes") or []
-    _, changed, _, added = compare_outcomes(old, rule.get("outcomes") or [])
-    facts = []
+    _, changed, gone_o, added = compare_outcomes(old, rule.get("outcomes") or [])
     added = still_there(added, old, new_or_changed_check(rule))[0]
+    for o in still_there(gone_o, [])[0]:
+        add(
+            "effect" if _outcome_key(o)[0] in _REACH_OPERATIONS else "other",
+            did("Gone", o),
+            o.get("citation"),
+        )
     for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in added]:
-        if _outcome_key(o)[0] in _REACH_OPERATIONS:
-            what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
-            facts.append(gold_fact(what, o.get("citation"), repo))
-    _, _, gone, new = compare_conditions(before.get("decisions") or [], rule.get("decisions") or [])
-    for d in pair_conditions(gone, new)[1]:
+        add("effect" if _outcome_key(o)[0] in _REACH_OPERATIONS else "other", did(mark, o), o.get("citation"))
+    rewritten, gone, new = pair_conditions(*_gone_new(rule))
+    for d in gone:
         if "found" not in d:
-            what = fill("gold_check.html", condition=esc(d.get("condition")))
-            facts.append(gold_fact(what, d.get("citation"), repo))
+            add("gone", fill("gold_check.html", condition=esc(d.get("condition"))), d.get("citation"))
+    for olds, news in rewritten:
+        add("check", changed_check(olds, news), news[0].get("citation"))
+    for d in one_row(gone, new):
+        if "found" not in d and test_of(d.get("condition") or "") not in known:
+            add(
+                "condition",
+                fill("gold_new.html", condition=esc(plain(d.get("condition") or ""))),
+                d.get("citation"),
+            )
     return facts
 
 
-def changed_checks(rule: dict, repo: dict) -> list[str]:
-    """The panel lines for the conditions a function's change wrote again."""
-    old = (rule.get("before") or {}).get("decisions") or []
-    _, _, gone, new = compare_conditions(old, rule.get("decisions") or [])
-    lines = []
-    for olds, news in pair_conditions(gone, new)[0]:
-        was, now = olds[0].get("condition") or "", news[0].get("condition") or ""
-        if len(olds) == 1 and (more := also_needs(was, now)):
-            what = fill("gold_needs.html", was=esc(plain(was)), more=esc(more))
-        else:
-            was = "</code>, <code>".join(esc(plain(d.get("condition") or "")) for d in olds)
-            what = fill("gold_was.html", was=was, now=esc(plain(now)))
-        lines.append(gold_fact(what, news[0].get("citation"), repo))
-    return lines
+def changed_check(olds: list[dict], news: list[dict]) -> str:
+    """What the panel says of a condition written again."""
+    was, now = olds[0].get("condition") or "", news[0].get("condition") or ""
+    if len(olds) == 1 and (more := also_needs(was, now)):
+        return fill("gold_needs.html", was=esc(plain(was)), more=esc(more))
+    was = "</code>, <code>".join(esc(plain(d.get("condition") or "")) for d in olds)
+    return fill("gold_was.html", was=was, now=esc(plain(now)))
 
 
-def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = None) -> list[tuple[bool, str]]:
-    """One panel entry per function that has a fact: (whether its file is a test file, the entry).
+def front_lines(rule: dict, repo: dict, known: frozenset) -> tuple[int, str]:
+    """(rank, lines) of an entry, in the order of data/front.json: its best kind's place and its lines.
 
-    pages maps a file to the page that holds it, for the index of a split report.
+    Every line of a kind listed under "all" stands; with none, the first of the others. An entry with no
+    listed difference says what it does now, in the explainer's first sentence.
     """
-    found = []
-    room = GOLD_CHECKS
+    facts = rule_facts(rule, repo, known)
+    if not facts:
+        said = first_sentence((rule.get("explanation") or {}).get("text"))
+        facts = [("said", gold_fact(prose(said), None, repo))] if said else []
+    if not facts:
+        return len(_FRONT["kinds"]), ""
+    facts.sort(key=lambda f: _FRONT["kinds"].index(f[0]))
+    lines = [line for kind, line in facts if kind in _FRONT["all"]] or [facts[0][1]]
+    return _FRONT["kinds"].index(facts[0][0]), "".join(lines)
+
+
+def look_first(
+    rules: list[dict], repo: dict, summary: object = "", pages: dict[str, str] | None = None
+) -> list[tuple[bool, str, str]]:
+    """The panel's entries, each as (of a document, link, entry), most telling first: every entry that is not "Behaviour unchanged".
+
+    Tests stand here only when the product has no change. Code stands before documents, then the kind of
+    the line, then how many of the summary's words the entry uses. pages maps a file to its page.
+    """
+    about = flows.content_words(str(summary or ""))
+    known = frozenset(
+        test_of(d.get("condition") or "")
+        for r in rules
+        for d in (r.get("before") or {}).get("decisions") or []
+    )
+    found: tuple[list, list] = ([], [])
     for area, group in ordered_areas(rules):
         for rule in group:
-            test = is_test_area(area) or is_test_area(rule_file(rule))
-            facts = [] if folded(rule) else rule_facts(rule, repo)
-            removed = not folded(rule) and any("found" not in d for d in pair_conditions(*_gone_new(rule))[1])
-            # A changed check of the product is listed; a few, so that the box stays short.
-            checks = [] if folded(rule) or test else changed_checks(rule, repo)[:room]
-            room -= len(checks)
-            if not facts and not checks:
+            if folded(rule) or (rule["status"] == "missing" and "renamed" in rule):
                 continue
+            file = rule_file(rule)
+            rank, lines = front_lines(rule, repo, known)
             title, name, _ = shown_names(rule)
             href = f"{(pages or {}).get(area, '')}#{quote(rule['id'], safe='')}"
             entry = fill(
-                "gold_item.html",
-                href=esc(href),
-                title=prose(title),
-                code=code_html(name),
-                facts="".join(facts + checks),
+                "gold_item.html", href=esc(href), title=prose(title), code=code_html(name), facts=lines
             )
-            found.append((test, 0 if removed else 1 if checks else 2, entry))
-    # The product first; in it a removed line, then a changed check.
-    return [(test, entry) for test, _, entry in sorted(found, key=lambda e: e[:2])]
+            said = f"{title} {(rule.get('explanation') or {}).get('text') or ''}"
+            key = (file.endswith(tuple(_FRONT["documents"])), rank, -len(about & flows.content_words(said)))
+            found[is_test_area(area) or is_test_area(file)].append((key, (key[0], href, entry)))
+    return [entry for _, entry in sorted(found[0] or found[1], key=lambda e: e[0])]
 
 
 def _gone_new(rule: dict) -> tuple[list, list]:
@@ -864,22 +913,31 @@ def _gone_new(rule: dict) -> tuple[list, list]:
     return gone, new
 
 
-def gold_html(entries: list[tuple[bool, str]]) -> str:
-    """The panel, or nothing when the report holds no such fact. The product's changes are open first."""
+def gold_html(entries: list[tuple[bool, str, str]]) -> str:
+    """The panel, or nothing when every entry is unchanged.
+
+    Documents open it only when no code changed; the fold holds a few entries and then says how many more.
+    """
     if not entries:
         return ""
-    source = [entry for test, entry in entries if not test]
-    tests = [entry for test, entry in entries if test]
-    # The product's changes come first; with none, the tests' take the open places rather than a closed fold.
-    first = source or tests
-    shown = first[:GOLD_SHOWN]
-    rest = first[GOLD_SHOWN:] + (tests if source else [])
-    items = fill("gold_list.html", items="".join(shown))
+    code = sum(1 for document, _, _ in entries if not document)
+    open_ = min(code or len(entries), _FRONT["shown"])
+    items = [entry for _, _, entry in entries]
+    shown, rest = items[:open_], items[open_:]
     more = ""
     if rest:
-        label = f"{len(rest)} more"
-        more = fill("gold_more.html", label=esc(label), items=fill("gold_list.html", items="".join(rest)))
-    return fill("gold.html", items=items, more=more)
+        listed = _FRONT["more"]
+        left = ""
+        if len(rest) > listed:
+            text = f"{len(rest) - listed} more under the files in the list"
+            left = fill("gold_rest.html", href=esc(entries[open_ + listed][1]), text=esc(text))
+        more = fill(
+            "gold_more.html",
+            label=esc(f"{len(rest)} more"),
+            items=fill("gold_list.html", items="".join(rest[:listed])),
+            rest=left,
+        )
+    return fill("gold.html", items=fill("gold_list.html", items="".join(shown)), more=more)
 
 
 # ---------------------------------------------------------------- flow
@@ -975,10 +1033,14 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
 
 
 def moved_labels(steps: list[dict], marks: list[str], others: list[dict], word: str) -> list[str]:
-    """Each mark as the list writes it: a moved step names the function it went to or came from."""
+    """Each mark as the list writes it: a moved step names the function it went to or came from.
+
+    A step its own function also has on the other side only changed its place there, and names none.
+    """
     out = []
     for step, mark in zip(steps, marks, strict=True):
-        names = {o["from"] for o in others if o["to"] == step["to"] and o["from"] != step["from"]}
+        callers = {o["from"] for o in others if o["to"] == step["to"]}
+        names = set() if step["from"] in callers else callers
         out.append(f"{mark} {word} {names.pop()}" if mark == "Moved" and len(names) == 1 else mark)
     return out
 
@@ -1084,8 +1146,16 @@ def flow_view(report: dict, n: int) -> str:
 def table_html(sec: dict, repo: dict) -> str:
     """A table section's table."""
     head = "".join(fill("th.html", text=prose(c)) for c in sec["columns"])
+    # A phone hides the head row, so each cell carries its column's name.
+    names = [esc(str(c).replace("`", "")) for c in sec["columns"]]
     rows = "".join(
-        fill("tr.html", cells="".join(fill("td.html", text=rich(cell, repo)) for cell in row))
+        fill(
+            "tr.html",
+            cells="".join(
+                fill("td.html", label=names[n] if n < len(names) else "", text=rich(cell, repo))
+                for n, cell in enumerate(row)
+            ),
+        )
         for row in sec.get("rows") or []
     )
     cls = ""
@@ -1391,7 +1461,7 @@ def summary_size(summary: object) -> str:
 
 
 def render_one(
-    report: dict, *, show_skipped: bool = True, first: list[tuple[bool, str]] | None = None
+    report: dict, *, show_skipped: bool = True, first: list[tuple[bool, str, str]] | None = None
 ) -> str:
     """Render report (already parsed from report.json) to one HTML page."""
     repo = report.get("repo") or {}
@@ -1415,7 +1485,9 @@ def render_one(
     start = start_view(
         report,
         repo,
-        gold=gold_html(look_first(report.get("rules") or [], repo) if first is None else first),
+        gold=gold_html(
+            look_first(report.get("rules") or [], repo, report.get("summary")) if first is None else first
+        ),
         coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
         others=bool(flowing or rules),
     )
@@ -1556,7 +1628,11 @@ def render_pages(report: dict) -> dict[str, str]:
     names = page_name(list(files))
     # The index lists files, not functions: the panel and every other link lands on a file page.
     index = {**report, "rules": [], "sections": index_sections(report, files, names)}
-    pages = {INDEX_PAGE: render_one(index, first=look_first(rules, report.get("repo") or {}, names))}
+    pages = {
+        INDEX_PAGE: render_one(
+            index, first=look_first(rules, report.get("repo") or {}, report.get("summary"), names)
+        )
+    }
     for f, rs in files.items():
         pages[names[f]] = render_one(file_page(report, f, rs), show_skipped=False)
     return pages

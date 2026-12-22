@@ -140,7 +140,9 @@ def test_split_index_lists_behaviour_changes_and_links_every_file():
     heading = [h.text for h in index.select("h2.th")]
     assert f"Functions with a behaviour change ({len(changed)})" in heading and "Files (3)" in heading
     links = [a["href"] for a in index.select("article a") if not a["href"].startswith(("http", "#"))]
-    assert len(links) == len(changed) + 3
+    # Each changed entry is linked by the table and each of 3 files once; "Look at this first" links three,
+    # seven more in its fold, and one link for the rest.
+    assert len(links) == len(changed) + 3 + 3 + 7 + 1
     for href in links:
         name, _, anchor = href.partition("#")
         assert name in pages
