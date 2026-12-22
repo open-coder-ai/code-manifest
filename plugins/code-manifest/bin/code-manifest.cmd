@@ -5,6 +5,8 @@ rem there, PATH keeps its full entries only, PYTHONPATH is dropped and the floor
 setlocal DisableDelayedExpansion
 set "NoDefaultCurrentDirectoryInExePath=1"
 set "PYTHONPATH="
+rem Asked in a called label: cmd takes a batch file called as "name" to lie in the current folder.
+call :here
 set "cm_path="
 set "cm_rest=%PATH:"=%"
 :entry
@@ -25,12 +27,15 @@ goto :entry
 :cleaned
 set "PATH=%cm_path%"
 py -3 -c "import sys;sys.exit(sys.version_info<(3,10))" >nul 2>&1 || goto :python
-py -3 "%~dp0run_floor.py" %*
+py -3 "%cm_here%run_floor.py" %*
 exit /b %errorlevel%
 :python
 python -c "import sys;sys.exit(sys.version_info<(3,10))" >nul 2>&1 || goto :none
-python "%~dp0run_floor.py" %*
+python "%cm_here%run_floor.py" %*
 exit /b %errorlevel%
 :none
 echo code-manifest: Python 3.10 or newer was not found (tried py -3, python) 1>&2
 exit /b 127
+:here
+set "cm_here=%~dp0"
+exit /b 0
