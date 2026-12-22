@@ -24,6 +24,7 @@ AGENT_PACKAGES = [
     (".devin-plugin/plugin.json", None, "`subagent_general` profile"),
     (".factory-plugin/plugin.json", ".factory-plugin/marketplace.json", "`subagent_type` `worker`"),
     ("kimi.plugin.json", None, "`coder` subagent"),
+    (".github/plugin/plugin.json", META + "/marketplace.json", "GitHub Copilot: use the"),
 ]
 
 

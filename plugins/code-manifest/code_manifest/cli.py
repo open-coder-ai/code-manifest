@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -11,9 +12,17 @@ from pathlib import Path
 
 from .changes import InspectionError, inspect_range
 from .cite import check_flow, check_report, flow_notes, plain_location_problems
+from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .ids import assign_ids, git, read_source, resolve
-from .impact import changed_functions, split_range, uncovered, unparsed_warnings
-from .render import ReportError, fill, plain_words_text, render_pages
+from .impact import changed_functions, entry_identity, split_range, uncovered, unparsed_warnings
+from .render import (
+    ReportError,
+    fill,
+    is_test_area,
+    ordered_areas,
+    plain_words_text,
+    render_pages,
+)
 from .schema_check import schema_errors
 from .text import say
 from .words import scan
@@ -29,6 +38,32 @@ FLOW_TRIES = json.loads((Path(__file__).parent / "data" / "flow.json").read_text
 PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
+_RUN_OPERATION = re.compile(r"(run|exec|execute|spawn|start)s?\b", re.IGNORECASE)
+_EFFECT_OPERATIONS = set(
+    json.loads((Path(__file__).parent / "data" / "effect_operations.json").read_text(encoding="utf-8"))
+)
+# A name or a word of a string; "cat-file" stays whole, so the target's "file" does not match it.
+_NAME = re.compile(r"[^\W_]+(?:[-_.][^\W_]+)*")
+_FILLER = {
+    "a",
+    "an",
+    "the",
+    "to",
+    "of",
+    "in",
+    "on",
+    "at",
+    "by",
+    "as",
+    "and",
+    "or",
+    "with",
+    "for",
+    "from",
+    "it",
+    "its",
+    "that",
+}
 
 
 def launch_prompt(repo: str, range_: str) -> str:
@@ -152,6 +187,52 @@ def sentence_warnings(report: dict) -> list[str]:
     return found
 
 
+def _names(text: str) -> set[str]:
+    """The words of a text, lower case, with the parts of dotted and underscored names."""
+    found = set(_NAME.findall(text.lower()))
+    return found | {part for name in found for part in re.split(r"[._]", name)}
+
+
+def command_warnings(report: dict, repo: str, base: str, head: str) -> list[str]:
+    """Warnings for a run outcome whose target has no word of the cited lines; never a refusal."""
+    found: list[str] = []
+    for rule in report.get("rules") or []:
+        for body, commit in ((rule, head), (rule.get("before") or {}, base)):
+            for outcome in body.get("outcomes") or []:
+                operation, target = outcome["operation"], outcome.get("target") or ""
+                words = _names(target) - _FILLER
+                cite = outcome["citation"]
+                if not _RUN_OPERATION.match(operation.strip()) or not words:
+                    continue
+                lines = (read_source(repo, commit, cite["file"]) or "").splitlines()
+                cited = "\n".join(lines[cite["start_line"] - 1 : cite.get("end_line", cite["start_line"])])
+                if cited and not words & _names(cited):
+                    found.append(say("warn_command", title=rule["title"], operation=operation, target=target))
+    return found
+
+
+def _effect(outcome: dict) -> tuple[str, str]:
+    """An outcome's operation and target, whatever their case and spacing."""
+    return tuple(" ".join(str(outcome.get(k) or "").split()).lower() for k in ("operation", "target"))
+
+
+def diagram_warnings(report: dict) -> list[str]:
+    """One warning naming the first function, not of a test, with a new effect and so a diagram to draw."""
+    for area, rules in ordered_areas(report.get("rules") or []):
+        if is_test_area(area):
+            continue
+        for rule in rules:
+            if rule["status"] == "missing" or rule.get("behaviour") == "unchanged":
+                continue
+            old = {_effect(o) for o in (rule.get("before") or {}).get("outcomes") or []}
+            for outcome in rule.get("outcomes") or []:
+                key = _effect(outcome)
+                if key[0] in _EFFECT_OPERATIONS and key not in old:
+                    ident = entry_identity(rule.get("entry_point") or "")
+                    return [say("warn_no_flow", name=ident[1] if ident else rule["title"])]
+    return []
+
+
 def input_problems(repo: str, range_: str) -> list[str]:
     """Reasons the launch inputs are refused: not a git repository, or a range that does not resolve."""
     if not Path(repo).is_dir() or git(repo, "rev-parse", "--git-dir") is None:
@@ -202,6 +283,30 @@ def out_problem(out: str, repo: str) -> str | None:
         if Path(out).resolve() == run_dir(repo)
         else say("out_outside", out=out, allowed=".code-manifest/run")
     )
+
+
+def start_run(repo: str, range_: str, again: bool) -> bool:
+    """Move an earlier run aside and mark this one started; False when the range was only just started.
+
+    Notes go to stderr, apart from the prompt.
+    """
+    root = Path(repo).resolve()
+    manifest = root / ".code-manifest"
+    key = "..".join(resolve(repo, r) for r in split_range(range_) or ())
+    if not again and just_started(manifest, key):
+        print(say("launch_running"), file=sys.stderr)
+        return False
+    if manifest.is_dir() and manifest.resolve() == manifest:
+        ensure_output_gitignore(manifest)
+    folder, left = move_earlier(manifest)
+    with contextlib.suppress(OSError):  # without the folder only the second-start guard is lost
+        ensure_output_gitignore(manifest)
+    mark_started(manifest, key)
+    if folder:
+        print(say("launch_moved", folder=folder.relative_to(root).as_posix()), file=sys.stderr)
+    if left:
+        print(say("launch_left", count=left), file=sys.stderr)
+    return True
 
 
 def draft_problem(path: str, repo: str) -> str | None:
@@ -303,6 +408,15 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     for p in problems + flow_found:
         print(p, file=sys.stderr)
     functions = changed_functions(repo, range_, changes)
+    extra = []
+    if shaped:
+        extra = command_warnings(report, repo, base, head)
+        # A diagram that was tried and withdrawn has had its own message.
+        if flow is None and not failed:
+            extra += diagram_warnings(report)
+        if not problems and (copied := copied_count(report, Path(out).resolve().parent, base, head)):
+            report["run"]["copied"] = copied
+            extra.append(say("warn_copied", **copied))
     for w in (
         changes.warnings()
         + uncovered(report, functions, changes.regions)
@@ -310,6 +424,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         + length_warnings(report)
         + code_word_warnings(report)
         + sentence_warnings(report)
+        + extra
     ):
         print(w, file=sys.stderr)
     if problems:
@@ -383,6 +498,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("launch", help="print the explainer prompt")
     for name in LAUNCH_INPUTS:
         p.add_argument("--" + name, required=True)
+    start = p.add_mutually_exclusive_group()
+    start.add_argument(
+        "--continue",
+        action="store_true",
+        dest="keep",
+        help="keep the run folder: a fresh explainer takes over reader notes on the saved report",
+    )
+    start.add_argument("--again", action="store_true", help="start over a range that was just started")
     p = sub.add_parser("reader-prompt", help="print the reader prompt")
     p.add_argument("--repo", required=True)
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
@@ -438,6 +561,13 @@ def _dispatch(a: argparse.Namespace) -> int:
         if bad := input_problems(a.repo, a.range):
             print("\n".join(bad), file=sys.stderr)
             return 1
+        if not a.keep:
+            try:
+                if not start_run(a.repo, a.range, a.again):
+                    return 1
+            except MoveError as exc:
+                print(exc, file=sys.stderr)
+                return 1
         print(launch_prompt(a.repo, a.range), end="")
     elif a.cmd == "reader-prompt":
         if not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None:

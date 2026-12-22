@@ -233,3 +233,13 @@ def test_an_entry_point_with_no_file_is_named_once():
     report = minimal()
     report["rules"][0]["entry_point"] = "startup"
     assert soup_of(report).select_one("section.entry .where").get_text() == "startup"
+
+
+def test_the_copied_count_shows_under_every_view_and_never_in_a_fold():
+    """The line from save stays in the open below the views, Start here among them."""
+    report = minimal()
+    report["run"] = {"id": "r", "copied": {"same": 2, "of": 5}}
+    for page in render_pages(report).values():
+        soup = BeautifulSoup(page, "html.parser")
+        line = next(d for d in soup.select(".foot div") if d.get_text().startswith("2 of 5 texts"))
+        assert not line.find_parent(["details", "section"])
