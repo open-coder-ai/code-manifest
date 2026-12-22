@@ -68,7 +68,7 @@ report with a new effect has no diagram. These warnings never stop the save.
 
 The agent aims to write one entry per changed Python function and changed region in other text files. It describes conditions, return values and side effects. It never judges whether the code is good or safe.
 
-For Python `.py` files the tool matches changed lines to functions and warns if a file does not parse. For other text files it groups changed lines in each file by the name Git prints in the hunk header. Git can give unrelated changes the same name or no name at all.
+For Python `.py` files the tool matches changed lines to functions and warns if a file does not parse. For other text files it names a group of changed lines by a definition line among them or around them, and else by the line numbers. It reads definition lines with patterns, not a parser, so it can miss one.
 
 The tool checks the revision, file, line range and quoted conditions in structured citations. For Python it checks that the lines are inside the named function. Elsewhere it accepts lines up to 30 lines from a change on the cited side. This is weaker than function containment. Only a citation that overlaps changed lines counts toward region coverage. Missing coverage triggers a warning and the report can still save.
 

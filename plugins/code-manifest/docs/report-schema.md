@@ -34,11 +34,11 @@ what it must to stay safe.
 | | `before` | What it did before: `explanation`, `decisions[]`, `outcomes[]`, with citations at the base commit. |
 | Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. The page draws `name:start-end`; the folders, and the function when it is the entry's own, are in the text but not drawn, so a screen reader, a copy and a print of the DOM text keep them. The link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
 | Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The **How it runs** view lists the two sides' steps next to each other, with the two pictures in a fold under them (not shown on a narrow screen), and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to` (see below for **Now runs** and **No longer runs**). |
-| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out, the drawn names with none listed, and `unchanged`, the numbers of the **New** or **Gone** steps whose lines the diff does not touch. |
+| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out, `marks`, each step's mark when the cited code gives other marks than the words, and `unchanged`, the numbers of the **New** or **Gone** steps whose lines the diff does not touch. |
 | | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
-| | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`; absent means unmeasured. |
+| | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`, each call added to the last, with `turns`; absent means unmeasured. |
 | | `run.folders` | Set by `save` for two compared folders: the shown names (`before`, `after`), the files `read` and what was `left_out`. `run.base` and `run.head` are then ids of the comparison's own store, not revisions of yours; `run.id` shows the names, and no citation has a link. |
 | | `run.copied` | Set by `save`: `same` of `of` distinct long texts that an earlier report of this change also holds. A footer line says so, outside every fold, so it shows with **Start here** and every other view. |
 | | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`) on **Start here**, footer lines, page title and header, the range. |
@@ -66,15 +66,18 @@ reader and browser passing that on. Following a link moves focus to the view, wh
 **Look at this first** has one entry per function, named by its `title` with the code name under it. It repeats
 structured facts, each citing file and lines: a current outcome whose `operation` is listed in
 `code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when the old side has
-an outcome with that operation, else "New:"), a `before.decisions[]` condition that `decisions[]` no longer quotes, and,
-for a removed function, one line with its number of conditions. Three functions show; the rest, and every function of a
-test file, are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,
+an outcome with that operation, else "New:"), a `before.decisions[]` condition that is neither rewritten in
+`decisions[]` nor found in the file now ("This check was removed:"), and, for removed code, one line with its number
+of conditions ("Function removed." only for a function, else "Code removed."). Three functions show, test files' only
+when there is no other; the rest are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,
 which says nothing about the change.
 
-In an entry, code works out the differences from the listed lines only, never from the source. A condition is matched by
+In an entry, code works out the differences from the listed lines. A condition is matched by
 its quoted text and `mode`, an outcome by `operation` and `target`, one for one, so a repeat is counted. One gone and one
 new outcome of the same operation, or one quoted condition with another mode, make a **Changed** row with "Was" and
-"Now". The matched ones are folded as "N listed the same before and now"; when a matched condition's `effect` is worded
+"Now"; so do a gone and a new condition that read as one rewritten (`code_manifest/pairing.py`). `save` also looks in
+the other version of the file: a line left unpaired whose words stand there is **Still there** or **Was there**, not
+Gone or New. It compares words, not meaning, and skips only lines that open as a comment. The matched ones are folded as "N listed the same before and now"; when a matched condition's `effect` is worded
 differently, the fold says so and shows both sentences. When `before` lists no condition or outcome at all, the current
 lines are shown without comparing. A `mode` is printed in plain words (`code_manifest/data/mode_words.json`); a test
 file's **Check** row leaves out the words for `closed`. A leading "Before," is dropped from the before text.
@@ -92,7 +95,8 @@ sit inside the `from` function; that there are at most 10 steps a side, and 5 la
 no side lists the same step twice (same `from`, `to`, `text`, `when` and lines) unless a step between goes into its
 `from` or is taken by a function that calls it, so that it may have run again. A step without `when` is
 refused when a `decisions[]` condition cited in the same file overlaps its lines, ends on the line just above them,
-or assigns a name they use, unless the condition itself calls the step's `to`. Not checked: the **order** of the
+or assigns a name they use, unless the condition itself calls the step's `to`, sits in another function, or covers
+only a later part of the step. Not checked: the **order** of the
 steps (only hinted, see below), missing steps, what `text` and `when` say, and, outside Python, that the lines sit inside `from`. A name in a
 comment or string counts as named. A condition that no rule lists, that sits further above a step (an early return
 several lines up, an `else` branch) or in another file is not noticed. The reader agent compares order, conditions
@@ -126,9 +130,7 @@ condition is in the picture when it calls the `to` of a step drawn on that side,
 or more characters in it, each number of 2 or more digits, and each string its cited lines assign stand word for
 word in some step's `when` or `text` on that side. A condition with no such value also needs a step with `when`
 that depends on it, by the rule above. The rest are listed under the picture with file and lines, the first three
-open. Drawn functions with no decisions listed for that side are named in one line: "No conditions are listed
-under the name ...". Outside Python a rule is named after the function above its lines, so a function's
-conditions can be listed under another name. The result is `flow_notes`, set by `save`.
+open. The result is `flow_notes`, set by `save`.
 
 The limit: this compares words, not steps. A condition counts as shown when another step on the same side states
 its value, even if the step that depends on it says nothing, and a helper that is only named in a step's text is
