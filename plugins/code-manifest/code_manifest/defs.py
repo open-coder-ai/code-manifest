@@ -128,7 +128,8 @@ def _yaml(lines: list[str]) -> list[Definition]:
             key = key.strip("\"'")
             value = (value or "").split(" #")[0].strip()
             column = indent + len(item or "")
-            path = [name for _, name, _, kept in opened if kept and not name.startswith("step ")]
+            # The nearest block's name already holds the ones above it.
+            path = [name for _, name, _, kept in opened if kept and not name.startswith("step ")][-1:]
             if item:
                 if key == "name" and value:
                     opened.append([indent, "step " + value.strip("\"'"), n, True])

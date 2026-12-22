@@ -8,6 +8,7 @@ import subprocess
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from fnmatch import fnmatchcase
 from itertools import groupby
 from pathlib import Path
@@ -16,6 +17,7 @@ from tempfile import TemporaryDirectory
 from .defs import Definition, definitions
 from .folders import info, left_out_rows
 from .ids import Store, git, git_command, norm_file, read_source
+from .pairing import tokens
 from .text import say
 
 _DATA = Path(__file__).parent / "data"
@@ -24,6 +26,8 @@ _SKIP = json.loads((_DATA / "skip_files.json").read_text(encoding="utf-8"))
 EOL_NAMED = 20
 # Changed lines with no definition are one region when this many unchanged lines, or fewer, part them.
 _NEAR = 10
+# Two functions with this much of their code in common are one, renamed.
+_CARRIED = 0.6
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
 
 
@@ -228,6 +232,34 @@ def _definition_name(found: tuple[list[Definition], list[Definition]], hunk: tup
     return max(holding, key=lambda d: d.line).name if holding else None
 
 
+def _removed(found: tuple, names: list, spans: list, texts: tuple[str, str]) -> list[Definition]:
+    """Functions whose every line the change took out, whatever new one stands in their place.
+
+    One whose code a new function carries on under another name was renamed, not removed.
+    """
+    lines = [text.splitlines() for text in texts]
+
+    def code(side: int, d: Definition) -> list[str]:
+        short = d.name.rsplit(".", 1)[-1]
+        return [t for t in tokens("\n".join(lines[side][d.line - 1 : d.end])) if t != short]
+
+    added = [code(1, d) for d in found[1] if d.kind == "function" and d.name not in names[0]]
+    return [
+        d
+        for d in found[0]
+        if d.kind == "function"
+        and d.name not in names[1]
+        # A diff may keep a closing bracket, which the next function's end matches.
+        and all(
+            any(lo <= n <= hi for lo, hi in spans) or not lines[0][n - 1].strip(" \t)}];,")
+            for n in range(d.line, d.end + 1)
+        )
+        and not any(
+            SequenceMatcher(None, code(0, d), new, autojunk=False).ratio() >= _CARRIED for new in added
+        )
+    ]
+
+
 def lines_name(sides: dict) -> str:
     """The name of a region no definition line names."""
     spans = sides["new"] or sides["old"]
@@ -277,6 +309,8 @@ def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], 
                 ranges[side].append(span)
             elif place:
                 ranges.setdefault("near", {}).setdefault(side, []).append(place)
+    for gone in _removed(found, names, [old for old, _ in hunks if old], (read(0, file), read(1, file))):
+        groups.setdefault(gone.name, {"old": [(gone.line, gone.end)], "new": []})
     for key, sides in groups.items():
         if isinstance(key, str):
             name = key

@@ -4,15 +4,19 @@
   "check",
   "effect",
   "condition",
+  "setting",
   "other",
   "said"
  ],
  "all": [
   "gone",
   "check",
+  "rights",
   "effect",
-  "condition"
+  "condition",
+  "setting"
  ],
+ "rank_as": {"rights": "check"},
  "documents": [
   ".md",
   ".rst",

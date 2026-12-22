@@ -23,7 +23,7 @@ from .links import is_link
 from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
-VERSION = "0.4.18"
+VERSION = "0.4.19"
 DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
 RECORD = "code-manifest-setup.json"
 SKILL = "skills/code-manifest/SKILL.md"
