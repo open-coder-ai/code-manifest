@@ -352,15 +352,15 @@ def test_a_heading_about_bug_fixes_is_not_a_judgement():
     assert scan({"summary": "Removes a bug."})
 
 
-CALLEE = """def send(req):
-    conn = fetch(req)
-    return conn
-
-def fetch(req):
+CALLEE = """def fetch(req):
     if proxy:
         conn = one()
     else:
         conn = two()
+    return conn
+
+def send(req):
+    conn = fetch(req)
     return conn
 """
 
@@ -368,7 +368,7 @@ def fetch(req):
 @pytest.mark.parametrize(
     ("source", "caller", "to", "lines", "at", "condition"),
     [
-        (CALLEE, "send", "fetch", (2, 3), 6, "if proxy:"),
+        (CALLEE, "send", "fetch", (9, 10), 2, "if proxy:"),
         (
             "def make(t):\n    start()\n    out = build(t)\n    if t.zip:\n        out = pack(out)\n",
             "make",
