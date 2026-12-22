@@ -184,7 +184,7 @@ def test_the_panel_lists_a_condition_that_is_no_longer_quoted():
     report = minimal()
     report["rules"][0]["before"] = {"decisions": [condition("a  > 0"), condition("user.is_admin")]}
     report["rules"][0]["decisions"] = [condition("a > 0")]
-    assert lines(gold_of(report)) == ["This condition is no longer listed: user.is_admin at m.py:3-4"]
+    assert lines(gold_of(report)) == ["This line is no longer in the file: user.is_admin at m.py:3-4"]
 
 
 @pytest.mark.parametrize(
@@ -244,11 +244,11 @@ def test_the_panel_shows_three_functions_and_folds_the_rest():
     assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5", "fn0"]
 
 
-def test_facts_from_test_files_alone_are_all_folded():
-    """With only test files the panel holds just the fold."""
+def test_facts_from_test_files_alone_are_shown_open():
+    """With only test files their facts take the open places: the panel is never just a closed fold."""
     panel = gold_of(report_of(writer(1, "tests/test_a.py"), writer(2, "pkg/test/b.py")))
-    assert panel.find("ul", recursive=False) is None
-    assert panel.select_one("details summary").get_text() == "2 more in test files"
+    assert panel.find("ul", recursive=False) is not None
+    assert panel.select_one("details") is None
     assert names(panel) == ["fn1", "fn2"]
 
 

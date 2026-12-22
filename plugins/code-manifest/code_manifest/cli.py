@@ -18,6 +18,7 @@ from .cite import (
     flow_hints,
     flow_notes,
     plain_location_problems,
+    reworded_hints,
     unchanged_steps,
     unchanged_warnings,
 )
@@ -35,6 +36,7 @@ from .render import (
 )
 from .schema_check import schema_errors
 from .text import say
+from .truth import mark, strip_floor_fields
 from .words import scan
 
 SCHEMA = json.loads((Path(__file__).parent / "report_schema.json").read_text(encoding="utf-8"))
@@ -51,6 +53,8 @@ PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 _RUN_OPERATION = re.compile(r"(run|exec|execute|spawn|start)s?\b", re.IGNORECASE)
+# A program written out where a command is built: the first text of a list or a call.
+_PROGRAM = re.compile(r"""[\[(]\s*["']([A-Za-z][\w.+-]*)(?=["'\s])""")
 _EFFECT_OPERATIONS = set(
     json.loads((Path(__file__).parent / "data" / "effect_operations.json").read_text(encoding="utf-8"))
 )
@@ -231,7 +235,8 @@ def command_warnings(report: dict, repo: str, base: str, head: str) -> list[str]
                     continue
                 lines = (read_source(repo, commit, cite["file"]) or "").splitlines()
                 cited = "\n".join(lines[cite["start_line"] - 1 : cite.get("end_line", cite["start_line"])])
-                if cited and not words & _names(cited):
+                # With no program written there, one chosen at run time or none, there is nothing to name.
+                if _PROGRAM.search(cited) and not words & _names(cited):
                     found.append(say("warn_command", title=rule["title"], operation=operation, target=target))
     return found
 
@@ -360,9 +365,13 @@ LABELS = {"changed": "Changed", "new": "Added", "missing": "Removed"}
 def counts(report: dict) -> list[dict]:
     """The count tiles: how many entries are changed, added or removed."""
     rules = report.get("rules") or []
-    return [
-        {"label": LABELS[s], "value": n} for s in LABELS if (n := sum(1 for r in rules if r["status"] == s))
+    renamed = [r for r in rules if "renamed" in r]
+    found = [
+        {"label": LABELS[s], "value": n}
+        for s in LABELS
+        if (n := sum(1 for r in rules if r["status"] == s and "renamed" not in r))
     ]
+    return found + ([{"label": "Renamed", "value": len(renamed)}] if renamed else [])
 
 
 def write_report(path: Path, report: dict) -> None:
@@ -446,6 +455,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     base, head = (resolve(where, r) for r in (base_rev, head_rev))
     pinned = base + ".." + head
     report = assign_ids(draft)
+    strip_floor_fields(report)
     if record:
         report.pop("repo", None)
         _drop_links(report)
@@ -475,11 +485,12 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if flow is not None and shaped and not schema_problems({**report, "flow": flow}):
         # Warnings only: they ask for another try but never cost the report its diagram.
         marked = unchanged_warnings(flow, unchanged_steps(flow, where, base, head, changes))
-        hints = flow_hints(flow)
+        hints = flow_hints(flow) + reworded_hints(flow, where)
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
     failed, refused = _failed_flow_tries(tries_file, key)
     retry = bool(flow_found or marked) and failed + 1 < FLOW_TRIES
     if not problems:
+        mark(report, where, base, head, changes)
         # A diagram that fails, or is withdrawn after failing, never holds the report back.
         if flow_found or (flow is None and refused):
             report["flow_omitted"] = True
@@ -576,9 +587,14 @@ def usage(out: str, measured: dict) -> int:
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    report.setdefault("run", {"id": "unmeasured"})["usage"] = {
-        k: v for k, v in measured.items() if v is not None
-    }
+    run = report.setdefault("run", {"id": "unmeasured"})
+    given = {k: v for k, v in measured.items() if v is not None}
+    if prior := run.get("usage"):
+        # Every turn is added up; a figure one turn did not give is left out, not understated.
+        given = {k: prior[k] + v for k, v in given.items() if k in prior} | {
+            "turns": prior.get("turns", 1) + 1
+        }
+    run["usage"] = given
     if problems := schema_problems(report):
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -758,7 +774,13 @@ def _dispatch(a: argparse.Namespace) -> int:
         if bad := draft_problem(a.source, a.repo):
             print(bad, file=sys.stderr)
             return 1
-        return save(a.out, json.loads(Path(a.source).read_text(encoding="utf-8")), a.repo, a.range)
+        try:
+            draft = json.loads(Path(a.source).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            reason = exc.strerror if isinstance(exc, OSError) else " ".join(str(exc).split())
+            print(say("draft_unreadable", path=a.source, reason=reason), file=sys.stderr)
+            return 1
+        return save(a.out, draft, a.repo, a.range)
     elif a.cmd == "setup":
         return setup_host.run(a)
     elif a.cmd == "usage":

@@ -149,6 +149,10 @@
       "cost_usd": {
        "type": "number",
        "minimum": 0
+      },
+      "turns": {
+       "type": "integer",
+       "minimum": 1
       }
      },
      "additionalProperties": false
@@ -583,6 +587,21 @@
     },
     "citation": {
      "$ref": "#/$defs/citation"
+    },
+    "found": {
+     "$ref": "#/$defs/citation",
+     "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "aliases": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Set by save only: the local names the condition uses, with the calls that gave them."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -604,6 +623,14 @@
     },
     "citation": {
      "$ref": "#/$defs/citation"
+    },
+    "found": {
+     "$ref": "#/$defs/citation",
+     "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -690,6 +717,29 @@
       "unchanged"
      ],
      "description": "Set by the explainer for a changed function: changed when what the function does differs between base and head, unchanged when only types, names, formatting or comments differ. The page folds unchanged ones; a rule without the field is shown in full."
+    },
+    "renamed": {
+     "type": "object",
+     "description": "Set by save only: the entry's file was renamed.",
+     "properties": {
+      "from": {
+       "type": "string"
+      },
+      "to": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    },
+    "not_function": {
+     "type": "boolean",
+     "description": "Set by save only: what was removed is not a function."
+    },
+    "minor": {
+     "enum": [
+      "version"
+     ],
+     "description": "Set by save only: an entry a large report folds."
     }
    },
    "required": [
@@ -884,11 +934,24 @@
       "minimum": 1
      },
      "description": "Numbers of the steps marked New or Gone whose cited lines the diff does not touch."
+    },
+    "marks": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "",
+       "Changes",
+       "Changed",
+       "New",
+       "Gone",
+       "Moved"
+      ]
+     },
+     "description": "Each step's mark, when the cited code gives other marks than the words."
     }
    },
    "required": [
-    "missing",
-    "unlisted"
+    "missing"
    ],
    "additionalProperties": false
   }

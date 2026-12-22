@@ -82,7 +82,7 @@ def test_go_region_and_citations(tmp_path, capsys):
         "new": [[4, 4]],
         "language": "golang",
     }
-    assert "func Guard" in region["name"]
+    assert region["name"] == "Guard"
     point = f"{region['name']} (auth.go)"
     quote = decision(citation("auth.go", head, 4, region["name"]), "if user.Anon {")
     report = draft(rule(point, decisions=[quote]))
@@ -134,7 +134,7 @@ def test_typescript_and_java_regions_and_citations(tmp_path, capsys):
     )
     assert (ts_region["file"], ts_region["language"], ts_region["new"]) == ("guard.ts", None, [[2, 2]])
     assert "guard" in java_region["name"].lower()
-    assert "export function guard" in ts_region["name"]
+    assert ts_region["name"] == "guard"
     proposal = draft(
         rule(
             "Guards",
@@ -156,7 +156,7 @@ def test_config_region_covered_only_by_overlapping_citation(tmp_path, capsys):
     )
     [region] = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
     assert region == {
-        "name": "(top of file)",
+        "name": "line 2",
         "file": file,
         "change": "changed",
         "old": [[2, 2]],

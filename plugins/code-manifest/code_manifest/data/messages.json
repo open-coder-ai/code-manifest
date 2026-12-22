@@ -40,6 +40,8 @@
   "problem_flow_twice": "__PATH__: repeats step __OTHER__ word for word, at the same lines. List it once.",
   "warn_flow_unchanged": "__PATH__: __SOURCE__ → __TO__ is marked __MARK__, but __FILE__ lines __LO__-__HI__ did not change. If they also __RAN__, put the same step in flow.__OTHER__; if not, keep it and the page says __WORD__.",
   "warn_flow_order": "flow.__SIDE__: step [__SECOND__] (line __LINE__) comes after step [__FIRST__] (line __BEFORE__), both from __NAME__. List steps in the order the code runs them; a loop may go back.",
+  "warn_flow_reworded": "flow: before step [__BEFORE__] and after step [__AFTER__] run the same lines in other words; use the same words in both.",
+  "draft_unreadable": "Cannot read the draft __PATH__: __REASON__",
   "warn_flow_code": "__PATH__: when holds code (__TEXT__). Say it in plain words with the exact values.",
   "flow_retry_marked": "NOT FINISHED: report.json and its diagram are saved. Fix flow as listed above, or keep it, and save again (try __N__ of __TRIES__).",
   "flow_retry": "NOT FINISHED: report.json was saved without the diagram. Fix flow as listed above and save again (try __N__ of __TRIES__).",
