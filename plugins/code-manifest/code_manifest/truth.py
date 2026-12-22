@@ -14,6 +14,11 @@ from .pairing import code_lines, expression, local_names, places, still_at, subs
 _ITEM_FIELDS = ("found", "aliases", "moved")
 _RULE_FIELDS = ("renamed", "not_function", "minor")
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
+# A line that gives a value to one of NAMES: an assignment, or one step up or down.
+_SETS = (
+    r"(?<![\w.>])(?:NAMES)\s*(?:\+\+|--|(?:[+\-*/%&|^]|<<|>>|:|\?\?|\|\||&&)?=(?![=>]))"
+    r"|(?:\+\+|--)\s*(?:NAMES)\b"
+)
 
 
 def _items(rule: dict):
@@ -45,6 +50,8 @@ class _Versions:
         self.old_names = renamed
         self.new_names = {old: new for new, old in renamed.items()}
         self.texts: dict = {}
+        self.held: dict = {}
+        self.tokens: dict = {}
         # By side, the changed lines of every file: removed ones at base, added ones at head.
         self.changed: tuple[dict, dict] = ({}, {})
         for file, sides in [*changes.python.items(), *((r["file"], r) for r in changes.regions)]:
@@ -62,23 +69,83 @@ class _Versions:
         return self.texts[side, file]
 
 
+def _holding(versions: _Versions, side: int, part: list[str], loose: bool) -> dict[tuple, list[int]]:
+    """By (head file, definition name), the lines at which the changed files of a side hold part."""
+    found: dict[tuple, list[int]] = {}
+    for file in {versions.path(f, 1) for changed in versions.changed for f in changed}:
+        theirs = versions.path(file, side)
+        for at in places(_lines_of(versions, side, theirs, loose), part):
+            if holder := _holder(versions, side, theirs, at):
+                found.setdefault((file, holder.name), []).append(at)
+    return found
+
+
 def _moved(versions: _Versions, side: int, part: list[str], not_in: tuple, loose: bool) -> dict | None:
-    """Where the changed lines of a side hold part, outside the definition not_in names: a citation."""
+    """Where part went to (side 1) or came from (side 0), outside the definition not_in names.
+
+    A place counts when it holds part more often on that side than on the other. Old code is named only
+    when no more places gained it than lost it: past that, where a new one came from cannot be told.
+    Several places are all named. The answer is a citation of the first, with all their names.
+    """
     if not substantial(part):
         return None
-    for file, spans in versions.changed[side].items():
-        lines = code_lines(versions.text(side, file), loose)
-        changed = [line if any(lo <= n <= hi for lo, hi in spans) else [] for n, line in enumerate(lines, 1)]
-        for at in places(changed, part):
-            holder = _holder(versions, side, file, at)
-            if holder and (file, holder.name) != not_in:
-                return {
-                    "file": file,
-                    "start_line": at,
-                    "commit": versions.commits[side],
-                    "function": holder.name,
-                }
-    return None
+    sides = [_holding(versions, s, part, loose) for s in (0, 1)]
+    more = [{key: len(at) - len(sides[1 - s].get(key, ())) for key, at in sides[s].items()} for s in (0, 1)]
+    if not side and sum(n for n in more[1].values() if n > 0) > sum(n for n in more[0].values() if n > 0):
+        return None
+    skip = (versions.path(not_in[0], 1), not_in[1])
+    # Lines the diff leaves alone have not moved, whatever definition they are read as part of.
+    shifted = [(s, key[0], at) for s in (0, 1) for key, n in more[s].items() if n > 0 for at in sides[s][key]]
+    if not any(
+        lo <= at <= hi
+        for s, file, at in shifted
+        for lo, hi in versions.changed[s].get(versions.path(file, s), ())
+    ):
+        return None
+    keys = sorted(
+        (key for key, n in more[side].items() if n > 0 and key != skip),
+        key=lambda key: (key[0], sides[side][key][0]),
+    )
+    if not keys:
+        return None
+    file, name = keys[0]
+    *others, last = list(dict.fromkeys(n for _, n in keys))
+    return {
+        "file": versions.path(file, side),
+        "start_line": sides[side][keys[0]][0],
+        "commit": versions.commits[side],
+        "function": name,
+        "names": f"{', '.join(others)} and {last}" if others else last,
+    }
+
+
+def _function_at(versions: _Versions, side: int, file: str, line: int) -> tuple[str, int]:
+    """(name, first line) of the function holding line; with none read, the nearest line at the margin."""
+    if holder := _holder(versions, side, file, line):
+        return holder.name, holder.line
+    text = versions.text(side, file).splitlines()
+    for n in range(min(line, len(text)), 0, -1):
+        if text[n - 1][:1].isalpha():
+            return " ".join(text[n - 1].split()), n
+    return "", 1
+
+
+def _set_above(versions: _Versions, side: int, file: str, line: int, part: list[str]) -> dict[str, list]:
+    """By name that line uses, the last line above it, in its function, that gives the name a value."""
+    start = _function_at(versions, side, file, line)[1]
+    text = versions.text(side, file).splitlines()
+    here = text[line - 1] if 0 < line <= len(text) else ""
+    names = {t for i, t in enumerate(part) if t.isidentifier() and part[i - 1 : i] not in (["."], ["->"])}
+    found = {}
+    for name in names:
+        sets = re.compile(_SETS.replace("NAMES", re.escape(name)))
+        if sets.search(here):
+            continue
+        for row in reversed(text[start : line - 1]):
+            if sets.search(row) and (code := code_lines(row)[0]):
+                found[name] = code
+                break
+    return found
 
 
 def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None:
@@ -118,9 +185,21 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
     theirs = _holder(versions, 1 - side, other, line) if line else None
     elsewhere = mine and (not line or (theirs and theirs.name != mine.name))
     if elsewhere and (to := _moved(versions, 1 - side, part, (other, mine.name), loose)):
+        item["moved"] = to.pop("names")
         item["found"] = to
-        item["moved"] = to["function"]
         return
+    # New code whose words stood before is not the same line when a value it uses is set differently
+    # at every place the old function held them.
+    if line and not before:
+        at = next((n for n in places(code_lines(text, loose), part) if lo <= n <= hi), lo)
+        name, set_here = _function_at(versions, side, file, at)[0], _set_above(versions, side, file, at, part)
+        theirs_at = [
+            n
+            for n in places(code_lines(versions.text(1 - side, other), loose), part)
+            if _function_at(versions, 1 - side, other, n)[0] == name
+        ]
+        if theirs_at and all(_set_above(versions, 1 - side, other, n, part) != set_here for n in theirs_at):
+            return
     if line:
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
 
@@ -131,7 +210,17 @@ def _only(lines: list[list[str]], held: list[Definition]) -> list[list[str]]:
 
 
 def _definitions(versions: _Versions, side: int, file: str) -> list[Definition]:
-    return definitions(versions.text(side, file), file)
+    """The definitions of a file on a side, read once."""
+    if (side, file) not in versions.held:
+        versions.held[side, file] = definitions(versions.text(side, file), file)
+    return versions.held[side, file]
+
+
+def _lines_of(versions: _Versions, side: int, file: str, loose: bool) -> list[list[str]]:
+    """The code lines of a file on a side, read once. Not to be changed in place."""
+    if (side, file, loose) not in versions.tokens:
+        versions.tokens[side, file, loose] = code_lines(versions.text(side, file), loose)
+    return versions.tokens[side, file, loose]
 
 
 def _holder(versions: _Versions, side: int, file: str, line: int) -> Definition | None:

@@ -9,11 +9,11 @@ from pathlib import Path
 
 from .changes import Changes, inspect_range, overlaps
 from .defs import definitions
-from .flow import marks, same_code
+from .flow import marks
 from .ids import flat, norm_file, read_source, resolve
 from .impact import parse_functions, rule_citations
 from .impact_names import exclusive
-from .pairing import code_lines
+from .pairing import code_lines, places
 from .text import say
 
 _SYNTAX = json.loads((Path(__file__).parent / "data" / "condition_syntax.json").read_text(encoding="utf-8"))
@@ -314,20 +314,25 @@ def step_codes(flow: dict, repo: str) -> tuple[list, list]:
     return tuple([_step_code(step, repo) for step in flow[side]] for side in ("before", "after"))
 
 
-def flow_marks(flow: dict, repo: str) -> tuple[list[str], list[str]]:
+def _still_held(step: dict, code: tuple[str, ...], repo: str, head: str) -> bool:
+    """True when the new file's function of the step's caller, or else the file, holds the step's code."""
+    file = norm_file(step["citation"]["file"])
+    text = read_source(repo, head, file)
+    if text is None or not code:
+        return False
+    lines = code_lines(text, loose=True)
+    if held := [d for d in definitions(text, file) if d.name == step["from"]]:
+        lines = [line if any(d.line <= n <= d.end for d in held) else [] for n, line in enumerate(lines, 1)]
+    return bool(places(lines, list(code)))
+
+
+def flow_marks(flow: dict, repo: str, head: str) -> tuple[list[str], list[str]]:
     """The marks of both sides, the cited code read."""
-    return marks(flow["before"], flow["after"], step_codes(flow, repo))
-
-
-def reworded_hints(flow: dict, repo: str) -> list[str]:
-    """Hints for steps that run the same lines on both sides in other words."""
-    found = []
-    for i, j in same_code(flow["before"], flow["after"], step_codes(flow, repo)):
-        a, b = flow["before"][i], flow["after"][j]
-        # Another when is another condition, not other words.
-        if a["text"] != b["text"] and (a.get("when") or "") == (b.get("when") or ""):
-            found.append(say("warn_flow_reworded", before=i, after=j))
-    return found
+    cited = step_codes(flow, repo)
+    stays = frozenset(
+        i for i, step in enumerate(flow["before"]) if _still_held(step, cited[0][i], repo, head)
+    )
+    return marks(flow["before"], flow["after"], cited, stays)
 
 
 def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Changes) -> dict[str, list[int]]:
@@ -339,7 +344,7 @@ def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Change
     """
     lines = _changed_lines(changes)
     skipped = {norm_file(item["file"]) for item in changes.skipped}
-    old, new = flow_marks(flow, repo)
+    old, new = flow_marks(flow, repo, head)
     found: dict[str, list[int]] = {}
     for side, side_marks, hunk_side, want, other in (
         ("before", old, "old", base, head),
@@ -575,7 +580,7 @@ def flow_notes(
     """
     notes = {}
     unchanged = unchanged_steps(flow, repo, base, head, changes) if changes else {}
-    settled = dict(zip(("before", "after"), flow_marks(flow, repo), strict=True))
+    settled = dict(zip(("before", "after"), flow_marks(flow, repo, head), strict=True))
     for side, want in (("before", base), ("after", head)):
         steps = flow[side]
         names = dict.fromkeys(name for step in steps for name in (step["from"], step["to"]))

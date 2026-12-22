@@ -260,7 +260,8 @@ def test_an_entry_called_added_for_a_name_the_old_file_has_is_changed(tmp_path):
 )
 def test_only_a_function_is_a_removed_function(tmp_path, file, before, after, name, said):
     base, head = commit_pair(tmp_path, {file: before}, {file: after})
-    body = rule(f"{name} ({file})", status="missing", before={"explanation": {"text": "Was."}})
+    # With no "Before" sentence of its own, which the box would say for code that is not a function.
+    body = rule(f"{name} ({file})", status="missing", before={})
     assert said in front(saved(tmp_path, draft(body), base, head))
 
 
@@ -312,7 +313,7 @@ def test_a_moved_call_is_not_gone_and_new_whatever_its_words(tmp_path, capsys):
     assert save(tmp_path, proposal, base, head) in (0, 1)
     said = capsys.readouterr()
     print(said.out, said.err)
-    assert "run the same lines in other words" in said.err
+    assert "other words" not in said.err
     report = json.loads((run_dir(tmp_path) / "report.json").read_text(encoding="utf-8"))
     marks = [m.get_text() for m in page_of(report).select("section.flow li b, section.flow .fl-mark")]
     assert "Gone" not in " ".join(marks) and "New" not in " ".join(marks)
@@ -439,7 +440,7 @@ def test_the_package_takes_the_plugins_number():
 
     number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
     assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert number == "0.4.14"
+    assert number == "0.4.15"
 
 
 # 7, from the last three runs. A place where the change only inserts, and a run whose program is not written
@@ -620,12 +621,12 @@ def test_no_hint_when_the_conditions_of_the_same_lines_differ(tmp_path, capsys):
     assert "in other words" not in capsys.readouterr().err
 
 
-def test_a_step_said_the_same_from_another_function_has_moved():
+def test_a_step_said_the_same_but_citing_other_code_has_not_moved():
     from code_manifest.flow import marks
 
     old = [{"from": "dispatch", "to": "start_run", "text": "move the run aside"}]
     new = [{"from": "launch", "to": "start_run", "text": "move the run aside"}]
-    assert marks(old, new, ([("start_run", "(", "a")], [("start_run", "(", "key")])) == (["Moved"], ["Moved"])
+    assert marks(old, new, ([("start_run", "(", "a")], [("start_run", "(", "key")])) == (["Gone"], ["New"])
 
 
 # From review: what a guarded call and a tightened check must say

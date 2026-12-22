@@ -105,12 +105,16 @@ def _alike(a: dict, b: dict, lines_a: tuple, lines_b: tuple) -> bool:
 
 
 def marks(
-    before: list[dict], after: list[dict], cited: tuple[list[tuple], list[tuple]] | None = None
+    before: list[dict],
+    after: list[dict],
+    cited: tuple[list[tuple], list[tuple]] | None = None,
+    stays: frozenset[int] = frozenset(),
 ) -> tuple[list[str], list[str]]:
     """A mark per step: "" unchanged, "Changes"/"Changed", "Moved", or "Gone"/"New".
 
     cited holds, per step of each side, the code of its cited lines. A step with the same ends and the same
-    code on both sides is not new or gone, whatever its words: it is unmarked or Moved.
+    code on both sides is not new or gone, whatever its words: it is unmarked or Moved. stays numbers the
+    before steps whose code their function still holds; such a step has not moved to another.
     """
     old, new, partners = _aligned(before, after)
     if cited is None:
@@ -130,11 +134,11 @@ def marks(
         else:
             old[i], new[j] = "Moved", "Moved"
         partners[i] = j
-    # The same call from another caller, with the same code or the same words, has moved.
+    # The same code calling the same thing from another caller, and gone from the first, has moved.
     for i, a in enumerate(before):
         for j, b in enumerate(after):
             moved = a["to"] == b["to"] and a["from"] != b["from"]
-            alike = (cited[0][i] and cited[0][i] == cited[1][j]) or a["text"] == b["text"]
+            alike = cited[0][i] and cited[0][i] == cited[1][j] and i not in stays
             if moved and alike and old[i] == "Gone" and new[j] == "New":
                 old[i], new[j] = "Moved", "Moved"
     for i, j in list(partners.items()):

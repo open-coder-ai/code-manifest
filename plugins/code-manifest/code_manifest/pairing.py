@@ -37,6 +37,14 @@ def expression(condition: str) -> list[str]:
     return found
 
 
+def test_of(condition: str) -> tuple[str, ...]:
+    """The test a quoted condition makes: without "else value", as a one-line choice writes it."""
+    part = expression(condition)
+    depths = _depths(part)
+    cut = next((i for i, t in enumerate(part) if t == "else" and not depths[i]), len(part))
+    return tuple(part[:cut])
+
+
 def _depths(part: list[str]) -> list[int]:
     """Each token's depth in brackets."""
     depth, out = 0, []
