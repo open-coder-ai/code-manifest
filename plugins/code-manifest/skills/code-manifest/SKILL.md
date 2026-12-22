@@ -16,6 +16,11 @@ gives no verdict and does not claim to catch every change.
    - `RANGE`: `BASE..HEAD`, the commits the change covers.
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
    for the right path. Never choose another checkout yourself, even one that looks like the same repository.
+   Without git, ask for two folders: the old version and the new one.
+   For two folders (`--before A --after B`, or "compare the folders A and B"), `REPO` is the folder you work
+   in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
+   `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
+   If `launch` prints no prompt, tell the person why and stop.
 2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
    from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
@@ -29,7 +34,7 @@ gives no verdict and does not claim to catch every change.
    - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
-   - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result.
+   - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result (used in Copilot CLI 1.0.129).
    - OpenCode: use the `code-manifest-explainer` subagent and wait for its report.
    - Antigravity: start `code-manifest-explainer` with `invoke_subagent` and wait for its report.
 
@@ -56,8 +61,9 @@ gives no verdict and does not claim to catch every change.
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.
-5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO` and start a fresh
-   reader whose whole prompt is that output:
+5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO --round N` (N is 1,
+   then 2, then 3) and start a fresh reader whose whole prompt is that output; in rounds 2 and 3, followed by
+   the last reader's reply, labelled "Earlier notes":
    - Claude Code: Agent tool, `subagent_type` `code-manifest:reader`.
    - Codex: start a general-purpose subagent with context forking off.
    - Cursor: use the `code-manifest-reader` subagent in the foreground.
@@ -72,7 +78,7 @@ gives no verdict and does not claim to catch every change.
    `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`; for
    OpenCode, `general`; for Antigravity, `self`.
    Give it the entire `reader-prompt` output as its whole task prompt. Do not add the conversation, the
-   report text, or any hint. If the reader cannot start, show the report and say the reader check did not run.
+   report text, or any hint beyond those earlier notes. If the reader cannot start, show the report and say the reader check did not run.
    If the verdict is `pass`, continue to show the report.
    If the verdict is `revise`, send the notes back to the SAME explainer (resume it where the host supports
    resuming; this runs no `launch`). Otherwise a fresh explainer takes over: run
@@ -83,6 +89,7 @@ gives no verdict and does not claim to catch every change.
    At most 3 reader rounds. If notes remain after round 3, show the report and list the remaining notes to
    the person under "Reader notes not resolved". The session itself never edits the report.
 6. Show the person the one-line summary and the path of `report.html`.
+   For two folders, then run `code-manifest finish --repo REPO`, also after a failed run.
 
 ## Limits
 

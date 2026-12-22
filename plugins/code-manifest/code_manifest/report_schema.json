@@ -70,6 +70,66 @@
      ],
      "additionalProperties": false
     },
+    "folders": {
+     "description": "Set by save for two compared folders: the shown names and counts. base and head are then ids of the comparison's own store, not revisions.",
+     "type": "object",
+     "properties": {
+      "before": {
+       "type": "string"
+      },
+      "after": {
+       "type": "string"
+      },
+      "read": {
+       "type": "object",
+       "properties": {
+        "before": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "after": {
+         "type": "integer",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "before",
+        "after"
+       ],
+       "additionalProperties": false
+      },
+      "left_out": {
+       "type": "object",
+       "properties": {
+        "links": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "other": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "control_folders": {
+         "type": "integer",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "links",
+        "other",
+        "control_folders"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "before",
+      "after",
+      "read",
+      "left_out"
+     ],
+     "additionalProperties": false
+    },
     "usage": {
      "description": "The explainer's own use, when it was measured; absent means unmeasured.",
      "type": "object",
@@ -816,6 +876,14 @@
      "items": {
       "type": "string"
      }
+    },
+    "unchanged": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "description": "Numbers of the steps marked New or Gone whose cited lines the diff does not touch."
     }
    },
    "required": [

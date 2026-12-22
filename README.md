@@ -1,5 +1,7 @@
-<img src="docs/assets/cover.svg" width="100%" alt="code-manifest cover: the question 'What does this change really do?', the four labels Added, Changed, Removed and Unchanged, and an example explanation of a changed function with its citation.">
+<img src="docs/assets/cover.svg" width="100%" alt="Code manifest cover: the question 'What does this change really do?', the labels Added, Changed, Removed and Behaviour unchanged, and an example entry for a changed function: what it did before, what it does now, and the line that shows it.">
+
 # Code manifest
+
 **What this change does, in plain English.** Code manifest is a coding-agent plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
 Use it when you review a pull request and want to understand what will happen after the merge.
 
@@ -23,7 +25,8 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 | Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
 | OpenCode | `code-manifest setup opencode` (add `--project` for this project only). Update: upgrade the package with `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`, then run it again. Remove: `code-manifest setup opencode --remove`. | Ask: Use the code-manifest skill to explain `main..HEAD`. | set up checked, not yet run in this agent |
 | Google Antigravity | `code-manifest setup antigravity` (add `--project` for this project only). Update: upgrade the package as for OpenCode, then run it again. Remove: `code-manifest setup antigravity --remove`. | `/code-manifest main..HEAD` | set up checked, not yet run in this agent |
-| GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | install checked with Copilot CLI 1.0.129; these agents not yet run |
+| GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Copilot CLI 1.0.129 |
+| Without git | Git must still be installed. Put the two versions in two folders: from Subversion, `svn export -r REV URL FOLDER`; from Mercurial, `hg archive --config ui.archivemeta=false -r REV FOLDER`. | `/code-manifest --before ./v1 --after ./v2` | the commands are covered by the tests; not yet run in an agent |
 
 Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow. The same
 holds in OpenCode and Antigravity.
@@ -41,7 +44,7 @@ In Cursor's local agent mode the plugin's own explainer agent cannot start, so t
 
 If an older version installs, run `codex plugin marketplace upgrade code-manifest`, then add the plugin again.
 
-Claude Code, Devin, Codex and Cursor have been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
+Claude Code, Devin, Codex, Cursor and GitHub Copilot have been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
 
 ### In a terminal
 

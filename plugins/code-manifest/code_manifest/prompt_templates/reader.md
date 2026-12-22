@@ -17,8 +17,10 @@ Check each entry against the "Write for a busy reader" rules:
   `explanation` at most 2 sentences and about 40 words, `before.explanation` one sentence, `example` one
   sentence, and every sentence under 20 words;
 - "before" repeated inside "now" (`before-repeat`);
-- a risk (new network call, file write, secret, removed check) that is in the conditions or outcomes but not
-  stated plainly at the start of the explanation (`risk-first`; not for a test's temporary files);
+- a risk (new network call, file write, secret) that is in the conditions or outcomes but not stated plainly
+  at the start of the explanation (`risk-first`; not for a test's temporary files);
+- a stop gone or narrower, not in the first sentence, like "Some Git failures no longer stop the check."
+  (`risk-first`);
 - prose that contradicts the entry's own conditions or outcomes (`contradiction`);
 - an outcome whose `target` names a helper function as the object, not the thing and where it goes
   (`outcome-target`).
@@ -27,7 +29,8 @@ When the report has `flow`, check it against the entries (`flow`):
 
 - the steps are in the order the entries describe;
 - every condition of an entry's `decisions` that governs a step is in that step's `when`;
-- no call, send, read or write of the flow's functions in the entries' `outcomes` is missing a step.
+- each call, send, read or write the entries list as changed, new or gone has a step (name the side); what
+  is the same before and now needs none.
 
 Give each such note `"id": "flow"`. The explainer fixes the flow; you never edit it.
 

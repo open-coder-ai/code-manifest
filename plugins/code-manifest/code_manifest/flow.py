@@ -24,6 +24,33 @@ _SLACK = 1.04
 _PARTS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[_.])(?=[^_.])|(?<=::)")
 # A space before a closing quote or bracket is not a place to break a line.
 _BREAK = re.compile(r"\s+(?![”’)\]\s])")
+# A closed pair of backticks on one line.
+BACKTICKED = re.compile(r"`([^`\n]+)`")
+_LEADING_WHEN = re.compile(r"^\s*when\b[\s,:]*", re.IGNORECASE)
+
+
+def plain_when(text: str) -> str:
+    """A step's when without a leading "when": the page writes that word itself."""
+    while (cut := _LEADING_WHEN.sub("", text, count=1)) != text:
+        text = cut
+    return text
+
+
+def without_whens(flow: object) -> object:
+    """A copy of a flow with each step's leading "when" dropped; anything badly shaped stays as it is."""
+    if not isinstance(flow, dict):
+        return flow
+    out = dict(flow)
+    for side in ("before", "after"):
+        if not isinstance(flow.get(side), list):
+            continue
+        out[side] = steps = []
+        for step in flow[side]:
+            if isinstance(step, dict) and isinstance(step.get("when"), str):
+                when = plain_when(step["when"])
+                step = {k: v for k, v in step.items() if k != "when"} | ({"when": when} if when else {})
+            steps.append(step)
+    return out
 
 
 def _opcodes(a: list, b: list) -> list:
@@ -119,9 +146,10 @@ def head_lines(name: str, limit: float) -> tuple[int, list[list[tuple[str, bool]
 
 def step_words(step: dict, mark: str) -> list[tuple[str, bool]]:
     """The words of an arrow's label: the mark in bold, the condition, then what happens."""
-    lead = [(mark + ":", True)] if mark else []
+    lead = [(word, True) for word in (mark + ":").split()] if mark else []
     when = f"when {step['when']}: " if step.get("when") else ""
-    return lead + [(word, False) for word in _BREAK.split((when + step["text"]).strip())]
+    words = BACKTICKED.sub(r"\1", when + step["text"])
+    return lead + [(word, False) for word in _BREAK.split(words.strip())]
 
 
 def layout(steps: list[dict], step_marks: list[str], lanes: list[str]) -> dict:

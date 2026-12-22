@@ -1,8 +1,9 @@
 """`setup opencode|antigravity`: write the skill and the two agents into that agent's folder, or remove them.
 
 It writes into a person's home folder, so it touches only the names listed by host_files(), keeps the text it
-wrote in a record file beside them, never overwrites a file it did not write and never goes through a link below the folder it sets up. In the person's own folders a link at or above that
-folder is followed (dotfiles); with --project no link is.
+wrote in a record file beside them, never overwrites a file it did not write and never goes through a link
+below the folder it sets up. In the person's own folders a link at or above that folder is followed
+(dotfiles); with --project no link is.
 """
 
 from __future__ import annotations

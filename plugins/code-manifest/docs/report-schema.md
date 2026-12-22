@@ -33,12 +33,13 @@ what it must to stay safe.
 | | `outcomes[]` | What the function now returns, changes, sends or writes: `operation`, `target`, `citation`. |
 | | `before` | What it did before: `explanation`, `decisions[]`, `outcomes[]`, with citations at the base commit. |
 | Citation | `file`, `function`, `start_line`, `end_line`, `commit` | `commit` is required. What the code does now cites the head commit; `before` cites the base commit. `save` checks the `decisions[]` and `outcomes[]` citations, not inline `cite` items in text: the commit must be the one named and the lines must exist. A `decisions[]` condition must also appear, loosely matched, in its lines; outcomes are not text-checked. For Python, `function` gives the qualified name (`Class.method`) for an exact match. For a region it can hold the region name or null. Citations must be within 30 lines of a change on their side, and only overlap counts for coverage. The page draws `name:start-end`; the folders, and the function when it is the entry's own, are in the text but not drawn, so a screen reader, a copy and a print of the DOM text keep them. The link comes from `repo.url_template` (`{commit}`, `{file}`, `{lines}`) or an explicit `url`. Only http(s) links are rendered as links. |
-| Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The **How it runs** view lists the two sides' steps next to each other, with the two pictures in a fold under them (not shown on a narrow screen), and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to`. |
-| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out and the drawn names with none listed. |
+| Flow | `flow` | Optional. `trigger`, `before[]`, `after[]`; a step is `from`, `to`, `text`, optional `when` and a `citation` (`before` at the base commit, `after` at the head). The **How it runs** view lists the two sides' steps next to each other, with the two pictures in a fold under them (not shown on a narrow screen), and works out **Changes**, **Changed**, **Gone** and **New** by lining the lists up on `from` and `to` (see below for **Now runs** and **No longer runs**). |
+| | `flow_notes` | Set by `save`: per side, the conditions the steps' words leave out, the drawn names with none listed, and `unchanged`, the numbers of the **New** or **Gone** steps whose lines the diff does not touch. |
 | | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
 | | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`; absent means unmeasured. |
+| | `run.folders` | Set by `save` for two compared folders: the shown names (`before`, `after`), the files `read` and what was `left_out`. `run.base` and `run.head` are then ids of the comparison's own store, not revisions of yours; `run.id` shows the names, and no citation has a link. |
 | | `run.copied` | Set by `save`: `same` of `of` distinct long texts that an earlier report of this change also holds. A footer line says so, outside every fold, so it shows with **Start here** and every other view. |
 | | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`) on **Start here**, footer lines, page title and header, the range. |
 
@@ -78,22 +79,46 @@ differently, the fold says so and shows both sentences. When `before` lists no c
 lines are shown without comparing. A `mode` is printed in plain words (`code_manifest/data/mode_words.json`); a test
 file's **Check** row leaves out the words for `closed`. A leading "Before," is dropped from the before text.
 
+In every prose field, a closed pair of backticks on one line shows as code (an odd one stays as it is), and a
+citation inside a text is kept a space apart from the words beside it. `report.json` is not changed by either.
+
 The judgement-word list is fixed (`code_manifest/data/floor.json`). Keys such as `condition`, `file`, `function` and `commit` are not scanned, so quoted code may contain those words.
 
 ## What is checked in a flow
 
 `save` checks that each step cites the right commit, an existing file and existing lines; that a `to` function is
 named in those lines (`Caller`, `Files`, `Network`, `Database` and `Process` are exempt); that for Python the lines
-sit inside the `from` function; that there are at most 10 steps a side, and 5 lanes over both sides together. A step without `when` is
+sit inside the `from` function; that there are at most 10 steps a side, and 5 lanes over both sides together; that
+no side lists the same step twice (same `from`, `to`, `text`, `when` and lines) unless a step between goes into its
+`from` or is taken by a function that calls it, so that it may have run again. A step without `when` is
 refused when a `decisions[]` condition cited in the same file overlaps its lines, ends on the line just above them,
 or assigns a name they use, unless the condition itself calls the step's `to`. Not checked: the **order** of the
-steps, missing steps, what `text` and `when` say, and, outside Python, that the lines sit inside `from`. A name in a
+steps (only hinted, see below), missing steps, what `text` and `when` say, and, outside Python, that the lines sit inside `from`. A name in a
 comment or string counts as named. A condition that no rule lists, that sits further above a step (an early return
 several lines up, an `else` branch) or in another file is not noticed. The reader agent compares order, conditions
 and steps with the entries, not with the code. A flow that still fails after three saves is left out, and the report
-is saved without it.
+is saved without it. A leading "when" in `when` is dropped by `save` and by the page, which write that word themselves.
 
-### Conditions not in this picture
+Two hints are printed and never cost a try: steps of one `from` whose lines go backwards in the same file with no
+sign between them that it ran again (a loop can be right that way), and a `when` that holds code (a backticked `if ...`, or a
+bare one with code's punctuation).
+
+### What New, Gone, Now runs and No longer runs claim
+
+The marks come from lining the two lists up, so they say what the lists hold. **New** and **Gone** then need one
+line of the diff in the step's cited lines, on that side. A comment or indent edit counts: the decision uses the
+hunks `save` already reads, and telling those apart needs each language's rules. So **New** says the step is only
+in the after list and at least one cited line was added or rewritten; it does not say the call itself was. Every
+line counts as changed in a file the diff leaves out, and when the other commit has no such file or function
+(a name, outside Python).
+
+With no such line, the page prints **Now runs** or **No longer runs** and says under the list that the lines are
+still there. It claims only that: the lines exist on both sides and one list lacks the step. It does not prove the
+step did not run before, or does not run now; a list can simply be incomplete. `save` warns about such a step and
+asks for another try, up to the same three, without ever dropping the diagram for it. It does not warn when the
+step's `from` is in the picture on that side only, since the step that calls it is then the news.
+
+### Conditions not shown in these steps
 
 A check on `when` cannot require every condition, so the page also says what a picture leaves out. For each side
 `save` takes the `decisions[]` (or `before.decisions[]`) of the rules that name a function drawn there. A
