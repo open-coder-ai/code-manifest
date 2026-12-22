@@ -52,6 +52,7 @@
   "folders_work_inside": "The working folder is inside __FOLDER__, and nothing is written in the two folders. Run from another folder.",
   "folders_unreadable": "Cannot read __PATH__ in the __SIDE__ folder.",
   "folders_resolved": "code-manifest: __GIVEN__ is read as __USED__.",
+  "partial_clone": "This clone leaves out file contents and code-manifest never fetches them: if you trust this repository's git settings, run __COMMANDS__ in __REPO__, then try again.",
   "git_missing": "git was not found on an absolute PATH entry outside the project.",
   "folders_git": "git __COMMAND__ failed on the folder comparison: __REASON__",
   "folders_gone": "There is no folder comparison here. Run launch with --before and --after.",

@@ -26,6 +26,7 @@ from .flow import without_whens
 from .gitexe import GitMissing
 from .ids import Store, assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, uncovered, unparsed_warnings
+from .partial import left_out
 from .render import (
     ReportError,
     fill,
@@ -273,8 +274,11 @@ def input_problems(repo: str, range_: str) -> list[str]:
         found = folders.locate(repo, range_)
     except folders.FolderError as exc:
         return [str(exc)]
-    if found is None or any(resolve(found[0], r) is None for r in found[1:]):
+    commits = [resolve(found[0], r) for r in found[1:]] if found else [None]
+    if None in commits:
         return [say("input_range", range=range_)]
+    if refused := left_out(found[0], *commits):
+        return [refused]
     return []
 
 
@@ -737,6 +741,9 @@ def _print_folders(repo: str) -> None:
 def _inspect(a: argparse.Namespace) -> int:
     """The changed and diff commands."""
     where, base, head = folders.locate(a.repo, a.range) or (a.repo, "", "")
+    commits = [resolve(where, r) for r in (base, head)]
+    if None not in commits and (refused := left_out(where, *commits)):
+        raise InspectionError(refused)
     changes = inspect_range(where, base, head, show_diff=a.cmd == "diff")
     for warning in changes.warnings():
         print(warning, file=sys.stderr)
@@ -767,7 +774,10 @@ def _dispatch(a: argparse.Namespace) -> int:
         return _inspect(a)
     elif a.cmd == "source":
         where, rev = folders.locate_rev(a.repo, a.rev)
-        text = read_source(where, rev, a.file) or ""
+        text = read_source(where, rev, a.file)
+        if text is None and rev and (commit := resolve(where, rev)) and (refused := left_out(where, commit)):
+            raise InspectionError(refused)
+        text = text or ""
         print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
     elif a.cmd == "launch":
         return _launch(a)

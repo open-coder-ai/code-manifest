@@ -17,6 +17,9 @@ def flat(text: str) -> str:
 
 
 STORE_WORK = "empty"
+# Git reaches no other place for a floor command, whatever the project's settings say: a partial clone
+# would otherwise fetch a missing file by starting what those settings name.
+NO_FETCH = {"GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1"}
 
 
 class Store(str):
@@ -43,19 +46,19 @@ def _store_env(store: str) -> dict[str, str]:
     home = os.path.join(store, STORE_WORK)  # empty, so an older git finds no personal setting there
     env.update(HOME=home, XDG_CONFIG_HOME=home, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     env.update(GIT_ATTR_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
-    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_COMMON_DIR=store)
+    env.update(NO_FETCH, GIT_COMMON_DIR=store)
     env.update(GIT_DEFAULT_HASH="sha1", GIT_DEFAULT_REF_FORMAT="files")
     return env
 
 
-def git_command(repo: str, *args: str) -> tuple[list[str], dict[str, str] | None]:
+def git_command(repo: str, *args: str) -> tuple[list[str], dict[str, str]]:
     """The command and environment that run git on a repository, or on a folder comparison's store.
 
     A store is named outright, so a broken one never makes git look for a repository around it. Its work
     folder stays empty: git reads .gitattributes from the index only when a repository has a work folder.
     """
     if not isinstance(repo, Store):
-        return [git_exe(repo), "-C", repo, *args], None
+        return [git_exe(repo), "-C", repo, *args], {**os.environ, **NO_FETCH}
     settings = [part for setting in _STORE_SETTINGS for part in ("-c", setting)]
     work = os.path.join(repo, STORE_WORK)
     exe = git_exe(os.path.dirname(os.path.dirname(repo)))  # a store is REPO/.code-manifest/NAME
