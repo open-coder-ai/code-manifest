@@ -55,6 +55,7 @@ class _Versions:
         self.held: dict = {}
         self.tokens: dict = {}
         self.swaps: dict = {}
+        self.written: dict = {}
         # By side, the changed lines of every file: removed ones at base, added ones at head.
         self.changed: tuple[dict, dict] = ({}, {})
         self.regions = {(r["file"], r["name"]): r for r in changes.regions}
@@ -288,13 +289,30 @@ def _cite_line(versions: _Versions, side: int, file: str, line: int) -> dict:
     return {"file": file, "start_line": line, "commit": versions.commits[side]}
 
 
-def _mark_replaced(versions: _Versions, item: dict) -> None:
-    """Say of an old line that new ones stand where it stood; of one also found, that none do."""
+def _rewritten(versions: _Versions, file: str, lo: int, hi: int) -> bool:
+    """True when the diff added or edited any of the new lines lo to hi, an indent too."""
+    if file not in versions.written:
+        lines = [versions.text(side, versions.path(file, side)).splitlines() for side in (0, 1)]
+        found = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+        versions.written[file] = [(j1 + 1, j2) for tag, _, _, j1, j2 in found if tag in ("replace", "insert")]
+    return any(first <= hi and last >= lo for first, last in versions.written[file])
+
+
+def _mark_replaced(versions: _Versions, before: bool, item: dict) -> None:
+    """Say whether the diff touched a line.
+
+    Of an old one: new lines stand where it stood. Of a new one the old version also holds: the diff wrote
+    it. A "no" is kept only for a line that was also found.
+    """
     if c := item.get("citation"):
-        lo = c["start_line"]
-        swapped = _replaced(versions, norm_file(c["file"]), lo, c.get("end_line", lo))
-        if swapped or "found" in item:
-            item["replaced"] = swapped
+        lo, file = c["start_line"], norm_file(c["file"])
+        hi = c.get("end_line", lo)
+        if before:
+            swapped = _replaced(versions, file, lo, hi)
+            if swapped or "found" in item:
+                item["replaced"] = swapped
+        elif "found" in item:
+            item["replaced"] = _rewritten(versions, file, lo, hi)
 
 
 def _only(lines: list[list[str]], held: list[Definition]) -> list[list[str]]:
@@ -376,5 +394,4 @@ def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> Non
         _mark_rule(versions, rule)
         for before, kind, item in _items(rule):
             _mark_item(versions, before, kind, item)
-            if before:
-                _mark_replaced(versions, item)
+            _mark_replaced(versions, before, item)

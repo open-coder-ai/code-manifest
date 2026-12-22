@@ -601,7 +601,7 @@
     },
     "replaced": {
      "type": "boolean",
-     "description": "Set by save only, on an old line: new lines stand where it stood."
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
     },
     "held": {
      "type": "boolean",
@@ -638,7 +638,7 @@
     },
     "replaced": {
      "type": "boolean",
-     "description": "Set by save only, on an old line: new lines stand where it stood."
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
     },
     "held": {
      "type": "boolean",

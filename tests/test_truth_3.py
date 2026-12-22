@@ -427,3 +427,39 @@ def test_without_such_names_the_summary_words_still_order_equals(tmp_path):
     assert front_titles(report) == ["Lock the second", "Lock the first"]
     report = workflows(tmp_path / "two", ("checks.yaml", "tests.yaml"), "Nothing shared.")
     assert front_titles(report) == ["Lock the first", "Lock the second"]
+
+
+# 9 from the other side: a new line the diff left alone is never the "Now" of a change
+
+
+STEPS = "jobs:\n  main:\n    steps:\n      - run: make check\n      - uses: lite-action\n"
+
+
+def run_step(commit, target, line):
+    return {"operation": "run", "target": target, "citation": citation("ci.yaml", commit, line)}
+
+
+def test_a_removed_step_is_not_changed_into_the_step_that_stayed(tmp_path):
+    after = STEPS.replace("      - uses: lite-action\n", "")
+    base, head = commit_pair(tmp_path, {"ci.yaml": STEPS}, {"ci.yaml": after})
+    had = {"explanation": {"text": "Had it."}, "outcomes": [run_step(base, "the action after the checks", 5)]}
+    stays = run_step(head, "the checks, with no step after", 4)
+    body = rule("jobs.main.steps (ci.yaml)", outcomes=[stays], before=had)
+    report = saved(tmp_path, draft(body), base, head)
+    assert sorted(chip for chip, _ in chips(report)) == ["Already there before", "Gone"]
+    assert "Changed" not in front(report) and "Gone: run the action" in front(report)
+
+
+def test_the_one_new_line_of_an_operation_is_still_changed(tmp_path):
+    after = STEPS.replace("uses: lite-action", "run: make report")
+    base, head = commit_pair(tmp_path, {"ci.yaml": STEPS}, {"ci.yaml": after})
+    had = {"explanation": {"text": "Had it."}, "outcomes": [run_step(base, "the action", 5)]}
+    body = rule("jobs.main.steps (ci.yaml)", outcomes=[run_step(head, "the report", 5)], before=had)
+    assert [chip for chip, _ in chips(saved(tmp_path, draft(body), base, head))] == ["Changed"]
+
+
+def test_an_untouched_check_is_not_the_now_of_a_narrowed_one(tmp_path):
+    old = "def send(up, res):\n    if up and res:\n        note()\n    if up:\n        switch()\n"
+    new = "def send(up, res):\n    if up:\n        switch()\n"
+    report = conditions(tmp_path, old, new, [(2, "if up and res:")], [(2, "if up:")])
+    assert "Changed" not in [chip for chip, _ in chips(report)]

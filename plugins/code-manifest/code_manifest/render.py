@@ -358,11 +358,14 @@ def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
     """(same, changed, gone, new) outcomes.
 
     Changed: the only gone and only new one of an operation, or two of one operation about much the same thing.
-    An old one whose lines the new version holds, and the diff left alone, is never the "Was" of a change.
+    One whose lines the other version holds, and the diff left alone, is never a side of a change: not the
+    "Was" and not the "Now".
     """
     same, gone, added = pair_off(old, new, _outcome_key)
     stood = [o for o in gone if "found" in o and not o.get("replaced", _cited_over(o, added))]
     gone = [o for o in gone if o not in stood]
+    kept = [n for n in added if "found" in n and n.get("replaced") is False]
+    added = [n for n in added if n not in kept]
     cited = []
     for old_one in list(gone):
         new_one = next((n for n in added if _same_code(old_one, n)), None)
@@ -386,7 +389,7 @@ def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
                 gone.remove(old_one)
                 added.remove(new_one)
                 break
-    return same, cited + changed, gone + stood, added
+    return same, cited + changed, gone + stood, added + kept
 
 
 def gone_word(rule: dict, o: dict) -> str:
@@ -405,13 +408,18 @@ def still_there(outcomes: list, others: list, way_changed: bool = False) -> tupl
     """(to report, standing): an outcome of one side whose lines the other side holds too stands.
 
     Not when others, all the other side lists, has one of its operation, nor when a condition on the way
-    changed: its lines may have been there, doing less. Lines that moved stand whatever is listed.
+    changed: its lines may have been there, doing less. Lines that moved stand whatever is listed, and so
+    does a new line the diff left alone, unless the way to it changed.
     """
     listed = {_outcome_key(o)[0] for o in others}
     standing = [
         o
         for o in outcomes
-        if "found" in o and ("moved" in o or not (way_changed or _outcome_key(o)[0] in listed))
+        if "found" in o
+        and (
+            "moved" in o
+            or not (way_changed or (o.get("replaced") is not False and _outcome_key(o)[0] in listed))
+        )
     ]
     return [o for o in outcomes if o not in standing], standing
 
