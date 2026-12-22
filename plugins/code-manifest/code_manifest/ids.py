@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from .gitexe import git_exe
+
 
 def flat(text: str) -> str:
     """Text with runs of white space collapsed to one space."""
@@ -53,10 +55,11 @@ def git_command(repo: str, *args: str) -> tuple[list[str], dict[str, str] | None
     folder stays empty: git reads .gitattributes from the index only when a repository has a work folder.
     """
     if not isinstance(repo, Store):
-        return ["git", "-C", repo, *args], None
+        return [git_exe(repo), "-C", repo, *args], None
     settings = [part for setting in _STORE_SETTINGS for part in ("-c", setting)]
     work = os.path.join(repo, STORE_WORK)
-    return ["git", "-C", work, "--git-dir=" + repo, "--work-tree=.", *settings, *args], _store_env(repo)
+    exe = git_exe(os.path.dirname(os.path.dirname(repo)))  # a store is REPO/.code-manifest/NAME
+    return [exe, "-C", work, "--git-dir=" + repo, "--work-tree=.", *settings, *args], _store_env(repo)
 
 
 def git(repo: str, *args: str) -> str | None:

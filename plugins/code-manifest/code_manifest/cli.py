@@ -23,6 +23,7 @@ from .cite import (
 )
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .flow import without_whens
+from .gitexe import GitMissing
 from .ids import Store, assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, uncovered, unparsed_warnings
 from .render import (
@@ -667,7 +668,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_host.add_parser(sub)
     try:
         return _dispatch(ap.parse_args(argv))
-    except (InspectionError, folders.FolderError) as exc:
+    except (InspectionError, folders.FolderError, GitMissing) as exc:
         print(exc, file=sys.stderr)
         return 1
 
