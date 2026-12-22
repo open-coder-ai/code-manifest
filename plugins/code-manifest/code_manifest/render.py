@@ -813,7 +813,13 @@ def rule_facts(rule: dict, repo: dict, known: frozenset = frozenset()) -> list[t
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
         word = "Code removed." if rule.get("not_function") else "Function removed."
         kind = "gone" if conditions or not rule.get("not_function") else "other"
-        add(kind, esc(word + had), cited[0] if cited else None)
+        line = esc(word + had)
+        # "Code removed" names nothing; what the lines did says more.
+        said = first_sentence((before.get("explanation") or {}).get("text"))
+        if rule.get("not_function") and said:
+            said = capital(re.sub(r"^before,\s*", "", said, flags=re.IGNORECASE))
+            line = fill("gold_reach.html", mark="Before", text=prose(said))
+        add(kind, line, cited[0] if cited else None)
         return facts
     old = before.get("outcomes") or []
     _, changed, gone_o, added = compare_outcomes(old, rule.get("outcomes") or [])
@@ -870,8 +876,8 @@ def front_lines(rule: dict, repo: dict, known: frozenset) -> tuple[int, str]:
 
 def look_first(
     rules: list[dict], repo: dict, summary: object = "", pages: dict[str, str] | None = None
-) -> list[str]:
-    """The panel's entries, most telling first: every entry that is not "Behaviour unchanged".
+) -> list[tuple[bool, str, str]]:
+    """The panel's entries, each as (of a document, link, entry), most telling first: every entry that is not "Behaviour unchanged".
 
     Tests stand here only when the product has no change. Code stands before documents, then the kind of
     the line, then how many of the summary's words the entry uses. pages maps a file to its page.
@@ -896,7 +902,7 @@ def look_first(
             )
             said = f"{title} {(rule.get('explanation') or {}).get('text') or ''}"
             key = (file.endswith(tuple(_FRONT["documents"])), rank, -len(about & flows.content_words(said)))
-            found[is_test_area(area) or is_test_area(file)].append((key, entry))
+            found[is_test_area(area) or is_test_area(file)].append((key, (key[0], href, entry)))
     return [entry for _, entry in sorted(found[0] or found[1], key=lambda e: e[0])]
 
 
@@ -907,15 +913,30 @@ def _gone_new(rule: dict) -> tuple[list, list]:
     return gone, new
 
 
-def gold_html(entries: list[str]) -> str:
-    """The panel, or nothing when every entry is unchanged."""
+def gold_html(entries: list[tuple[bool, str, str]]) -> str:
+    """The panel, or nothing when every entry is unchanged.
+
+    Documents open it only when no code changed; the fold holds a few entries and then says how many more.
+    """
     if not entries:
         return ""
-    shown, rest = entries[: _FRONT["shown"]], entries[_FRONT["shown"] :]
+    code = sum(1 for document, _, _ in entries if not document)
+    open_ = min(code or len(entries), _FRONT["shown"])
+    items = [entry for _, _, entry in entries]
+    shown, rest = items[:open_], items[open_:]
     more = ""
     if rest:
-        label = f"{len(rest)} more"
-        more = fill("gold_more.html", label=esc(label), items=fill("gold_list.html", items="".join(rest)))
+        listed = _FRONT["more"]
+        left = ""
+        if len(rest) > listed:
+            text = f"{len(rest) - listed} more under the files in the list"
+            left = fill("gold_rest.html", href=esc(entries[open_ + listed][1]), text=esc(text))
+        more = fill(
+            "gold_more.html",
+            label=esc(f"{len(rest)} more"),
+            items=fill("gold_list.html", items="".join(rest[:listed])),
+            rest=left,
+        )
     return fill("gold.html", items=fill("gold_list.html", items="".join(shown)), more=more)
 
 
@@ -1439,7 +1460,9 @@ def summary_size(summary: object) -> str:
     return " xlong" if length > 220 else " long" if length > 90 else ""
 
 
-def render_one(report: dict, *, show_skipped: bool = True, first: list[str] | None = None) -> str:
+def render_one(
+    report: dict, *, show_skipped: bool = True, first: list[tuple[bool, str, str]] | None = None
+) -> str:
     """Render report (already parsed from report.json) to one HTML page."""
     repo = report.get("repo") or {}
     ids = [r["id"] for r in report.get("rules") or []]

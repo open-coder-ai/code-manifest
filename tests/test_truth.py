@@ -260,7 +260,8 @@ def test_an_entry_called_added_for_a_name_the_old_file_has_is_changed(tmp_path):
 )
 def test_only_a_function_is_a_removed_function(tmp_path, file, before, after, name, said):
     base, head = commit_pair(tmp_path, {file: before}, {file: after})
-    body = rule(f"{name} ({file})", status="missing", before={"explanation": {"text": "Was."}})
+    # With no "Before" sentence of its own, which the box would say for code that is not a function.
+    body = rule(f"{name} ({file})", status="missing", before={})
     assert said in front(saved(tmp_path, draft(body), base, head))
 
 

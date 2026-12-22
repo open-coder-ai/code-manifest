@@ -343,3 +343,43 @@ def test_each_table_cell_carries_its_column_name(tmp_path):
     assert [td["data-label"] for td in cells] == ["Input", "Before", "Now"]
     css = (PLUGIN / "code_manifest" / "templates" / "styles.css").read_text(encoding="utf-8")
     assert "td::before{content:attr(data-label)" in css
+
+
+# From review: documents behind code, a removal that says something, a short fold
+
+
+def test_documents_stay_under_more_when_code_changed(tmp_path):
+    base, head = commit_pair(tmp_path, {"shop.py": "a = 1\n"}, {"shop.py": "a = 2\n"})
+    code = entry_of("code", "shop.py", explanation={"text": "Doubles the price."})
+    notes = entry_of("notes", "README.md", explanation={"text": "Says the price is doubled."})
+    page = page_of(saved(tmp_path, draft(notes, code), base, head))
+    assert [a.get_text() for a in page.select_one(".gold > ul").select("a.gname")] == ["code"]
+    assert [a.get_text() for a in page.select(".gold details a.gname")] == ["notes"]
+
+
+def test_removed_code_says_what_it_did(tmp_path):
+    old = "if limit > 3:\n    stop()\nkeep()\n"
+    base, head = commit_pair(tmp_path, {"shop.py": old}, {"shop.py": "keep()\n"})
+    gone = {
+        **entry_of("line 1", "shop.py"),
+        "status": "missing",
+        "before": {
+            "explanation": {"text": "Stopped the sale above three items. It was silent."},
+            "decisions": [decision(citation("shop.py", base, 1), "if limit > 3:")],
+        },
+    }
+    said = front(saved(tmp_path, draft(gone), base, head))
+    assert "Before: Stopped the sale above three items." in said
+    assert "Code removed" not in said and "It was silent" not in said
+
+
+def test_the_fold_holds_seven_and_counts_the_rest(tmp_path):
+    base, head = commit_pair(tmp_path, {"shop.py": "a = 1\n"}, {"shop.py": "a = 2\n"})
+    rules = [entry_of(f"part{n}", "shop.py", explanation={"text": "Changed."}) for n in range(15)]
+    page = page_of(saved(tmp_path, draft(*rules), base, head))
+    fold = page.select_one(".gold details")
+    assert fold.summary.get_text() == "12 more" and len(fold.select("a.gname")) == 7
+    rest = fold.select_one("p a")
+    assert rest.get_text() == "5 more under the files in the list"
+    target = rest["href"].lstrip("#")
+    assert page.find(id=target) and target not in [a["href"][1:] for a in page.select(".gold a.gname")]

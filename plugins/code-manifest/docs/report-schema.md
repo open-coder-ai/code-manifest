@@ -64,7 +64,9 @@ reader and browser passing that on. Following a link moves focus to the view, wh
 `behaviour: unchanged` are folded in the panel under one line per file; the open one is also listed under that line.
 
 **Look at this first** has one entry per entry that is not `behaviour: unchanged`, named by its `title` with the code
-name under it, so there is no panel only when all are unchanged. Three show; the rest are under "more". Test files'
+name under it, so there is no panel only when all are unchanged. Three show, a document's only when no code changed; the rest are under "more", which
+lists seven and then says how many more there are. A removed piece of code that is not a function says its own
+"Before" sentence. Test files'
 entries stand only when no other file has a change. The order is data (`code_manifest/data/front.json`): code before
 documents, then by the entry's first kind of line: a removed check or function (**Gone**, "This line is no longer
 in the file:"); a condition written again ("This check changed:"); a new, changed or gone operation listed in
