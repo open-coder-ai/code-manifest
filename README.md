@@ -30,7 +30,8 @@ holds in OpenCode and Antigravity.
 
 `setup` prints every file it writes, never overwrites a file it did not write, and leaves alone a file you changed.
 
-OpenCode runs any ``!`command` `` typed after a slash command, so give the range in a plain sentence.
+In OpenCode, ask in a plain sentence. OpenCode 2 gets no `/code-manifest` command from `setup`. OpenCode 1 also
+offers the skill as `/code-manifest`, and runs any ``!`command` `` typed after it, so do not use it there.
 
 For Antigravity, use only `code-manifest setup antigravity`. Do not install this repository or its
 `plugins/code-manifest` folder with `agy plugin install` or `agy plugin import`: that folder's agents name another
