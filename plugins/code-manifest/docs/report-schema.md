@@ -67,7 +67,8 @@ reader and browser passing that on. Following a link moves focus to the view, wh
 structured facts, each citing file and lines: a current outcome whose `operation` is listed in
 `code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when it makes a
 **Changed** row, else "New:"), a `before.decisions[]` condition that is neither rewritten in
-`decisions[]` nor found in the file now ("This check was removed:"), and, for removed code, one line with its number
+`decisions[]` nor found in the file now ("This line is no longer in the file:"), then up to three product conditions written again ("This check
+changed:"), and, for removed code, one line with its number
 of conditions ("Function removed." only for a function, else "Code removed."). Three functions show, test files' only
 when there is no other; the rest are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,
 which says nothing about the change.
@@ -76,7 +77,7 @@ In an entry, code works out the differences from the listed lines. A condition i
 its quoted text and `mode`, an outcome by `operation` and `target`, one for one, so a repeat is counted. One gone and one
 new outcome of the same operation, two of one operation whose targets share half their words, or one quoted condition with another mode, make a **Changed** row with "Was" and
 "Now"; so do a gone and a new condition that read as one rewritten (`code_manifest/pairing.py`). `save` also looks in
-the other version of the file: a line left unpaired whose words stand there is **Still there** or **Was there**, not
+the other version of the file: a line left unpaired whose words stand there is **Still there** or **Already there before**, not
 Gone or New; code found among the changed lines of another definition is **Moved**. It compares words, not meaning,
 and skips only lines that open as a comment. A report of more than 40 entries folds those for tests, fixtures and
 version numbers under one line per file. The matched ones are folded as "N listed the same before and now"; when a matched condition's `effect` is worded

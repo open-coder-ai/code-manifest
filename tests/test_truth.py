@@ -129,7 +129,7 @@ def test_a_condition_still_in_the_file_is_not_gone_and_a_removed_one_is_said(tmp
     ]
     report = saved(tmp_path, draft(entry("Store", "flags.go", old)), base, head)
     assert sorted(chip for chip, _ in chips(report)) == ["Gone", "Still there"]
-    assert front(report).count("This check was removed") == 1 and "f.gone" in front(report)
+    assert front(report).count("This line is no longer in the file") == 1 and "f.gone" in front(report)
     assert "Set(val)" not in front(report)
 
 
@@ -152,7 +152,9 @@ def test_an_outcome_whose_lines_both_versions_hold_is_not_new(tmp_path):
     )
     report = saved(tmp_path, draft(body), base, head)
     assert "the password" not in front(report)
-    assert ("Was there" in [c for c, _ in chips(report)]) and ("New" not in [c for c, _ in chips(report)])
+    assert ("Already there before" in [c for c, _ in chips(report)]) and (
+        "New" not in [c for c, _ in chips(report)]
+    )
 
 
 # 2. A region is named by a definition line, else by its lines
@@ -540,7 +542,7 @@ def test_code_moved_into_another_function_is_not_gone_and_new(tmp_path):
     assert "Moved to launch" in rows and "Moved from dispatch" in rows and "Gone" not in rows
     assert "the prompt" not in front(report)
     marks = [m.get_text(strip=True) for m in page.select("section.flow ol .rk2")]
-    assert marks == ["Moved", "Moved"]
+    assert marks == ["Moved to launch", "Moved from dispatch"]
 
 
 def test_a_condition_of_another_branch_is_not_listed_for_the_steps(tmp_path):
@@ -624,3 +626,130 @@ def test_a_step_said_the_same_from_another_function_has_moved():
     old = [{"from": "dispatch", "to": "start_run", "text": "move the run aside"}]
     new = [{"from": "launch", "to": "start_run", "text": "move the run aside"}]
     assert marks(old, new, ([("start_run", "(", "a")], [("start_run", "(", "key")])) == (["Moved"], ["Moved"])
+
+
+# From review: what a guarded call and a tightened check must say
+
+
+GUARD_BEFORE = "def arm(d):\n    wait(d)\n    if d.socket:\n        idle(d)\n"
+GUARD_AFTER = (
+    "def arm(d):\n    if fits(d):\n        wait(d)\n    if d.socket and fits(d.socket):\n        idle(d)\n"
+)
+
+
+def guarded(tmp_path, before_outcomes, after_outcomes, conditions=True):
+    base, head = commit_pair(tmp_path, {"m.py": GUARD_BEFORE}, {"m.py": GUARD_AFTER})
+
+    def done(commit, found):
+        op, target, line = found
+        return {"operation": op, "target": target, "citation": citation("m.py", commit, line, "arm")}
+
+    old = [decision(citation("m.py", base, 3, "arm"), "if d.socket:")] if conditions else []
+    new = (
+        [decision(citation("m.py", head, 4, "arm"), "if d.socket and fits(d.socket):")] if conditions else []
+    )
+    body = rule(
+        "arm (m.py)",
+        decisions=new,
+        outcomes=[done(head, f) for f in after_outcomes],
+        before={
+            "explanation": {"text": "Did."},
+            "decisions": old,
+            "outcomes": [done(base, f) for f in before_outcomes],
+        },
+    )
+    return saved(tmp_path, draft(body), base, head)
+
+
+def test_a_call_that_is_now_guarded_stays_new(tmp_path):
+    report = guarded(tmp_path, [], [("start", "a stage clock for a fitting delay only", 3)])
+    assert ("New", "start a stage clock for a fitting delay only") in [
+        (c, t[4:].split(" m.py")[0]) for c, t in chips(report)
+    ]
+
+
+def test_a_call_already_there_says_so_when_nothing_on_the_way_changed(tmp_path):
+    report = guarded(tmp_path, [("read", "the socket flag", 3)], [("run", "the wait", 3)], conditions=False)
+    assert "Already there before" in [chip for chip, _ in chips(report)]
+
+
+def test_two_outcomes_that_cite_the_same_code_are_one_changed_row(tmp_path):
+    report = guarded(
+        tmp_path, [("start", "a clock every time", 2)], [("set", "an alarm for fitting delays", 3)]
+    )
+    found = [chip for chip, _ in chips(report)]
+    assert found == ["Changed", "Changed"]
+
+
+def test_a_tightened_check_of_the_product_is_in_the_front_box(tmp_path):
+    assert "This check changed: was d.socket , now also needs fits(d.socket)" in front(
+        guarded(tmp_path, [], [])
+    )
+
+
+def test_a_removed_line_is_said_as_far_as_it_is_known(tmp_path):
+    base, head = commit_pair(
+        tmp_path,
+        {"m.py": "def f(t):\n    if len(t) < 8:\n        return 1\n"},
+        {"m.py": "def f(t):\n    return short(t)\n"},
+    )
+    old = decision(citation("m.py", base, 2, "f"), "if len(t) < 8:")
+    report = saved(tmp_path, draft(entry("f", "m.py", [old])), base, head)
+    assert "This line is no longer in the file: if len(t) < 8:" in front(report)
+
+
+def test_no_hint_is_given_for_a_when_that_differs_with_the_same_words(tmp_path, capsys):
+    base, head = commit_pair(tmp_path, {"m.py": WORK}, {"m.py": WORK + "\nX = 1\n"})
+    proposal = draft(rule("run (m.py)"))
+    after = steps(head, ("drop", "drop the count", 2))
+    after[0]["when"] = "the count fits"
+    before = steps(base, ("drop", "drop the count", 2))
+    before[0]["when"] = "the count is set"
+    proposal["flow"] = {"trigger": "t", "before": before, "after": after}
+    save(tmp_path, proposal, base, head)
+    assert "in other words" not in capsys.readouterr().err
+
+
+def test_a_moved_step_names_where_it_went(tmp_path):
+    _, _, report = moved_report(tmp_path)
+    marks = [m.get_text(strip=True) for m in page_of(report).select("section.flow ol .rk2")]
+    assert marks == ["Moved to launch", "Moved from dispatch"]
+
+
+def test_a_line_that_only_gained_a_semicolon_or_bracket_is_the_same_line():
+    from code_manifest.pairing import code_lines
+
+    assert code_lines("send(a, b)\n", loose=True) == code_lines("send(a, b);\n", loose=True)
+    assert code_lines('"k": "v"\n', loose=True) == code_lines('"k": "v"},\n', loose=True)
+
+
+def test_a_line_inside_a_larger_citation_is_not_the_same_code():
+    from code_manifest.render import compare_outcomes
+
+    old = {"operation": "show", "target": "the left-out note", "citation": citation("m.json", "a" * 40, 4)}
+    old["found"] = citation("m.json", "b" * 40, 4)
+    new = {
+        "operation": "add",
+        "target": "two folder texts",
+        "citation": dict(citation("m.json", "b" * 40, 4), end_line=9),
+    }
+    assert compare_outcomes([old], [new])[1] == []
+
+
+def test_a_listed_line_the_new_file_holds_is_not_gone(tmp_path):
+    before = '{\n  "refused": "No folder.",\n  "left_out": "The note was left out."\n}\n'
+    after = '{\n  "refused": "No folder, or give two.",\n  "left_out": "The note was left out.",\n  "one": "x"\n}\n'
+    base, head = commit_pair(tmp_path, {"m.json": before}, {"m.json": after})
+
+    def shown(commit, target, lo, hi):
+        return {
+            "operation": "show",
+            "target": target,
+            "citation": dict(citation("m.json", commit, lo), end_line=hi),
+        }
+
+    was = [shown(base, "the refusal text", 2, 2), shown(base, "the left-out note", 3, 3)]
+    new = [shown(head, "the refusal with a second way", 2, 2), shown(head, "two folder texts", 3, 4)]
+    body = rule("line 2 (m.json)", outcomes=new, before={"explanation": {"text": "Had it."}, "outcomes": was})
+    found = [chip for chip, _ in chips(saved(tmp_path, draft(body), base, head))]
+    assert "Still there" in found and "Gone" not in found

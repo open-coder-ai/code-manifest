@@ -184,7 +184,7 @@ def test_the_panel_lists_a_condition_that_is_no_longer_quoted():
     report = minimal()
     report["rules"][0]["before"] = {"decisions": [condition("a  > 0"), condition("user.is_admin")]}
     report["rules"][0]["decisions"] = [condition("a > 0")]
-    assert lines(gold_of(report)) == ["This check was removed: user.is_admin at m.py:3-4"]
+    assert lines(gold_of(report)) == ["This line is no longer in the file: user.is_admin at m.py:3-4"]
 
 
 @pytest.mark.parametrize(

@@ -306,7 +306,7 @@ def _step_code(step: dict, repo: str) -> tuple[str, ...]:
     cited = lines[span[0] - 1 : span[1]]
     if step["to"] not in _FLOW["outside_lanes"]:
         cited = [line for line in cited if _named(step["to"], line)] or cited
-    return tuple(t for line in code_lines("\n".join(cited)) for t in line)
+    return tuple(t for line in code_lines("\n".join(cited), loose=True) for t in line)
 
 
 def step_codes(flow: dict, repo: str) -> tuple[list, list]:

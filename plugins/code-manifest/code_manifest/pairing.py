@@ -157,6 +157,26 @@ def _one_change(old: dict, new: dict) -> bool:
     return rewritten(was, now) or rewritten(was, _expanded(now, new.get("aliases") or {}, was))
 
 
+def plain(condition: str) -> str:
+    """A quoted condition without the keyword before it, the colon or brace after it and outer brackets."""
+    text = _KEYWORD.sub("", " ".join(condition.split()))
+    text = re.sub(r"(?:\s*[:{]|\s+(?:then|do))$", "", text)
+    if text.startswith("(") and text.endswith(")") and _unwrap(tokens(text)) != tokens(text):
+        return text[1:-1]
+    return text
+
+
+def also_needs(old: str, new: str) -> str | None:
+    """What the new condition asks for on top of the old one, when it is the old one and more, joined by and."""
+    was, now = plain(old), plain(new)
+    for found in _AND.finditer(now):
+        left, right = now[: found.start()], now[found.end() :]
+        for same, more in ((left, right), (right, left)):
+            if tokens(same) == tokens(was) and not any(t in ("or", "||") for t in tokens(more)):
+                return more
+    return None
+
+
 def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], list, list]:
     """(rows, only gone, only new); a row is (gone conditions, new conditions) that are one change.
 
@@ -183,11 +203,19 @@ def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], lis
     return rows, only_gone, only_new
 
 
-def code_lines(text: str) -> list[list[str]]:
-    """Each line's tokens, without a comma that ends it; a line that is only a comment has none."""
+def code_lines(text: str, loose: bool = False) -> list[list[str]]:
+    """Each line's tokens, without what ends it; a line that is only a comment has none.
+
+    A comma or semicolon at a line's end makes no difference. Loose drops closing brackets there too, for
+    whole lines compared with whole lines; a condition is looked for with its own brackets.
+    """
+    ends = {",", ";"} | (_CLOSE if loose else set())
     marks = tuple(_DATA["comment_starts"])
     found = [[] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines()]
-    return [line[:-1] if line and line[-1] == "," else line for line in found]
+    for line in found:
+        while line and line[-1] in ends:
+            line.pop()
+    return found
 
 
 def places(lines: list[list[str]], part: list[str]) -> list[int]:
@@ -214,6 +242,8 @@ def substantial(part: list[str]) -> bool:
     return len(part) >= _DATA["moved_tokens"] and len(_names(part)) >= 2
 
 
+_KEYWORD = re.compile(r"^(?:}\s*)?(?:else if|if|elif|while|unless|when|case|guard)(?:\s+|(?=\())")
+_AND = re.compile(r"\s*(?:&&|\band\b)\s*")
 _ALIAS = re.compile(_DATA["alias"])
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from . import flow as flows
-from .pairing import pair_conditions
+from .pairing import also_needs, pair_conditions, plain
 from .text import say
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -31,6 +31,7 @@ _MODE_WORDS = json.loads((Path(__file__).parent / "data" / "mode_words.json").re
 RESERVED_IDS = ("all", "start", "flow", "summary")
 _TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
 GOLD_SHOWN = 3
+GOLD_CHECKS = 3
 SKIPPED_SHOWN = 5
 
 
@@ -326,12 +327,33 @@ def compare_conditions(old: list, new: list) -> tuple[list, list, list, list]:
     return exact + worded, changed, gone, added
 
 
+def _lines(c: dict) -> int:
+    return c.get("end_line", c["start_line"]) - c["start_line"]
+
+
+def _same_code(old: dict, new: dict) -> bool:
+    """True when two outcomes cite the same code: one was found, unmoved, as all the other cites."""
+    for one, other in ((old, new), (new, old)):
+        found, mine, c = one.get("found"), one.get("citation"), other.get("citation")
+        here = found and mine and c and "moved" not in one and _lines(mine) == _lines(c)
+        if here and (found["file"], found["start_line"]) == (c["file"], c["start_line"]):
+            return True
+    return False
+
+
 def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
     """(same, changed, gone, new) outcomes.
 
     Changed: the only gone and only new one of an operation, or two of one operation about much the same thing.
     """
     same, gone, added = pair_off(old, new, _outcome_key)
+    cited = []
+    for old_one in list(gone):
+        new_one = next((n for n in added if _same_code(old_one, n)), None)
+        if new_one:
+            cited.append((old_one, new_one))
+            gone.remove(old_one)
+            added.remove(new_one)
     gone_ops = Counter(_outcome_key(o)[0] for o in gone)
     added_ops = Counter(_outcome_key(o)[0] for o in added)
     lone = {op for op, n in gone_ops.items() if n == 1 and added_ops[op] == 1}
@@ -348,17 +370,21 @@ def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
                 gone.remove(old_one)
                 added.remove(new_one)
                 break
-    return same, changed, gone, added
+    return same, cited + changed, gone, added
 
 
-def still_there(outcomes: list, others: list) -> tuple[list, list]:
+def still_there(outcomes: list, others: list, way_changed: bool = False) -> tuple[list, list]:
     """(to report, standing): an outcome of one side whose lines the other side holds too stands.
 
-    Not when others, all the other side lists, has one of its operation: its lines may have been there,
-    saying less. Lines that moved stand whatever is listed.
+    Not when others, all the other side lists, has one of its operation, nor when a condition on the way
+    changed: its lines may have been there, doing less. Lines that moved stand whatever is listed.
     """
     listed = {_outcome_key(o)[0] for o in others}
-    standing = [o for o in outcomes if "found" in o and ("moved" in o or _outcome_key(o)[0] not in listed)]
+    standing = [
+        o
+        for o in outcomes
+        if "found" in o and ("moved" in o or not (way_changed or _outcome_key(o)[0] in listed))
+    ]
     return [o for o in outcomes if o not in standing], standing
 
 
@@ -419,7 +445,7 @@ def _still(entry: Entry, item: dict, body: str, kind: str) -> str:
     """A line listed on one side only that the other version holds too, where it was or elsewhere."""
     other = {"citation": item["found"]}
     old, new = (item, other) if kind == "gone" else (other, item)
-    label = "Still there" if kind == "gone" else "Was there"
+    label = "Still there" if kind == "gone" else "Already there before"
     if name := item.get("moved"):
         label = "Moved"
         body = fill(
@@ -471,6 +497,13 @@ def listed_now(rule: dict, entry: Entry) -> str:
     )
 
 
+def new_or_changed_check(rule: dict) -> bool:
+    """True when the entry lists a condition the old one did not."""
+    old = (rule.get("before") or {}).get("decisions") or []
+    _, changed, _, added = compare_conditions(old, rule.get("decisions") or [])
+    return bool(changed or any("found" not in d for d in added) or pair_conditions(*_gone_new(rule))[0])
+
+
 def differences(rule: dict, before: dict, entry: Entry) -> str:
     """What the listed lines show as different, then the ones listed the same before and now."""
     same_c, changed_c, gone_c, new_c = compare_conditions(
@@ -500,8 +533,9 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
             row("chg", "Changed", _was_now(body(a), body(b)), _two_cites(entry, a, b, ("was", "now")))
             for a, b in changed
         ]
-    gone_o, stood_gone = still_there(gone_o, rule.get("outcomes") or [])
-    new_o, stood_new = still_there(new_o, before.get("outcomes") or [])
+    # A line the new file holds is still there, whatever else the entry lists.
+    gone_o, stood_gone = still_there(gone_o, [])
+    new_o, stood_new = still_there(new_o, before.get("outcomes") or [], new_or_changed_check(rule))
     for items, stood, kind, label in ((gone_o, stood_gone, "gone", "Gone"), (new_o, stood_new, "new", "New")):
         diff += [row(kind, label, what(o), entry.cite(o)) for o in items]
         stands += [_still(entry, o, what(o), kind) for o in stood]
@@ -763,7 +797,8 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
     old = before.get("outcomes") or []
     _, changed, _, added = compare_outcomes(old, rule.get("outcomes") or [])
     facts = []
-    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in still_there(added, old)[0]]:
+    added = still_there(added, old, new_or_changed_check(rule))[0]
+    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in added]:
         if _outcome_key(o)[0] in _REACH_OPERATIONS:
             what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))
@@ -775,16 +810,38 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
     return facts
 
 
+def changed_checks(rule: dict, repo: dict) -> list[str]:
+    """The panel lines for the conditions a function's change wrote again."""
+    old = (rule.get("before") or {}).get("decisions") or []
+    _, _, gone, new = compare_conditions(old, rule.get("decisions") or [])
+    lines = []
+    for olds, news in pair_conditions(gone, new)[0]:
+        was, now = olds[0].get("condition") or "", news[0].get("condition") or ""
+        if len(olds) == 1 and (more := also_needs(was, now)):
+            what = fill("gold_needs.html", was=esc(plain(was)), more=esc(more))
+        else:
+            was = "</code>, <code>".join(esc(plain(d.get("condition") or "")) for d in olds)
+            what = fill("gold_was.html", was=was, now=esc(plain(now)))
+        lines.append(gold_fact(what, news[0].get("citation"), repo))
+    return lines
+
+
 def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = None) -> list[tuple[bool, str]]:
     """One panel entry per function that has a fact: (whether its file is a test file, the entry).
 
     pages maps a file to the page that holds it, for the index of a split report.
     """
-    entries = []
+    found = []
+    room = GOLD_CHECKS
     for area, group in ordered_areas(rules):
         for rule in group:
+            test = is_test_area(area) or is_test_area(rule_file(rule))
             facts = [] if folded(rule) else rule_facts(rule, repo)
-            if not facts:
+            removed = not folded(rule) and any("found" not in d for d in pair_conditions(*_gone_new(rule))[1])
+            # A changed check of the product is listed; a few, so that the box stays short.
+            checks = [] if folded(rule) or test else changed_checks(rule, repo)[:room]
+            room -= len(checks)
+            if not facts and not checks:
                 continue
             title, name, _ = shown_names(rule)
             href = f"{(pages or {}).get(area, '')}#{quote(rule['id'], safe='')}"
@@ -793,10 +850,18 @@ def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = Non
                 href=esc(href),
                 title=prose(title),
                 code=code_html(name),
-                facts="".join(facts),
+                facts="".join(facts + checks),
             )
-            entries.append((is_test_area(area) or is_test_area(rule_file(rule)), entry))
-    return entries
+            found.append((test, 0 if removed else 1 if checks else 2, entry))
+    # The product first; in it a removed line, then a changed check.
+    return [(test, entry) for test, _, entry in sorted(found, key=lambda e: e[:2])]
+
+
+def _gone_new(rule: dict) -> tuple[list, list]:
+    """(old, new) conditions of an entry that no condition of the other side quotes."""
+    old = (rule.get("before") or {}).get("decisions") or []
+    _, _, gone, new = compare_conditions(old, rule.get("decisions") or [])
+    return gone, new
 
 
 def gold_html(entries: list[tuple[bool, str]]) -> str:
@@ -909,19 +974,28 @@ def flow_picture(steps: list[dict], marks: list[str], lanes: list[str], label: s
     )
 
 
-def flow_list(steps: list[dict], marks: list[str]) -> str:
+def moved_labels(steps: list[dict], marks: list[str], others: list[dict], word: str) -> list[str]:
+    """Each mark as the list writes it: a moved step names the function it went to or came from."""
+    out = []
+    for step, mark in zip(steps, marks, strict=True):
+        names = {o["from"] for o in others if o["to"] == step["to"] and o["from"] != step["from"]}
+        out.append(f"{mark} {word} {names.pop()}" if mark == "Moved" and len(names) == 1 else mark)
+    return out
+
+
+def flow_list(steps: list[dict], marks: list[str], labels: list[str] | None = None) -> str:
     """One side's steps as a numbered list with their marks."""
     items = "".join(
         fill(
             "flow_item.html",
             **{"class": _mark_class(mark)},
             number=str(number),
-            mark=fill("flow_mark.html", text=mark) if mark else "",
+            mark=fill("flow_mark.html", text=esc(label)) if mark else "",
             when=fill("flow_when.html", text=prose(step["when"])) if step.get("when") else "",
             text=prose(capital(step["text"])),
             lanes=esc(f"{step['from']} → {step['to']}"),
         )
-        for number, (step, mark) in enumerate(zip(steps, marks, strict=True), 1)
+        for number, (step, mark, label) in enumerate(zip(steps, marks, labels or marks, strict=True), 1)
     )
     return fill("flow_steps.html", items=items)
 
@@ -976,9 +1050,9 @@ def flow_view(report: dict, n: int) -> str:
     trigger = str(flow.get("trigger") or "")
     spoken = flows.BACKTICKED.sub(r"\1", trigger)
     columns, pictures = [], []
-    for key, title, steps, marks, empty in (
-        ("before", "Before", before, old, "Nothing ran here before"),
-        ("after", "After this change", after, new, "This no longer runs"),
+    for key, title, steps, marks, empty, others, word in (
+        ("before", "Before", before, old, "Nothing ran here before", after, "to"),
+        ("after", "After this change", after, new, "This no longer runs", before, "from"),
     ):
         nothing = fill("flow_empty.html", text=esc(empty))
         side_notes = (report.get("flow_notes") or {}).get(key) or {}
@@ -990,7 +1064,8 @@ def flow_view(report: dict, n: int) -> str:
             fill(
                 "flow_column.html",
                 title=esc(title),
-                body=(flow_list(steps, marks) if steps else nothing) + notes,
+                body=(flow_list(steps, marks, moved_labels(steps, marks, others, word)) if steps else nothing)
+                + notes,
             )
         )
         label = f"{title}: {spoken} The steps are listed above."

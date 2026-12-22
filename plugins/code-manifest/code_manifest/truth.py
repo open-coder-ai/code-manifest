@@ -62,12 +62,12 @@ class _Versions:
         return self.texts[side, file]
 
 
-def _moved(versions: _Versions, side: int, part: list[str], not_in: tuple) -> dict | None:
+def _moved(versions: _Versions, side: int, part: list[str], not_in: tuple, loose: bool) -> dict | None:
     """Where the changed lines of a side hold part, outside the definition not_in names: a citation."""
     if not substantial(part):
         return None
     for file, spans in versions.changed[side].items():
-        lines = code_lines(versions.text(side, file))
+        lines = code_lines(versions.text(side, file), loose)
         changed = [line if any(lo <= n <= hi for lo, hi in spans) else [] for n, line in enumerate(lines, 1)]
         for at in places(changed, part):
             holder = _holder(versions, side, file, at)
@@ -88,7 +88,8 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
         return
     side, file = 0 if before else 1, norm_file(c["file"])
     text = versions.text(side, file)
-    here = code_lines(text)
+    loose = kind == "outcomes"
+    here = code_lines(text, loose)
     lo, hi = c["start_line"], c.get("end_line", c["start_line"])
     if kind == "decisions":
         part = expression(item["condition"])
@@ -101,7 +102,7 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
         if len(part) < 3:
             return
     other = versions.path(file, 1 - side)
-    there = code_lines(versions.text(1 - side, other))
+    there = code_lines(versions.text(1 - side, other), loose)
     if kind == "outcomes" and (mine := _holder(versions, side, file, lo)):
         # Within one name: the same line in another function says nothing about this one.
         named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
@@ -115,12 +116,11 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
         named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
         line = next(iter(places(_only(there, named), part)), line)
     theirs = _holder(versions, 1 - side, other, line) if line else None
-    if mine and (not line or (theirs and theirs.name != mine.name)):
-        code = [t for row in code_lines(text)[lo - 1 : hi] for t in row] if kind == "outcomes" else part
-        if to := _moved(versions, 1 - side, code, (other, mine.name)):
-            item["found"] = to
-            item["moved"] = to["function"]
-            return
+    elsewhere = mine and (not line or (theirs and theirs.name != mine.name))
+    if elsewhere and (to := _moved(versions, 1 - side, part, (other, mine.name), loose)):
+        item["found"] = to
+        item["moved"] = to["function"]
+        return
     if line:
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
 
