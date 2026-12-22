@@ -35,11 +35,14 @@ gives no verdict and does not claim to catch every change.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
    - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result (used in Copilot CLI 1.0.129).
+   - OpenCode: use the `code-manifest-explainer` subagent and wait for its report.
+   - Antigravity: start `code-manifest-explainer` with `invoke_subagent` and wait for its report.
 
    If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
-   `launch` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`. Only if
-   the host has no fresh subagent with write and shell access, fall back to printing the prompt for the
-   person to paste.
+   `launch` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`; for
+   OpenCode, `general`; for Antigravity, `self`. A subagent in the background has only started when the call
+   returns: wait for its report. Only if the host has no fresh subagent with write and shell access, fall
+   back to printing the prompt for the person to paste.
 
    Give it the entire `launch` output as its whole task prompt. Do not add the conversation, the task, a spec,
    commit messages or any hint. That the prompt equals the `launch` output is a convention; the plugin cannot
@@ -68,9 +71,12 @@ gives no verdict and does not claim to catch every change.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
    - GitHub Copilot: use the `code-manifest-reader` agent and wait for the result.
+   - OpenCode: use the `code-manifest-reader` subagent and wait for its report.
+   - Antigravity: start `code-manifest-reader` with `invoke_subagent` and wait for its report.
 
    If the named reader fails to start, start the host's fresh general-purpose subagent with the same
-   `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`.
+   `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`; for
+   OpenCode, `general`; for Antigravity, `self`.
    Give it the entire `reader-prompt` output as its whole task prompt. Do not add the conversation, the
    report text, or any hint beyond those earlier notes. If the reader cannot start, show the report and say the reader check did not run.
    If the verdict is `pass`, continue to show the report.

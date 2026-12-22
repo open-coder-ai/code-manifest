@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import folders
+from . import folders, setup_host
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -637,6 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cost-usd", type=float, dest="cost_usd")
     p = sub.add_parser("finish", help="remove the copy of two compared folders")
     p.add_argument("--repo", required=True)
+    setup_host.add_parser(sub)
     try:
         return _dispatch(ap.parse_args(argv))
     except (InspectionError, folders.FolderError) as exc:
@@ -758,6 +759,8 @@ def _dispatch(a: argparse.Namespace) -> int:
             print(bad, file=sys.stderr)
             return 1
         return save(a.out, json.loads(Path(a.source).read_text(encoding="utf-8")), a.repo, a.range)
+    elif a.cmd == "setup":
+        return setup_host.run(a)
     elif a.cmd == "usage":
         keys = ("total_tokens", "tool_uses", "duration_ms", "cost_usd")
         return usage(a.out, {k: getattr(a, k) for k in keys})

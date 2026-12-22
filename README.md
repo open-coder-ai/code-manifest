@@ -23,10 +23,22 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 | Devin | In Devin, open Plugins, choose Add plugin from repository, enter Repository https://github.com/open-coder-ai/code-manifest and Subdirectory plugins/code-manifest, then click Add; start a new session. | `/code-manifest:code-manifest main..HEAD` | used in Devin |
 | Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
 | Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
+| OpenCode | `code-manifest setup opencode` (add `--project` for this project only). Update: upgrade the package with `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`, then run it again. Remove: `code-manifest setup opencode --remove`. | Ask: Use the code-manifest skill to explain `main..HEAD`. | set up checked, not yet run in this agent |
+| Google Antigravity | `code-manifest setup antigravity` (add `--project` for this project only). Update: upgrade the package as for OpenCode, then run it again. Remove: `code-manifest setup antigravity --remove`. | `/code-manifest main..HEAD` | set up checked, not yet run in this agent |
 | GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Copilot CLI 1.0.129 |
 | Without git | Git must still be installed. Put the two versions in two folders: from Subversion, `svn export -r REV URL FOLDER`; from Mercurial, `hg archive --config ui.archivemeta=false -r REV FOLDER`. | `/code-manifest --before ./v1 --after ./v2` | the commands are covered by the tests; not yet run in an agent |
 
-Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow.
+Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow. The same
+holds in OpenCode and Antigravity.
+
+`setup` prints every file it writes, never overwrites a file it did not write, and leaves alone a file you changed.
+
+In OpenCode, ask in a plain sentence. OpenCode 2 gets no `/code-manifest` command from `setup`. OpenCode 1 also
+offers the skill as `/code-manifest`, and runs any ``!`command` `` typed after it, so do not use it there.
+
+For Antigravity, use only `code-manifest setup antigravity`. Do not install this repository or its
+`plugins/code-manifest` folder with `agy plugin install` or `agy plugin import`: that folder's agents name another
+host's tools, and Antigravity's docs warn that an unknown tool name may hang a subagent.
 
 In Cursor's local agent mode the plugin's own explainer agent cannot start, so the skill uses a fresh general-purpose agent with the same prompt.
 

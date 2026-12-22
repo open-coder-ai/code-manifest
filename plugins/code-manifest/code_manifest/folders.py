@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .ids import STORE_WORK, Store, git, git_command, resolve
+from .links import is_link
 from .text import say
 
 # What a range holds in this mode. No branch or tag name can hold ":", and neither shell reads it.
@@ -40,7 +41,6 @@ _INIT_KEYS = frozenset(
 _INIT_LINE = re.compile(r"\t(\w+) = (?:true|false|0)")
 # Files that make git take settings or objects from elsewhere; this tool writes none of them.
 _NEVER = ("commondir", "config.worktree", "objects/info/alternates", "info/attributes")
-_NAME_SURROGATE = 0x20000000  # the reparse tags that stand for another path: links and junctions
 _WHO = {"NAME": "code-manifest", "EMAIL": "code-manifest@invalid", "DATE": "2000-01-01T00:00:00Z"}
 _IDENTITY = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER") for key, value in _WHO.items()}
 
@@ -76,19 +76,10 @@ def store_path(repo: str) -> Path:
     return Path(repo).resolve() / ".code-manifest" / STORE
 
 
-def _is_link(path: str | os.PathLike) -> bool:
-    """True for a symbolic link or a Windows junction, which is never followed."""
-    try:
-        info = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & _NAME_SURROGATE)
-
-
 def _info(path: Path) -> dict | None:
     """The record of a store this tool made; None for anything else, a link included."""
     mark = path / MARK
-    if _is_link(path) or not path.is_dir() or path.resolve() != path or _is_link(mark) or not mark.is_file():
+    if is_link(path) or not path.is_dir() or path.resolve() != path or is_link(mark) or not mark.is_file():
         return None
     try:
         data = json.loads(mark.read_text(encoding="utf-8"))
@@ -108,7 +99,7 @@ def info(where: str) -> dict:
 def _as_made(path: Path) -> bool:
     """True when a store holds only what this tool puts in one. The record alone is no proof: it can be copied."""
     config, work = path / "config", path / STORE_WORK
-    if any(os.path.lexists(path / name) for name in _NEVER) or _is_link(config) or _is_link(work):
+    if any(os.path.lexists(path / name) for name in _NEVER) or is_link(config) or is_link(work):
         return False
     try:
         head, *rows = config.read_text(encoding="utf-8").splitlines()
@@ -221,7 +212,7 @@ def scan(root: Path, side: str, progress: Progress) -> Side:
             raise FolderError(say("folders_unreadable", path=shown(folder or "."), side=side)) from exc
         for entry in listed:
             name = folder + "/" + entry.name if folder else entry.name
-            if _is_link(entry.path):
+            if is_link(entry.path):
                 found.links.add(name)
                 continue
             is_dir = entry.is_dir(follow_symlinks=False)
@@ -364,7 +355,7 @@ def build(
     """Make a store of the two folders beside the one in use: its path (None when nothing differs), its record."""
     old_root, new_root = checked_folders(repo, before, after)
     manifest = store_path(repo).parent
-    if _is_link(manifest):
+    if is_link(manifest):
         raise FolderError(say("move_link", path=manifest))
     path = store_path(repo)
     if os.path.lexists(path) and _info(path) is None:  # before anything is moved or marked as started
@@ -427,7 +418,7 @@ def remove(path: Path) -> bool:
     with os.scandir(path) as entries:
         children = [e for e in entries if e.name != MARK]
     for child in children:
-        if child.is_dir(follow_symlinks=False) and not _is_link(child.path):
+        if child.is_dir(follow_symlinks=False) and not is_link(child.path):
             shutil.rmtree(child.path, onerror=_writable_again)
         else:
             os.unlink(child.path)
