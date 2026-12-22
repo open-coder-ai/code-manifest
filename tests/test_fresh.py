@@ -48,7 +48,7 @@ def test_launch_moves_the_earlier_run_out_of_the_way(repo, capsys):
     assert ".code-manifest/earlier/1" in out.err
     assert git(path, "status", "--porcelain") == ""
     fill_run(path, ["report.json"])
-    assert launch(path, base, head) == 0
+    assert launch(path, base, head, "--again") == 0
     assert texts_of(earlier(path, 2)) == {"report.json": "report.json"}
     assert len(texts_of(earlier(path, 1))) == len(OWN)
 
@@ -336,7 +336,149 @@ def test_instructions_keep_reports_closed_programs_named_and_terms_whole():
     explainer = cli.launch_prompt("r", "a..b")
     assert "Never open `.code-manifest/earlier`" in explainer
     assert "names the program" in explainer and "another repository kept inside this one" in explainer
-    assert "means something else" in cli.reader_prompt("r")
+    assert "replacing a term with another meaning" in cli.reader_prompt("r")
     skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
     assert skill.count("launch --continue") == 1
     assert "code-manifest launch --continue --repo REPO --range RANGE" in skill
+
+
+def marker(path):
+    """The file that says a range was started."""
+    return path / ".code-manifest" / "launch.json"
+
+
+def test_a_second_start_of_the_same_range_is_refused_until_a_report_is_saved(repo, capsys):
+    """The marker holds only the range and time; a refusal moves nothing."""
+    path, base, head = repo
+    assert launch(path, base, head) == 0
+    assert set(json.loads(marker(path).read_text(encoding="utf-8"))) == {"range", "time"}
+    fill_run(path, ["draft-1.json"])
+    capsys.readouterr()
+    assert cli.main(["launch", "--repo", str(path), "--range", "HEAD~1..HEAD"]) == 1
+    out = capsys.readouterr()
+    assert out.out == "" and "write the report yourself" in out.err and "launch --again" in out.err
+    assert (run_dir(path) / "draft-1.json").is_file()
+    assert launch(path, base, head, "--continue") == 0
+    assert launch(path, base, head, "--again") == 0
+    assert (earlier(path, 1) / "draft-1.json").is_file()
+    assert save(path, hand_written("honest_a", base, head), base, head) == 0
+    assert launch(path, base, head) == 0
+    assert launch(path, base, head) == 1
+
+
+def test_another_range_may_start(repo):
+    """Only the same base and head are refused."""
+    path, base, head = repo
+    assert launch(path, base, head) == 0
+    assert launch(path, base, head) == 1
+    assert launch(path, base, base) == 0
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "{",
+        "[]",
+        '{"range": 5}',
+        '{"range": "RANGE", "time": "soon"}',
+        '{"range": "RANGE", "time": NaN}',
+        '{"range": "RANGE", "time": 1' + "0" * 400 + "}",
+        '{"range": "RANGE", "time": OLD}',
+        '{"range": "RANGE", "time": LATER}',
+    ],
+    ids=["broken", "list", "no-time", "text-time", "nan", "huge", "hour-old", "future"],
+)
+def test_a_broken_old_or_future_marker_never_blocks(repo, content):
+    """A marker that is not a recent time of this range is ignored."""
+    path, base, head = repo
+    assert launch(path, base, head) == 0
+    assert launch(path, base, head) == 1
+    now = json.loads(marker(path).read_text(encoding="utf-8"))["time"]
+    text = content.replace("RANGE", base + ".." + head).replace("OLD", str(now - 3601))
+    marker(path).write_text(text.replace("LATER", str(now + 3600)), encoding="utf-8")
+    assert launch(path, base, head) == 0
+
+
+def test_the_marker_is_never_written_through_a_link(repo, tmp_path_factory):
+    """A linked marker is replaced, not followed."""
+    path, base, head = repo
+    outside = tmp_path_factory.mktemp("outside") / "keep.json"
+    outside.write_text("mine", encoding="utf-8")
+    (path / ".code-manifest").mkdir()
+    os.symlink(outside, marker(path))
+    assert launch(path, base, head) == 0
+    assert outside.read_text(encoding="utf-8") == "mine" and not marker(path).is_symlink()
+
+
+def test_both_prompts_forbid_a_second_agent_and_the_skill_trusts_the_saved_file():
+    """Roles first, a new draft number, product code only, and the report decides."""
+    for prompt, role in ((cli.launch_prompt("r", "a..b"), "explainer"), (cli.reader_prompt("r"), "reader")):
+        body = prompt.partition("\n\n")[2]
+        first = " ".join(body.partition("\n\n")[0].split())
+        assert first.startswith(f"You are the {role}:")
+        assert "Never load the code-manifest skill, run `launch` or start an agent." in first
+        assert "say exactly that and stop" in first
+        assert "temporary files" in body
+    explainer = " ".join(cli.launch_prompt("r", "a..b").split())
+    assert "No shell or no way to write" in explainer
+    assert (
+        "next free number" in explainer and "never write over or into a draft you did not write" in explainer
+    )
+    assert "draft-1.json" not in explainer
+    skill = " ".join((PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "The saved file decides, never the agent's reply" in skill and "launch --again" in skill
+    assert skill.count("`code-manifest-explainer`") >= 2 and "GitHub Copilot: use the" in skill
+
+
+COPILOT = PLUGIN / "copilot" / "agents"
+
+
+@pytest.mark.parametrize(
+    ("role", "tools"), [("explainer", ["read", "search", "edit", "execute"]), ("reader", ["read"])]
+)
+def test_copilot_agents_use_its_tool_names_and_the_same_text(role, tools):
+    """Copilot ignores names it does not know, so the agents name its own tools."""
+    text = (COPILOT / f"code-manifest-{role}.agent.md").read_text(encoding="utf-8")
+    head, _, body = text.partition("\n---\n\n")
+    assert json.loads(head.split("tools: ")[1].splitlines()[0]) == tools
+    packaged = PLUGIN / "code_manifest" / "prompt_templates" / (role + ".md")
+    assert body == packaged.read_text(encoding="utf-8")
+    manifest = json.loads((PLUGIN / ".github" / "plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["agents"] == "copilot/agents/"
+    assert "Copilot cannot limit the shell" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def table(cell):
+    """A report whose one table holds this cell."""
+    report = json.loads((ROOT / "tests" / "fixtures" / "explain.report.json").read_text(encoding="utf-8"))
+    report["sections"] = [
+        {"type": "table", "heading": "Reach", "columns": ["What", "Citation"], "rows": [["x", cell]]}
+    ]
+    return report
+
+
+WRAPPED = {"cite": {"file": "m.py", "start_line": 1, "commit": "abcd"}}
+
+
+def test_a_wrong_table_cell_is_told_what_is_wrong():
+    """The message is the table's own, at the cell, not another section type's."""
+    assert cli.schema_problems(table([WRAPPED])) == []
+    (problem,) = cli.schema_problems(table(WRAPPED))
+    assert problem.startswith("sections/0/rows/0/1: ") and "not of type 'string', 'array'" in problem
+    missing = cli.schema_problems(table([{"cite": {"file": "m.py"}}]))
+    assert missing and all(p.startswith("sections/0/rows/0/1/0/cite: ") for p in missing)
+    assert any("'commit' is a required property" in p for p in missing)
+    unknown = table("x")
+    unknown["sections"][0]["type"] = "tabel"
+    (problem,) = cli.schema_problems(unknown)
+    assert '"tabel" is not one of ["text", "functions", "table"]' in problem
+
+
+def test_a_marker_that_cannot_be_written_does_not_stop_the_launch(repo, capsys):
+    """A file where the folder should be only loses the guard, and --again is the only other new flag."""
+    path, base, head = repo
+    (path / ".code-manifest").write_text("mine", encoding="utf-8")
+    for extra in ((), (), ("--again",)):
+        assert launch(path, base, head, *extra) == 0
+    with pytest.raises(SystemExit):
+        launch(path, base, head, "--again", "--continue")

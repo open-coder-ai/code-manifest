@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -14,6 +15,8 @@ OWN_FILES = ("draft-*.json", "report.json", "report.html", "report-*.html", "flo
 LONG_TEXT = 5  # words
 MIN_SAME = 3  # one or two short facts can be worded alike by chance
 SAME_PERCENT = 10
+MARKER = "launch.json"  # the range last started and when
+FRESH_SECONDS = 60 * 60
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -94,6 +97,39 @@ def move_earlier(manifest: Path) -> tuple[Path | None, int]:
         target.rmdir()
         return None, len(found) - len(own)
     return target, len(found) - len(own)
+
+
+def _range_of(report: Path) -> str | None:
+    """The base..head a saved report was made for; None when it cannot be told."""
+    try:
+        run = json.loads(report.read_text(encoding="utf-8"))["run"]
+        return run["base"] + ".." + run["head"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return None
+
+
+def just_started(manifest: Path, key: str) -> bool:
+    """Was this range started under an hour ago, with no report saved since? A doubtful marker says no."""
+    marker = manifest / MARKER
+    try:
+        if marker.is_symlink():
+            return False
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        recent = data["range"] == key and 0 <= time.time() - data["time"] < FRESH_SECONDS
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return False
+    return recent and _range_of(manifest / "run" / "report.json") != key
+
+
+def mark_started(manifest: Path, key: str) -> None:
+    """Remember the range and time of a start; a marker that cannot be written only loses the guard."""
+    marker = manifest / MARKER
+    try:
+        if marker.is_symlink():
+            marker.unlink()
+        marker.write_text(json.dumps({"range": key, "time": time.time()}) + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def long_texts(report: dict) -> set[str]:

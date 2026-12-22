@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from .changes import InspectionError, inspect_range
 from .cite import check_flow, check_report, flow_notes, plain_location_problems
-from .earlier import MoveError, copied_count, move_earlier
+from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .ids import assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, split_range, uncovered, unparsed_warnings
 from .render import (
@@ -284,17 +285,28 @@ def out_problem(out: str, repo: str) -> str | None:
     )
 
 
-def clear_run(repo: str) -> None:
-    """Move an earlier run's files out of the run folder; notes go to stderr, apart from the prompt."""
+def start_run(repo: str, range_: str, again: bool) -> bool:
+    """Move an earlier run aside and mark this one started; False when the range was only just started.
+
+    Notes go to stderr, apart from the prompt.
+    """
     root = Path(repo).resolve()
     manifest = root / ".code-manifest"
+    key = "..".join(resolve(repo, r) for r in split_range(range_) or ())
+    if not again and just_started(manifest, key):
+        print(say("launch_running"), file=sys.stderr)
+        return False
     if manifest.is_dir() and manifest.resolve() == manifest:
         ensure_output_gitignore(manifest)
     folder, left = move_earlier(manifest)
+    with contextlib.suppress(OSError):  # without the folder only the second-start guard is lost
+        ensure_output_gitignore(manifest)
+    mark_started(manifest, key)
     if folder:
         print(say("launch_moved", folder=folder.relative_to(root).as_posix()), file=sys.stderr)
     if left:
         print(say("launch_left", count=left), file=sys.stderr)
+    return True
 
 
 def draft_problem(path: str, repo: str) -> str | None:
@@ -486,12 +498,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("launch", help="print the explainer prompt")
     for name in LAUNCH_INPUTS:
         p.add_argument("--" + name, required=True)
-    p.add_argument(
+    start = p.add_mutually_exclusive_group()
+    start.add_argument(
         "--continue",
         action="store_true",
         dest="keep",
         help="keep the run folder: a fresh explainer takes over reader notes on the saved report",
     )
+    start.add_argument("--again", action="store_true", help="start over a range that was just started")
     p = sub.add_parser("reader-prompt", help="print the reader prompt")
     p.add_argument("--repo", required=True)
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
@@ -549,7 +563,8 @@ def _dispatch(a: argparse.Namespace) -> int:
             return 1
         if not a.keep:
             try:
-                clear_run(a.repo)
+                if not start_run(a.repo, a.range, a.again):
+                    return 1
             except MoveError as exc:
                 print(exc, file=sys.stderr)
                 return 1

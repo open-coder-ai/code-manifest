@@ -18,6 +18,7 @@
   "warn_no_flow": "__NAME__ newly calls, sends, reads, writes or runs something, and the report has no flow diagram.",
   "warn_copied": "__SAME__ of __OF__ texts are the same as in an earlier report of this change. The page says so; do not reword to change the count.",
   "foot_copied": "__SAME__ of __OF__ texts are the same as in an earlier report of this change.",
+  "launch_running": "code-manifest: this range was started less than 60 minutes ago and has no saved report. If you are the explainer, write the report yourself. To start over, run launch --again.",
   "launch_moved": "code-manifest: moved the earlier run's files to __FOLDER__.",
   "launch_left": "code-manifest: files in .code-manifest/run that it did not write, left in place: __COUNT__.",
   "move_link": "__PATH__ is a link; launch moves no files through a link. Remove it and run launch again.",

@@ -21,6 +21,9 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 | Devin | In Devin, open Plugins, choose Add plugin from repository, enter Repository https://github.com/open-coder-ai/code-manifest and Subdirectory plugins/code-manifest, then click Add; start a new session. | `/code-manifest:code-manifest main..HEAD` | used in Devin |
 | Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
 | Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
+| GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | install checked with Copilot CLI 1.0.129; these agents not yet run |
+
+Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow.
 
 In Cursor's local agent mode the plugin's own explainer agent cannot start, so the skill uses a fresh general-purpose agent with the same prompt.
 
@@ -53,6 +56,7 @@ For two Python functions alone, the first line reads `2 functions explained`.
 
 Before it prints the explainer prompt, `code-manifest launch` moves an earlier run's report and drafts from
 `.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes nothing. `launch --continue` moves nothing.
+It refuses to start the same range again within 60 minutes while no report is saved; `launch --again` starts over.
 
 `save` compares the new report with each earlier one of the same two commits. It counts texts of five words or more
 that are word for word the same. At 10% or more, and at least three, it warns and the page says so in its foot. It

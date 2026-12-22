@@ -20,7 +20,8 @@ gives no verdict and does not claim to catch every change.
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
    from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
    start `code-manifest:` are notes for you, not part of the prompt. If it reports a failed move, tell the
-   person and stop.
+   person and stop. It also refuses to start a range again within 60 minutes while no report is saved. Use
+   `launch --again` only when the run you started ended without a report, or the person asks to start over.
 3. Start a fresh, write-capable agent using the current host's delegation feature:
    - Claude Code: Agent tool, `subagent_type` `code-manifest:explainer`.
    - Codex: start a general-purpose subagent with context forking off.
@@ -28,6 +29,7 @@ gives no verdict and does not claim to catch every change.
    - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
+   - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result.
 
    If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
    `launch` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`. Only if
@@ -38,10 +40,12 @@ gives no verdict and does not claim to catch every change.
    commit messages or any hint. That the prompt equals the `launch` output is a convention; the plugin cannot
    enforce it. If the host lacks a fresh subagent with write and shell access, print the entire prompt and ask
    the person to paste it into a new session in `REPO`. Ask them to return with the result before continuing.
-   If the explainer returns without a saved report, run `launch` again, which moves its files aside, and start
-   a new one with that output. Never write or edit a
+   The saved file decides, never the agent's reply. If there is no new
+   `REPO/.code-manifest/run/report.json` after the explainer returns, it failed, whatever it says: read no
+   other report and do not start the reader. Run `launch --again` and start one new explainer with that
+   output; if that also saves nothing, tell the person what it said. Never write or edit a
    draft or a report yourself.
-4. After the explainer confirms `code-manifest save` succeeded, read `summary` from
+4. Once `code-manifest save` has written the new report, read `summary` from
    `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/report.html`; no separate render step is needed.
    A report of more than 150 rules (one per changed function or region) is split: `report.html` is an index and
    each file, or each `area`, has its own `report-*.html`.
@@ -57,6 +61,7 @@ gives no verdict and does not claim to catch every change.
    - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
+   - GitHub Copilot: use the `code-manifest-reader` agent and wait for the result.
 
    If the named reader fails to start, start the host's fresh general-purpose subagent with the same
    `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`.
