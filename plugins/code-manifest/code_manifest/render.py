@@ -1647,7 +1647,7 @@ def main(argv: list[str] | None = None) -> int:
     """Command line: render a report.json file to an HTML file."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 2:
-        print("usage: python -m code_manifest.render report.json out.html", file=sys.stderr)
+        print("usage: render report.json out.html", file=sys.stderr)
         return 2
     try:
         report = json.loads(Path(args[0]).read_bytes().decode("utf-8"))
