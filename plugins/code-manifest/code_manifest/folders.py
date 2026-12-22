@@ -186,7 +186,8 @@ def scan(root: Path, side: str, progress: Progress) -> Side:
     pending = [""]
     while pending:
         folder = pending.pop()
-        path = os.path.join(found.root, folder) if folder else found.root
+        # Joined part by part: a long Windows path takes no forward slash.
+        path = os.path.join(found.root, *folder.split("/")) if folder else found.root
         try:
             with os.scandir(_extended(path)) as entries:
                 listed = list(entries)
