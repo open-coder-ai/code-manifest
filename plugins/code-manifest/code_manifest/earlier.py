@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .text import say
 
-OWN_FILES = ("draft-*.json", "report.json", "report.html", "report-*.html", "flow-tries.json")
+OWN_FILES = ("draft-*.json", "report.json", "report.html", "report-*.html", "flow-tries.json", "usage.json")
 LONG_TEXT = 5  # words
 MIN_SAME = 3  # one or two short facts can be worded alike by chance
 SAME_PERCENT = 10

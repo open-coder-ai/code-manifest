@@ -38,7 +38,7 @@ what it must to stay safe.
 | | `flow_omitted` | Set by `save` when the flow failed its checks: the page says the diagram was left out. |
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
-| | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`, each call added to the last, with `turns`; absent means unmeasured. |
+| | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`, each call added to the last, with `turns`; the sum is kept in the run folder (`usage.json`), so a later `save` keeps it; absent means unmeasured. |
 | | `run.folders` | Set by `save` for two compared folders: the shown names (`before`, `after`), the files `read` and what was `left_out`. `run.base` and `run.head` are then ids of the comparison's own store, not revisions of yours; `run.id` shows the names, and no citation has a link. |
 | | `run.copied` | Set by `save`: `same` of `of` distinct long texts that an earlier report of this change also holds. A footer line says so, outside every fold, so it shows with **Start here** and every other view. |
 | | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`) on **Start here**, footer lines, page title and header, the range. |
@@ -63,22 +63,24 @@ holds numbers only, never text from the report; its ", current" for a screen rea
 reader and browser passing that on. Following a link moves focus to the view, which its heading names. Entries with
 `behaviour: unchanged` are folded in the panel under one line per file; the open one is also listed under that line.
 
-**Look at this first** has one entry per function, named by its `title` with the code name under it. It repeats
-structured facts, each citing file and lines: a current outcome whose `operation` is listed in
-`code_manifest/data/reach_operations.json` and that `before.outcomes` does not hold ("Changed:" when it makes a
-**Changed** row, else "New:"), a `before.decisions[]` condition that is neither rewritten in
-`decisions[]` nor found in the file now ("This line is no longer in the file:"), then up to three product conditions written again ("This check
-changed:"), and, for removed code, one line with its number
-of conditions ("Function removed." only for a function, else "Code removed."). Three functions show, test files' only
-when there is no other; the rest are under "more". Entries with `behaviour: unchanged` are left out. With no such fact there is no panel,
-which says nothing about the change.
+**Look at this first** has one entry per entry that is not `behaviour: unchanged`, named by its `title` with the code
+name under it, so there is no panel only when all are unchanged. Three show; the rest are under "more". Test files'
+entries stand only when no other file has a change. The order is data (`code_manifest/data/front.json`): code before
+documents, then by the entry's first kind of line: a removed check or function (**Gone**, "This line is no longer
+in the file:"); a condition written again ("This check changed:"); a new, changed or gone operation listed in
+`data/reach_operations.json`; a condition no `before.decisions[]` of the report holds; another listed difference; and
+last, an entry with none, which says the first sentence of its `explanation`. Within a kind, the entry that shares more words with
+`summary` comes first. An entry shows each line of the first four kinds; with none, one other line. The words are the floor's and the explainer's; the order is no verdict.
 
 In an entry, code works out the differences from the listed lines. A condition is matched by
 its quoted text and `mode`, an outcome by `operation` and `target`, one for one, so a repeat is counted. One gone and one
 new outcome of the same operation, two of one operation whose targets share half their words, or one quoted condition with another mode, make a **Changed** row with "Was" and
 "Now"; so do a gone and a new condition that read as one rewritten (`code_manifest/pairing.py`). `save` also looks in
 the other version of the file: a line left unpaired whose words stand there is **Still there** or **Already there before**, not
-Gone or New; code found among the changed lines of another definition is **Moved**. It compares words, not meaning,
+Gone or New, unless a name on the line is given another value above it in the same function. A test written into a
+one-line choice is the same test, one row. Code that one definition holds less often and another more often is **Moved**,
+and every such place is named; it is not said to come from anywhere when more places gained it than lost it. A step of a
+flow has moved only with the same cited code, gone from where it was. It compares words, not meaning,
 and skips only lines that open as a comment. A report of more than 40 entries folds those for tests, fixtures and
 version numbers under one line per file. The matched ones are folded as "N listed the same before and now"; when a matched condition's `effect` is worded
 differently, the fold says so and shows both sentences. When `before` lists no condition or outcome at all, the current
