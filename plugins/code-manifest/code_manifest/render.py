@@ -188,20 +188,35 @@ _WRAP = {"code": "code", "b": "b", "strong": "strong"}
 _SPAN = {"sub": "sub", "at": "at", "tw": "tw", "arr": "arr", "ccode": "ccode"}
 
 
+def prose(value: object) -> str:
+    """HTML-escape a prose field, then show each closed pair of backticks on one line as code."""
+    return flows.BACKTICKED.sub(lambda m: fill("inline_wrap.html", tag="code", text=m[1]), esc(value))
+
+
 def rich(items: object, repo: dict) -> str:
-    """Render inline text: a string, or a list of strings and one-key objects."""
+    """Render inline text: a string, or a list of strings and one-key objects.
+
+    A citation is kept apart from the words beside it by a space.
+    """
     if items is None:
         return ""
     if isinstance(items, str):
-        return esc(items)
-    out = []
+        return prose(items)
+    out: list[str] = []
+    last, cited = " ", False
     for item in items:
         if isinstance(item, str):
-            out.append(esc(item))
+            if cited and (item[:1].isalnum() or item[:1] in ("`", '"', "“")):
+                out.append(" ")
+            out.append(prose(item))
+            last, cited = item[-1:] or last, False if item else cited
             continue
         if not isinstance(item, dict) or len(item) != 1:
             raise ReportError(f"bad inline item {item!r}")
         ((key, value),) = item.items()
+        if key == "cite" and not (last.isspace() or last in "(["):
+            out.append(" ")
+        last, cited = "x", key == "cite"
         if key in _WRAP:
             out.append(fill("inline_wrap.html", tag=_WRAP[key], text=esc(value)))
         elif key in _SPAN:
@@ -212,7 +227,7 @@ def rich(items: object, repo: dict) -> str:
             out.append(tag(value))
         elif key == "link":
             href = safe_href(value.get("href"))
-            text = esc(value.get("text"))
+            text = prose(value.get("text"))
             out.append(fill("link.html", href=esc(href), text=text) if href else text)
         else:
             raise ReportError(f"unknown inline kind {key!r}")
@@ -224,7 +239,7 @@ def labelled_p(template: str, item: dict | None) -> str:
     if not item:
         return ""
     label = fill("label_b.html", label=esc(item["label"])) if item.get("label") else ""
-    return fill(template, content=label + esc(item.get("text")))
+    return fill(template, content=label + prose(item.get("text")))
 
 
 # ---------------------------------------------------------------- outcomes and conditions
@@ -335,13 +350,13 @@ class Entry:
         stop = ""
         if words and not (check and mode == "closed"):
             stop = fill("stop.html", **{"class": " err" if mode == "closed" else "", "text": esc(words)})
-        effect = fill("effect.html", text=esc(d["effect"])) if d.get("effect") else ""
+        effect = fill("effect.html", text=prose(d["effect"])) if d.get("effect") else ""
         return fill("condition.html", condition=esc(d.get("condition")), effect=effect, stop=stop)
 
     def both_effects(self, old: dict, new: dict) -> str:
         """One condition whose effect is worded two ways: the code once, then both sentences."""
         halves = "".join(
-            fill("was_now.html", key=key, word=word, body=esc(d.get("effect")))
+            fill("was_now.html", key=key, word=word, body=prose(d.get("effect")))
             for key, word, d in (("was", "Before", old), ("now", "Now", new))
             if d.get("effect")
         )
@@ -391,7 +406,7 @@ def listed_now(rule: dict, entry: Entry) -> str:
         )
         for d in rule.get("decisions") or []
     ]
-    outcomes = [row("new", "Does", esc(outcome_text(o)), entry.cite(o)) for o in rule.get("outcomes") or []]
+    outcomes = [row("new", "Does", prose(outcome_text(o)), entry.cite(o)) for o in rule.get("outcomes") or []]
     return _lists(
         [
             ("What the test checks" if check else "Conditions", conditions),
@@ -408,7 +423,7 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
     same_o, changed_o, gone_o, new_o = compare_outcomes(
         before.get("outcomes") or [], rule.get("outcomes") or []
     )
-    cond, what = entry.condition, lambda o: esc(outcome_text(o))
+    cond, what = entry.condition, lambda o: prose(outcome_text(o))
     diff = [row("gone", "Gone", cond(d), entry.cite(d)) for d in gone_c]
     diff += [row("new", "New", cond(d), entry.cite(d)) for d in new_c]
     for changed, body in ((changed_c, cond), (changed_o, what)):
@@ -462,12 +477,12 @@ def panes_html(rule: dict) -> str:
     if before:
         # The pane is headed "Before", so a text that opens with the word does not say it twice.
         text = capital(re.sub(r"^\s*before,\s*", "", str(before), flags=re.IGNORECASE))
-        items.append(fill("pane.html", **{"class": "was", "heading": "Before", "text": esc(text)}))
+        items.append(fill("pane.html", **{"class": "was", "heading": "Before", "text": prose(text)}))
     default = "Now" if before else "What it does"
     items.append(
         fill(
             "pane.html",
-            **{"class": "is", "heading": _heading_label(now, default), "text": esc(now.get("text"))},
+            **{"class": "is", "heading": _heading_label(now, default), "text": prose(now.get("text"))},
         )
     )
     return fill("panes.html", one="" if before else " one", items="".join(items))
@@ -493,7 +508,7 @@ def entry_html(rule: dict, repo: dict, n: int, test: bool) -> str:
     return fill(
         "entry.html",
         tags=tags,
-        heading=fill("view_title.html", **{"class": "dt", "n": str(n), "text": esc(title)}),
+        heading=fill("view_title.html", **{"class": "dt", "n": str(n), "text": prose(title)}),
         where=code_where(name, file),
         panes=panes_html(rule),
         example=labelled_p("example.html", rule.get("example")),
@@ -647,7 +662,7 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
         operation = _outcome_key(o)[0]
         if operation in _REACH_OPERATIONS:
             mark = "Changed" if operation in had_operation else "New"
-            what = fill("gold_reach.html", mark=mark, text=esc(outcome_text(o)))
+            what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))
     for d in pair_off(before.get("decisions") or [], rule.get("decisions") or [], _condition_key)[1]:
         what = fill("gold_check.html", condition=esc(d.get("condition")))
@@ -671,7 +686,7 @@ def look_first(rules: list[dict], repo: dict, pages: dict[str, str] | None = Non
             entry = fill(
                 "gold_item.html",
                 href=esc(href),
-                title=esc(title),
+                title=prose(title),
                 code=code_html(name),
                 facts="".join(facts),
             )
@@ -709,6 +724,14 @@ _MARK_CLASS = {
     "Changed": " fl-changed",
     "New": " fl-new",
     "Gone": " fl-gone",
+    # The lines are there on both sides: coloured as a change, not as new or removed code.
+    "Now runs": " fl-changed",
+    "No longer runs": " fl-changed",
+}
+# A New or Gone step whose lines the diff does not touch, what it is called instead, and what that claims.
+_RAN_MARKS = {
+    "New": ("Now runs", "these lines are not new; only the after steps list this."),
+    "Gone": ("No longer runs", "these lines are still there; only the before steps list this."),
 }
 
 
@@ -785,8 +808,8 @@ def flow_list(steps: list[dict], marks: list[str]) -> str:
             **{"class": _mark_class(mark)},
             number=str(number),
             mark=fill("flow_mark.html", text=mark) if mark else "",
-            when=fill("flow_when.html", text=esc(step["when"])) if step.get("when") else "",
-            text=esc(capital(step["text"])),
+            when=fill("flow_when.html", text=prose(step["when"])) if step.get("when") else "",
+            text=prose(capital(step["text"])),
             lanes=esc(f"{step['from']} → {step['to']}"),
         )
         for number, (step, mark) in enumerate(zip(steps, marks, strict=True), 1)
@@ -814,6 +837,16 @@ def flow_missing(notes: dict | None, repo: dict) -> str:
     return out
 
 
+def ran_marks(marks: list[str], unchanged: list[int]) -> tuple[list[str], str]:
+    """One side's marks with New or Gone reworded for the numbered steps, and the line that says why."""
+    out, used = list(marks), {}
+    for n, mark in enumerate(marks, 1):
+        if n in unchanged and mark in _RAN_MARKS:
+            out[n - 1], claim = _RAN_MARKS[mark]
+            used[out[n - 1]] = claim
+    return out, "".join(fill("flow_ran.html", mark=mark, claim=esc(claim)) for mark, claim in used.items())
+
+
 def _flow_steps(flow: object, side: str) -> list[dict]:
     """The steps of one side, refused when the renderer cannot draw them."""
     steps = flow.get(side) if isinstance(flow, dict) else None
@@ -829,18 +862,21 @@ def _flow_steps(flow: object, side: str) -> list[dict]:
 
 def flow_view(report: dict, n: int) -> str:
     """How it runs: both sides' steps as lists, and the two pictures under a fold."""
-    flow = report["flow"]
+    flow = flows.without_whens(report["flow"])
     before, after = _flow_steps(flow, "before"), _flow_steps(flow, "after")
     lanes = flows.lane_order(before, after)
     old, new = flows.marks(before, after)
     trigger = str(flow.get("trigger") or "")
+    spoken = flows.BACKTICKED.sub(r"\1", trigger)
     columns, pictures = [], []
     for key, title, steps, marks, empty in (
         ("before", "Before", before, old, "Nothing ran here before"),
         ("after", "After this change", after, new, "This no longer runs"),
     ):
         nothing = fill("flow_empty.html", text=esc(empty))
-        notes = flow_missing((report.get("flow_notes") or {}).get(key), report.get("repo") or {})
+        side_notes = (report.get("flow_notes") or {}).get(key) or {}
+        marks, legend = ran_marks(marks, side_notes.get("unchanged") or [])
+        notes = legend + flow_missing(side_notes, report.get("repo") or {})
         columns.append(
             fill(
                 "flow_column.html",
@@ -848,14 +884,14 @@ def flow_view(report: dict, n: int) -> str:
                 body=(flow_list(steps, marks) if steps else nothing) + notes,
             )
         )
-        label = f"{title}: {trigger} The steps are listed above."
+        label = f"{title}: {spoken} The steps are listed above."
         picture = flow_picture(steps, marks, lanes, label) if steps else nothing
         pictures.append(fill("flow_side.html", title=esc(title), body=picture))
     heading = fill("view_title.html", **{"class": "dt", "n": str(n), "text": "How it runs, before and after"})
     return fill(
         "flow.html",
         heading=heading,
-        trigger=esc(trigger),
+        trigger=prose(trigger),
         lists="".join(columns),
         pictures="".join(pictures),
     )
@@ -863,7 +899,7 @@ def flow_view(report: dict, n: int) -> str:
 
 def table_html(sec: dict, repo: dict) -> str:
     """A table section's table."""
-    head = "".join(fill("th.html", text=esc(c)) for c in sec["columns"])
+    head = "".join(fill("th.html", text=prose(c)) for c in sec["columns"])
     rows = "".join(
         fill("tr.html", cells="".join(fill("td.html", text=rich(cell, repo)) for cell in row))
         for row in sec.get("rows") or []
@@ -893,7 +929,7 @@ def section_html(sec: dict, repo: dict) -> str:
     else:
         raise ReportError(f"unknown section type {kind!r}")
     intro = fill(intro_template, text=rich(sec["intro"], repo)) if sec.get("intro") else ""
-    heading = esc(_heading(sec))
+    heading = prose(_heading(sec))
     if kind == "table":
         open_ = " open" if sec.get("open") else ""
         return fill("section_fold.html", open=open_, heading=heading, intro=intro, body=body)
@@ -1003,7 +1039,7 @@ def toc_link(n: int, view: View, template: str = "toc_link.html") -> str:
         template,
         n=str(n),
         id=esc(quote(view.anchor, safe="")),
-        title=esc(view.title),
+        title=prose(view.title),
         tag=view.tag,
     )
 
@@ -1034,7 +1070,8 @@ def panel_nav(views: list[View], files: list, label: object, back: tuple[str, st
         fill("toc_extra.html", **{"class": "all", "href": "#all", "text": "Show everything on one page"})
     )
     here = "".join(
-        fill("toc_here.html", n=str(n), title=esc(view.title)).rstrip("\n") for n, view in enumerate(views, 1)
+        fill("toc_here.html", n=str(n), title=prose(view.title)).rstrip("\n")
+        for n, view in enumerate(views, 1)
     )
     return fill("panel_nav.html", label=esc(label), here=here, items="".join(items))
 
@@ -1046,11 +1083,11 @@ def views_html(views: list[View]) -> str:
         back = fill("pn_start.html")
         if n > 1:
             last = views[n - 2]
-            back = fill("pn_back.html", id=esc(quote(last.anchor, safe="")), title=esc(last.title))
+            back = fill("pn_back.html", id=esc(quote(last.anchor, safe="")), title=prose(last.title))
         nxt = fill("pn_end.html")
         if n < len(views):
             after = views[n]
-            nxt = fill("pn_next.html", id=esc(quote(after.anchor, safe="")), title=esc(after.title))
+            nxt = fill("pn_next.html", id=esc(quote(after.anchor, safe="")), title=prose(after.title))
         out.append(
             fill(
                 "view.html",
@@ -1092,7 +1129,7 @@ def rail_block(block: dict, repo: dict) -> str:
     if kind == "p":
         return fill("panel_p.html", content=rich(value, repo))
     if kind == "facts":
-        items = "".join(fill("fact.html", label=esc(k), text=rich(v, repo)) for k, v in value)
+        items = "".join(fill("fact.html", label=prose(k), text=rich(v, repo)) for k, v in value)
         return fill("facts.html", items=items)
     raise ReportError(f"unknown rail block {kind!r}")
 
@@ -1101,7 +1138,7 @@ def panel_html(panel: dict, repo: dict) -> str:
     """One side panel."""
     return fill(
         "panel.html",
-        heading=esc(panel["heading"]),
+        heading=prose(panel["heading"]),
         blocks="".join(rail_block(b, repo) for b in panel.get("blocks") or []),
     )
 
@@ -1179,7 +1216,7 @@ def render_one(
     kicker = " · ".join(x for x in (left, tbar_right(report)) if x)
     summary = report.get("summary")
     hero = fill(
-        "hero.html", kicker=esc(kicker), size=summary_size(summary), summary=esc(summary), counts=counts
+        "hero.html", kicker=esc(kicker), size=summary_size(summary), summary=prose(summary), counts=counts
     )
     flow = report.get("flow")
     rules, files = rule_views(report, repo, 2 if flow is None else 3)

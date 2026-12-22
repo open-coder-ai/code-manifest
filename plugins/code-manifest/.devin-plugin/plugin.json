@@ -1,6 +1,6 @@
 {
   "name": "code-manifest",
-  "version": "0.4.11",
+  "version": "0.4.12",
   "description": "Explains what a change does, in plain English, per changed function or region, with citations.",
   "author": {
     "name": "open-coder-ai"

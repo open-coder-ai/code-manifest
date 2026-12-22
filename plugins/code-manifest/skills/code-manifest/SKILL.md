@@ -34,7 +34,7 @@ gives no verdict and does not claim to catch every change.
    - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
    - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
    - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
-   - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result.
+   - GitHub Copilot: use the `code-manifest-explainer` agent and wait for the result (used in Copilot CLI 1.0.129).
 
    If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
    `launch` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`. Only if
@@ -58,8 +58,9 @@ gives no verdict and does not claim to catch every change.
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.
-5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO` and start a fresh
-   reader whose whole prompt is that output:
+5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO --round N` (N is 1,
+   then 2, then 3) and start a fresh reader whose whole prompt is that output; in rounds 2 and 3, followed by
+   the last reader's reply, labelled "Earlier notes":
    - Claude Code: Agent tool, `subagent_type` `code-manifest:reader`.
    - Codex: start a general-purpose subagent with context forking off.
    - Cursor: use the `code-manifest-reader` subagent in the foreground.
@@ -71,7 +72,7 @@ gives no verdict and does not claim to catch every change.
    If the named reader fails to start, start the host's fresh general-purpose subagent with the same
    `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`.
    Give it the entire `reader-prompt` output as its whole task prompt. Do not add the conversation, the
-   report text, or any hint. If the reader cannot start, show the report and say the reader check did not run.
+   report text, or any hint beyond those earlier notes. If the reader cannot start, show the report and say the reader check did not run.
    If the verdict is `pass`, continue to show the report.
    If the verdict is `revise`, send the notes back to the SAME explainer (resume it where the host supports
    resuming; this runs no `launch`). Otherwise a fresh explainer takes over: run

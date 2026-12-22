@@ -53,14 +53,14 @@ Write one entry (a rule in `report.json`) for each function or region.
   a call, a return, a write, a removed case, an input it no longer accepts); `unchanged` when only types,
   annotations, names, formatting or comments differ. Set it on every `changed` entry. Compare the old and new
   conditions one by one before you set `unchanged`: a helper replaced by a narrower or wider test is `changed`.
-  The page folds `unchanged` entries into one line per file and shows `changed` ones first; the explanation
-  text is written the same way for both.
+  The page folds `unchanged` entries; write their text the same way.
 - `example`: one worked example with concrete values, when it helps.
 
 Also add a section for anything new the change can now reach: network calls, files read or written, other data.
 List each with the function and a citation, or say that nothing new is reached.
 
-Write `summary`: one sentence on what the whole change does. You may add `sections` of type `text` and `table`; the
+Write `summary`: what now differs for the code's user, not how. Bad: "Absent records are handled unread."
+Good: "A missing record no longer stops the import." You may add `sections` of type `text` and `table`; the
 floor adds the `functions` section that lists your entries.
 
 ## Write for a busy reader
@@ -84,9 +84,10 @@ code words. Name a function by what it is for, with its identifier once in backt
 No internal names (variables, exception classes, flags) in prose unless the reader needs them to act; they
 belong in decisions and outcomes, which keep the exact code.
 
-Put risk first: a new network call, file write, secret, or a removed check gets its own plain sentence at the
-start of the explanation, e.g. "New: sends the order to an outside server." Not for a test's
-temporary files.
+Put risk first: a new network call, file write or secret gets its own plain sentence at the start of the
+explanation, e.g. "New: sends the order to an outside server." Not for a test's temporary files. A stop
+(a condition that raises or stops) gone or narrower goes in the first sentence: "Some Git failures no longer
+stop the check."
 
 ## The flow
 
@@ -103,9 +104,9 @@ nothing ran before, or nothing runs now. For example:
 - `from` and `to`: a function as the code names it, or `Caller`, `Files`, `Network`, `Database`, `Process`.
   The cited lines name a `to` function. For Python they sit inside `from`, so give its qualified name.
 - `text`: at most 8 plain words. A helper on the way is its own step, or `text` names it.
-- `when`: the condition in plain words with its exact values. Never drop one: give `when` on every step under a
+- `when`: the condition in plain words with its exact values, not code. Never drop one: give `when` on every step under a
   condition or just after one. When a value differs by a condition, write one step for each case.
-- List an unchanged step in both lists, word for word. Never write Changed, New or Gone; the page does that.
+- List a step that runs before and now in both lists, word for word, once. Never write Changed, New or Gone; the page does that.
 - At most 10 steps a side, and 5 lanes over before and after together. The same word rules apply.
 
 ## Plain words
@@ -140,5 +141,5 @@ loosely matched, in its lines. It does not check inline citations, and it does n
 code does. Verify that yourself. It warns about a changed Python function that no entry or citation names by file
 and qualified name (`Class.method`), a region with no overlapping citation on its matching side, and a Python
 file that does not parse. Warnings do not stop the save. Fix every problem it prints and save again. If it prints NOT
-FINISHED, the report is saved without the diagram: fix `flow` and save again. After the third failed try the
-report is kept and the diagram left out. Reply with its last line.
+FINISHED, check `flow` and save again. After three tries the report is kept; a diagram that still fails is left
+out. Reply with its last line.

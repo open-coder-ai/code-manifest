@@ -45,7 +45,8 @@ def test_launch_moves_the_earlier_run_out_of_the_way(repo, capsys):
     assert list(run_dir(path).iterdir()) == []
     assert texts_of(earlier(path, 1)) == {name: name for name in OWN}
     assert out.out == cli.launch_prompt(str(path), base + ".." + head)
-    assert ".code-manifest/earlier/1" in out.err
+    # The note names no folder: a host that joins stderr to stdout would hand its path to the explainer.
+    assert "set the earlier run's files aside" in out.err and "earlier/" not in out.err
     assert git(path, "status", "--porcelain") == ""
     fill_run(path, ["report.json"])
     assert launch(path, base, head, "--again") == 0
