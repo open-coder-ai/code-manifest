@@ -468,7 +468,12 @@ def test_skill_and_agent_files():
 def test_readme_leads_with_the_explanation_and_states_the_limits():
     """The README opens with what the change does and says what it does not promise."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert readme.split("\n")[2].startswith("**What this change does, in plain English.**")
+    lines = readme.split("\n")
+    cover, title, opening = [line for line in lines if line][:3]
+    assert cover.startswith("<img ") and title == "# Code manifest"
+    assert opening.startswith("**What this change does, in plain English.**")
+    # Without a blank line after it, GitHub reads the title below a line of HTML as HTML.
+    assert lines[1] == ""
     assert "## What it does not promise" in readme and "gives no verdict" in readme
     assert (
         "does not claim to catch every change" in readme and "convention the plugin cannot enforce" in readme
