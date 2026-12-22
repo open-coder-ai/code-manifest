@@ -1,0 +1,280 @@
+"""`setup opencode|antigravity`: write the skill and the two agents into that agent's folder, or remove them.
+
+It writes into a person's home folder, so it touches only the names listed by host_files(), keeps the text it
+wrote in a record file beside them, never overwrites a file it did not write and never goes through a link.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PACKAGE = Path(__file__).parent
+VERSION = "0.4.13"
+DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
+RECORD = "code-manifest-setup.json"
+SKILL = "skills/code-manifest/SKILL.md"
+ROLES = {
+    "explainer": "Reads a diff range with a fresh context and writes the plain-English explanation of what the "
+    "change does. Started only by the code-manifest skill with a repository and a range.",
+    "reader": "Reads a saved Code manifest report and reports language problems only. Started only by the "
+    "code-manifest skill after the explainer saves.",
+}
+# OpenCode 1 and 2 both read the `permission` map; the last matching rule wins, so "*" comes first.
+OPENCODE_RULES = {
+    "explainer": "permission:\n  task: deny\n  skill: deny\n",
+    "reader": 'permission:\n  "*": deny\n  read:\n    "*": allow\n    "*.env": ask\n    "*.env.*": ask\n',
+}
+# Only names Antigravity's docs list: an unknown one may hang the subagent.
+ANTIGRAVITY_TOOLS = {
+    "explainer": ("read_file", "write_file", "run_command", "send_message"),
+    "reader": ("read_file", "send_message"),
+}
+# Files a desktop may drop into any folder; they are not a reason to stop.
+NOISE = {".DS_Store", "Thumbs.db", "desktop.ini"}
+
+
+class SetupError(Exception):
+    """A reason setup stops before it changes anything."""
+
+
+def _agent(host: str, role: str) -> str:
+    """One agent file: the host's header over the same instructions every other host gets."""
+    head = f"description: {json.dumps(ROLES[role])}\n"
+    if host == "opencode":
+        head += "mode: subagent\n" + OPENCODE_RULES[role]
+    else:
+        tools = "".join(f"  - {tool}\n" for tool in ANTIGRAVITY_TOOLS[role])
+        head = f"name: code-manifest-{role}\n{head}tools:\n{tools}mainAgent: false\nsubagent: true\n"
+    body = (PACKAGE / "prompt_templates" / f"{role}.md").read_text(encoding="utf-8")
+    return f"---\n{head}---\n\n{body}"
+
+
+def host_files(host: str) -> dict[str, bytes]:
+    """Every file setup writes for a host, by path under its root."""
+    texts = {SKILL: (PACKAGE / "host_files" / "SKILL.md").read_text(encoding="utf-8")}
+    for role in ROLES:
+        texts[f"agents/code-manifest-{role}.md"] = _agent(host, role)
+    if host == "antigravity":
+        manifest = {
+            "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+            "name": "code-manifest",
+            "version": VERSION,
+            "description": DESCRIPTION,
+            "repository": "https://github.com/open-coder-ai/code-manifest",
+            "license": "Apache-2.0",
+        }
+        texts["plugin.json"] = json.dumps(manifest, indent=2) + "\n"
+    return {name: text.encode("utf-8") for name, text in texts.items()}
+
+
+def _project_root() -> Path:
+    """The git top level of the current folder, or the current folder outside git."""
+    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, check=False)
+    top = done.stdout.decode("utf-8", errors="replace").strip() if done.returncode == 0 else ""
+    return Path(top or Path.cwd())
+
+
+def locate(host: str, project: bool) -> tuple[Path, Path]:
+    """(base, root): the folder the person already has, and the folder under it that setup writes.
+
+    No link is accepted between the two.
+    """
+    if project:
+        base = _project_root()
+        parts = (".opencode",) if host == "opencode" else (".agents", "plugins", "code-manifest")
+    elif host == "antigravity":
+        base, parts = Path.home(), (".gemini", "config", "plugins", "code-manifest")
+    elif custom := os.environ.get("OPENCODE_CONFIG_DIR"):
+        base, parts = Path(custom), ()
+    elif xdg := os.environ.get("XDG_CONFIG_HOME"):
+        base, parts = Path(xdg), ("opencode",)
+    else:
+        # OpenCode uses this folder on Windows too: it takes the home folder and adds .config.
+        base, parts = Path.home(), (".config", "opencode")
+    base = Path(os.path.abspath(base))
+    return base, base.joinpath(*parts)
+
+
+def _is_link(path: Path) -> bool:
+    """True for a symbolic link and, on Windows, a junction or any other reparse point."""
+    try:
+        info = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return stat.S_ISLNK(info.st_mode) or bool(reparse)
+
+
+def _check_path(base: Path, path: Path, *, folder: bool = False) -> None:
+    """Stop when a step from base down to path is a link, or is not the kind of thing it has to be."""
+    step = base
+    parts = path.relative_to(base).parts
+    for i, part in enumerate(parts):
+        step = step / part
+        if _is_link(step):
+            raise SetupError(f"{step} is a link; setup does not write or remove through links.")
+        if not os.path.lexists(step):
+            return
+        wanted_folder = folder or i < len(parts) - 1
+        if not (step.is_dir() if wanted_folder else step.is_file()):
+            raise SetupError(f"{step} is in the way: it is not a {'folder' if wanted_folder else 'file'}.")
+
+
+def _known_folders(files: dict[str, bytes], base: Path, root: Path) -> list[Path]:
+    """Every folder setup may have made, deepest first: those of its files, and those down to the root."""
+    found = {root}
+    for name in files:
+        found.update(root / parent for parent in Path(name).parents)
+    found.update(p for p in root.parents if base in p.parents)
+    return sorted((p for p in found if p != base), key=lambda p: len(p.parts), reverse=True)
+
+
+def _read_record(root: Path, files: dict[str, bytes]) -> tuple[dict[str, list[str]], list[str]]:
+    """The texts setup wrote, for names it knows only, and the folders it made."""
+    path = root / RECORD
+    if not path.exists():
+        return {}, []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        wrote = {n: [str(text) for text in v] for n, v in data["files"].items() if n in files}
+        return wrote, [str(f) for f in data["folders"]]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise SetupError(f"{path} cannot be read as the record of an earlier setup: {exc}") from exc
+
+
+def _write(path: Path, data: bytes) -> None:
+    """Replace path with data in one step."""
+    fd, temp = tempfile.mkstemp(prefix=".cm-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temp)
+
+
+def _as_written(path: Path, texts: list[str]) -> bool:
+    """True when the file still holds, byte for byte, a text setup wrote there."""
+    return path.read_bytes() in [text.encode("utf-8") for text in texts]
+
+
+def _write_record(root: Path, wrote: dict[str, list[str]], folders: list[str]) -> None:
+    text = json.dumps({"files": wrote, "folders": folders}, indent=2, sort_keys=True) + "\n"
+    _write(root / RECORD, text.encode("utf-8"))
+
+
+def _check_all(base: Path, root: Path, files: dict[str, bytes]) -> None:
+    _check_path(base, root, folder=True)
+    for name in (*files, RECORD):
+        _check_path(base, root / name)
+
+
+def _foreign(root: Path, host: str, files: dict[str, bytes], wrote: dict[str, list[str]]) -> list[Path]:
+    """Files that are not setup's: at one of its names, or anywhere in the Antigravity plugin folder.
+
+    Antigravity loads every agent in a plugin folder, so another file there would be loaded beside ours.
+    """
+    found = [root / name for name in files if os.path.lexists(root / name) and name not in wrote]
+    if host == "antigravity" and root.is_dir():
+        for folder, folders, names in os.walk(root):
+            links = [n for n in folders if _is_link(Path(folder) / n)]
+            for path in (Path(folder) / n for n in (*names, *links)):
+                name = path.relative_to(root).as_posix()
+                if name not in files and name != RECORD and path.name not in NOISE:
+                    found.append(path)
+    return sorted(set(found))
+
+
+def install(host: str, base: Path, root: Path) -> int:
+    """Write or update the host's files; 1 when a file the person changed was left alone."""
+    files = host_files(host)
+    _check_all(base, root, files)
+    wrote, folders = _read_record(root, files)
+    if foreign := _foreign(root, host, files, wrote):
+        listed = "".join(f"\n  {path}" for path in foreign)
+        raise SetupError(f"setup did not write these files and changes nothing:{listed}\nMove them first.")
+    changed = [n for n in wrote if (root / n).is_file() and not _as_written(root / n, wrote[n])]
+    made = [f for f in reversed(_known_folders(files, base, root)) if not f.exists()]
+    folders = sorted({*folders, *(f.relative_to(base).as_posix() for f in made)})
+    for folder in made:
+        folder.mkdir(exist_ok=True)
+    # The record names the new content before it is written, so a run that stops half way can be run again.
+    wanted = {name: data.decode("utf-8") for name, data in files.items() if name not in changed}
+    both = {n: sorted({*wrote.get(n, []), text}) for n, text in wanted.items()}
+    _write_record(root, {**wrote, **both}, folders)
+    for name, data in files.items():
+        path = root / name
+        if name in changed:
+            print(f"left alone, you changed it: {path}")
+        elif path.is_file() and path.read_bytes() == data:
+            print(f"unchanged: {path}")
+        else:
+            _check_path(base, path)
+            _write(path, data)
+            print(f"wrote: {path}")
+    _write_record(root, {**wrote, **{n: [text] for n, text in wanted.items()}}, folders)
+    print(f"record of these files: {root / RECORD}")
+    if changed:
+        print("Move the changed files away and run this again to get the current ones.", file=sys.stderr)
+    return 1 if changed else 0
+
+
+def remove(host: str, base: Path, root: Path) -> int:
+    """Take away what setup wrote; 1 when a file the person changed stays."""
+    files = host_files(host)
+    _check_all(base, root, files)
+    wrote, folders = _read_record(root, files)
+    if not (root / RECORD).exists():
+        print(f"nothing to remove: no record of a setup in {root}")
+        return 0
+    kept = {}
+    for name in sorted(wrote):
+        path = root / name
+        if not path.exists():
+            continue
+        if _as_written(path, wrote[name]):
+            path.unlink()
+            print(f"removed: {path}")
+        else:
+            kept[name] = wrote[name]
+            print(f"left alone, you changed it: {path}")
+    if kept:
+        _write_record(root, kept, folders)
+    else:
+        (root / RECORD).unlink()
+        print(f"removed: {root / RECORD}")
+    for folder in _known_folders(files, base, root):
+        if folder.relative_to(base).as_posix() in folders and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+            print(f"removed empty folder: {folder}")
+    return 1 if kept else 0
+
+
+def add_parser(sub) -> None:
+    """The `setup` command of the command line."""
+    p = sub.add_parser("setup", help="set up code-manifest in OpenCode or Google Antigravity")
+    p.add_argument("host", choices=("opencode", "antigravity"))
+    p.add_argument("--project", action="store_true", help="write to this project's folders, not your own")
+    p.add_argument("--remove", action="store_true", help="take away only what setup wrote")
+
+
+def run(args: argparse.Namespace) -> int:
+    """Run `setup`; 1 when it stopped or left a changed file."""
+    try:
+        base, root = locate(args.host, args.project)
+        if not args.remove:
+            base.mkdir(parents=True, exist_ok=True)
+        return (remove if args.remove else install)(args.host, base, root)
+    except (SetupError, OSError) as exc:
+        print(f"code-manifest setup: {exc}", file=sys.stderr)
+        return 1
