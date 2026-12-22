@@ -23,3 +23,5 @@ in, and do not start a `git` that lies in the project. That `git` is not let fet
 ## Supported versions
 
 Only the latest commit on the default branch receives fixes.
+
+Please use 0.4.18 or later: older versions could run code from a project you do not trust.
