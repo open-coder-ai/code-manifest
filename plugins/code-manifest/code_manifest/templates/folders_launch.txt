@@ -1,0 +1,9 @@
+
+## Two folders
+
+This run compares two folders, not a git history.
+Before, called __BEFORE_NAME__: __BEFORE_PATH__
+After, called __AFTER_NAME__: __AFTER_PATH__
+Read other files only in these two folders, not the working folder, and write nothing in them.
+For `source`, give `folder:before` or `folder:after` as REV. Cite the commit ids `changed` prints.
+In your text write file paths inside the folders, and __BEFORE_NAME__ and __AFTER_NAME__, never an id.

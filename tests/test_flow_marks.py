@@ -9,10 +9,11 @@ from bs4 import BeautifulSoup
 from flow_cases import CASES, build, flow_of
 from test_render import EVIL, load
 
-from code_manifest import cli
+from code_manifest import cli, folders
 from code_manifest import flow as flows
 from code_manifest.changes import inspect_range
 from code_manifest.cite import check_flow, flow_hints, unchanged_steps, unchanged_warnings
+from code_manifest.ids import Store, resolve
 from code_manifest.render import prose, render, rich
 
 # ------------------------------------------------------------ helpers
@@ -207,6 +208,34 @@ def test_a_wrong_diagram_kept_three_times_shows_now_runs(shelf, capsys):
     # The pasted "when" is not said twice.
     assert "When when" not in page_text(html)
     assert "When" in after.get_text() and "<code>if store.absent(row.oid)</code> is false" in str(after)
+
+
+def test_two_folders_mark_unchanged_lines_now_runs(tmp_path, monkeypatch, capsys):
+    """Without git history the store is read, and launch names no folder of the earlier run there either."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    for name, text in (("v1", BASE), ("v2", HEAD)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "shelf.py").write_bytes(text.encode("utf-8"))
+    sides = ["--before", str(tmp_path / "v1"), "--after", str(tmp_path / "v2")]
+    launch = ["launch", "--repo", str(work), *sides]
+    assert cli.main(launch) == 0
+    store = Store(str(folders.store_path(str(work))))
+    flow = wrong_flow(*(resolve(store, "refs/heads/" + side) for side in folders.SIDES))
+    del flow["after"][3]
+    run = work / ".code-manifest" / "run"
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "draft-1.json").write_text(json.dumps(report_of(flow)), encoding="utf-8")
+    save = ["save", str(run), "--repo", str(work), "--range", folders.RANGE]
+    capsys.readouterr()
+    assert cli.main([*save, "--from", str(run / "draft-1.json")]) == 1
+    assert "scan → Files is marked New, but shelf.py lines 7-7 did not change" in capsys.readouterr().err
+    report, html = saved(run)
+    assert report["flow_notes"]["after"]["unchanged"] == [2, 3] and "Now runs" in page_text(html)
+    assert cli.main(launch) == 0
+    said = capsys.readouterr()
+    assert "set the earlier run's files aside" in said.err and "earlier/" not in said.out + said.err
 
 
 def test_a_diagram_withdrawn_after_warnings_is_not_called_left_out(shelf):

@@ -1,0 +1,75 @@
+{
+ "schema_version": "1",
+ "kind": "explain",
+ "project": "p",
+ "summary": "Changes who is turned away.",
+ "rules": [
+  {
+   "title": "Turn a bad user away",
+   "status": "changed",
+   "entry_point": "guard (m.py)",
+   "explanation": {
+    "text": "Returns one for a user marked bad."
+   },
+   "outcomes": [
+    {
+     "operation": "return",
+     "target": "1",
+     "citation": {
+      "file": "m.py",
+      "function": "guard",
+      "start_line": 3,
+      "end_line": 3,
+      "commit": "42f92a4a950628bce0b8c7d8a2db955a180aabd4"
+     }
+    }
+   ],
+   "before": {
+    "explanation": {
+     "text": "Returned one for a user not marked ok."
+    },
+    "outcomes": [
+     {
+      "operation": "return",
+      "target": "1",
+      "citation": {
+       "file": "m.py",
+       "function": "guard",
+       "start_line": 3,
+       "end_line": 3,
+       "commit": "fa7e57d41aab0dff03ebeee5d45368ab7857928b"
+      }
+     }
+    ]
+   },
+   "id": "8340cfce15fe"
+  }
+ ],
+ "sections": [
+  {
+   "type": "functions",
+   "heading": "Changed code"
+  }
+ ],
+ "counts": [
+  {
+   "label": "Changed",
+   "value": 1
+  }
+ ],
+ "run": {
+  "id": "fa7e57d..42f92a4",
+  "base": "fa7e57d41aab0dff03ebeee5d45368ab7857928b",
+  "head": "42f92a4a950628bce0b8c7d8a2db955a180aabd4",
+  "skipped": [
+   {
+    "file": "deps.lock",
+    "reason": "matches *.lock"
+   },
+   {
+    "file": "x.dat",
+    "reason": "marked binary by .gitattributes"
+   }
+  ]
+ }
+}

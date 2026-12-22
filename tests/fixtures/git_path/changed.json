@@ -1,0 +1,43 @@
+{
+ "base": "fa7e57d41aab0dff03ebeee5d45368ab7857928b",
+ "head": "42f92a4a950628bce0b8c7d8a2db955a180aabd4",
+ "functions": [
+  {
+   "name": "guard",
+   "file": "m.py",
+   "base": 1,
+   "head": 1,
+   "change": "changed"
+  }
+ ],
+ "regions": [
+  {
+   "file": "notes.txt",
+   "name": "one",
+   "change": "changed",
+   "language": null,
+   "old": [
+    [
+     2,
+     2
+    ]
+   ],
+   "new": [
+    [
+     2,
+     2
+    ]
+   ]
+  }
+ ],
+ "skipped": [
+  {
+   "file": "deps.lock",
+   "reason": "matches *.lock"
+  },
+  {
+   "file": "x.dat",
+   "reason": "marked binary by .gitattributes"
+  }
+ ]
+}

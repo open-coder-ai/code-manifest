@@ -1,4 +1,4 @@
-"""The floor commands: changed, diff, source, launch, reader-prompt, schema, save, show, usage."""
+"""The floor commands: changed, diff, source, launch, reader-prompt, schema, save, show, usage, finish."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import re
 import sys
 from pathlib import Path
 
+from . import folders
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -22,8 +23,8 @@ from .cite import (
 )
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .flow import without_whens
-from .ids import assign_ids, git, read_source, resolve
-from .impact import changed_functions, entry_identity, split_range, uncovered, unparsed_warnings
+from .ids import Store, assign_ids, git, read_source, resolve
+from .impact import changed_functions, entry_identity, uncovered, unparsed_warnings
 from .render import (
     ReportError,
     fill,
@@ -81,6 +82,18 @@ def launch_prompt(repo: str, range_: str) -> str:
     """The whole explainer prompt, with only the repository and range as inputs."""
     prompt = fill("explainer_launch.txt", repo=repo, range=range_)
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
+
+
+def folders_prompt(record: dict) -> str:
+    """What the explainer prompt adds for two folders: where they are and what to call them."""
+    quoted = {k: v if v.isprintable() else json.dumps(v) for k, v in record["paths"].items()}
+    return fill(
+        "folders_launch.txt",
+        before_name=record["names"]["before"],
+        after_name=record["names"]["after"],
+        before_path=quoted["before"],
+        after_path=quoted["after"],
+    )
 
 
 def reader_prompt(repo: str, round_: int = 1) -> str:
@@ -247,10 +260,13 @@ def diagram_warnings(report: dict) -> list[str]:
 
 def input_problems(repo: str, range_: str) -> list[str]:
     """Reasons the launch inputs are refused: not a git repository, or a range that does not resolve."""
-    if not Path(repo).is_dir() or git(repo, "rev-parse", "--git-dir") is None:
+    if range_ != folders.RANGE and (not Path(repo).is_dir() or git(repo, "rev-parse", "--git-dir") is None):
         return [say("input_repo", repo=repo)]
-    parts = split_range(range_)
-    if parts is None or any(resolve(repo, r) is None for r in parts):
+    try:
+        found = folders.locate(repo, range_)
+    except folders.FolderError as exc:
+        return [str(exc)]
+    if found is None or any(resolve(found[0], r) is None for r in found[1:]):
         return [say("input_range", range=range_)]
     return []
 
@@ -297,14 +313,19 @@ def out_problem(out: str, repo: str) -> str | None:
     )
 
 
-def start_run(repo: str, range_: str, again: bool) -> bool:
+def range_key(repo: str, range_: str) -> str:
+    """The base..head commit ids a range names."""
+    where, base, head = folders.locate(repo, range_)
+    return "..".join(resolve(where, r) for r in (base, head))
+
+
+def start_run(repo: str, key: str, again: bool) -> bool:
     """Move an earlier run aside and mark this one started; False when the range was only just started.
 
     Notes go to stderr, apart from the prompt.
     """
     root = Path(repo).resolve()
     manifest = root / ".code-manifest"
-    key = "..".join(resolve(repo, r) for r in split_range(range_) or ())
     if not again and just_started(manifest, key):
         print(say("launch_running"), file=sys.stderr)
         return False
@@ -371,19 +392,69 @@ def _failed_flow_tries(path: Path, range_: str) -> tuple[int, bool]:
         return 0, False
 
 
+def _strings(value: object, path: str) -> list[tuple[str, str]]:
+    """Every text of a draft with where it stands; a citation's own commit is not text."""
+    if isinstance(value, str):
+        return [(path, value)]
+    if isinstance(value, dict):
+        return [t for k, v in value.items() if k != "commit" for t in _strings(v, f"{path}.{k}")]
+    if isinstance(value, list):
+        return [t for n, v in enumerate(value) for t in _strings(v, f"{path}[{n}]")]
+    return []
+
+
+def _drop_links(value: object) -> None:
+    """A folder comparison has no web page of a commit: no citation keeps a link."""
+    if isinstance(value, dict):
+        if "file" in value:
+            value.pop("url", None)
+        for part in value.values():
+            _drop_links(part)
+    elif isinstance(value, list):
+        for part in value:
+            _drop_links(part)
+
+
+def folder_problems(report: dict, record: dict, where: str, base: str, head: str) -> list[str]:
+    """Texts that would show a store id as a revision, or a compared folder's place on this computer.
+
+    A place that the compared code itself holds is a fact about the code, and is free to say.
+    """
+    ids = {sha[:7]: record["names"][side] for sha, side in ((base, "before"), (head, "after"))}
+    places = set(record["paths"].values())
+    places |= {p.replace("\\", "/") for p in places}
+    places = {p for p in places if git(where, "grep", "-q", "-w", "-F", "-e", p, base, head) is None}
+    # A whole folder name only: /a/v1 does not match /a/v10.
+    at_place = re.compile("(?:" + "|".join(map(re.escape, sorted(places))) + r")(?![\w-])")
+    found = []
+    for path, text in _strings(report, "draft"):
+        for short, name in ids.items():
+            if re.search(r"(?<![0-9A-Za-z])" + short + r"[0-9a-f]*(?![0-9A-Za-z])", text):
+                found.append(say("problem_folder_id", path=path, name=name))
+        if places and at_place.search(text):
+            found.append(say("problem_folder_path", path=path))
+    return found
+
+
 def save(out: str, draft: dict, repo: str, range_: str) -> int:
     """Check a draft report and write report.json into out; 1 when a check fails."""
     if bad := out_problem(out, repo) or ("\n".join(input_problems(repo, range_)) or None):
         print(bad, file=sys.stderr)
         return 1
-    base, head = (resolve(repo, r) for r in split_range(range_) or ("", ""))
+    where, base_rev, head_rev = folders.locate(repo, range_)
+    record = folders.info(where) if isinstance(where, Store) else None
+    base, head = (resolve(where, r) for r in (base_rev, head_rev))
+    pinned = base + ".." + head
     report = assign_ids(draft)
+    if record:
+        report.pop("repo", None)
+        _drop_links(report)
     if not any(sec.get("type") == "functions" for sec in report.get("sections") or []):
         report["sections"] = [
             {"type": "functions", "heading": "Changed code"},
             *(report.get("sections") or []),
         ]
-    changes = inspect_range(repo, base, head)
+    changes = inspect_range(where, base, head)
     flow = report.pop("flow", None)
     report.pop("flow_omitted", None)
     report.pop("flow_notes", None)
@@ -392,14 +463,18 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     problems = (
         schema_problems(report)
         + scan(report)
-        + check_report(report, repo, base, head, changes.regions)
+        + check_report(report, where, base, head, changes.regions)
         + plain_location_problems(report)
     )
-    flow_found = flow_problems(report, flow, repo, base, head) if flow is not None and shaped else []
+    if record:
+        own = {k: v for k, v in report.items() if k not in ("run", "rules")}
+        rules = [{k: v for k, v in r.items() if k != "id"} for r in report.get("rules") or []]
+        problems += folder_problems({**own, "rules": rules, "flow": flow}, record, where, base, head)
+    flow_found = flow_problems(report, flow, where, base, head) if flow is not None and shaped else []
     marked, hints = [], []
     if flow is not None and shaped and not schema_problems({**report, "flow": flow}):
         # Warnings only: they ask for another try but never cost the report its diagram.
-        marked = unchanged_warnings(flow, unchanged_steps(flow, repo, base, head, changes))
+        marked = unchanged_warnings(flow, unchanged_steps(flow, where, base, head, changes))
         hints = flow_hints(flow)
     tries_file, key = Path(out) / "flow-tries.json", base + ".." + head
     failed, refused = _failed_flow_tries(tries_file, key)
@@ -410,12 +485,16 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             report["flow_omitted"] = True
         elif flow is not None:
             report["flow"] = flow
-            if notes := flow_notes(flow, report.get("rules") or [], repo, base, head, changes):
+            if notes := flow_notes(flow, report.get("rules") or [], where, base, head, changes):
                 report["flow_notes"] = notes
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
         prior = report.get("run") or {}
         run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head}
+        if record:
+            # The ids stay for the checks; the names are what a person reads.
+            run["id"] = record["names"]["before"] + ".." + record["names"]["after"]
+            run["folders"] = folders.run_record(record)
         if "usage" in prior:
             run["usage"] = prior["usage"]
         report["run"] = run
@@ -426,10 +505,10 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             run.pop("skipped", None)
     for p in problems + flow_found + marked + hints:
         print(p, file=sys.stderr)
-    functions = changed_functions(repo, range_, changes)
+    functions = changed_functions(where, pinned, changes)
     extra = []
     if shaped:
-        extra = command_warnings(report, repo, base, head)
+        extra = command_warnings(report, where, base, head)
         # A diagram that was tried and withdrawn has had its own message.
         if flow is None and not failed:
             extra += diagram_warnings(report)
@@ -439,7 +518,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     for w in (
         changes.warnings()
         + uncovered(report, functions, changes.regions)
-        + unparsed_warnings(repo, range_, changes)
+        + unparsed_warnings(where, pinned, changes)
         + length_warnings(report)
         + code_word_warnings(report)
         + sentence_warnings(report)
@@ -517,8 +596,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("repo")
     p.add_argument("range")
     p = sub.add_parser("launch", help="print the explainer prompt")
-    for name in LAUNCH_INPUTS:
-        p.add_argument("--" + name, required=True)
+    repo, range_ = LAUNCH_INPUTS
+    p.add_argument("--" + repo, required=True)
+    given = p.add_mutually_exclusive_group(required=True)
+    given.add_argument("--" + range_)
+    given.add_argument("--before", help="a folder holding the old version, in place of --range")
+    p.add_argument("--after", help="a folder holding the new version")
+    for side in folders.SIDES:
+        p.add_argument("--" + side + "-name", help="the name to show for it")
     start = p.add_mutually_exclusive_group()
     start.add_argument(
         "--continue",
@@ -550,49 +635,119 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tool-uses", type=int, dest="tool_uses")
     p.add_argument("--duration-ms", type=int, dest="duration_ms")
     p.add_argument("--cost-usd", type=float, dest="cost_usd")
+    p = sub.add_parser("finish", help="remove the copy of two compared folders")
+    p.add_argument("--repo", required=True)
     try:
         return _dispatch(ap.parse_args(argv))
-    except InspectionError as exc:
+    except (InspectionError, folders.FolderError) as exc:
         print(exc, file=sys.stderr)
         return 1
 
 
+def _launch(a: argparse.Namespace) -> int:
+    """Print the explainer prompt, after making the store when two folders were given."""
+    two = a.before is not None
+    named = a.before_name is not None or a.after_name is not None
+    alone = not two and (a.after is not None or named)
+    if alone or (two and (a.after is None or a.keep)):
+        print(say("input_launch"), file=sys.stderr)
+        return 1
+    made, range_ = None, a.range
+    if two:
+        made, record = folders.build(a.repo, a.before, a.after, (a.before_name, a.after_name))
+        if made is None:
+            folders.clear(a.repo)
+            print(say("folders_same_content", **record["names"]), file=sys.stderr)
+            return 1
+        range_ = folders.RANGE
+    elif bad := input_problems(a.repo, range_):
+        print("\n".join(bad), file=sys.stderr)
+        return 1
+    try:
+        if not a.keep:
+            key = folders.key(made) if made else range_key(a.repo, range_)
+            if not start_run(a.repo, key, a.again):
+                return 1
+        if made:
+            folders.use(a.repo, made)
+    except MoveError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    finally:
+        if made and made.exists():
+            folders.remove(made)
+    if range_ != folders.RANGE and not a.keep:
+        with contextlib.suppress(OSError, folders.FolderError):
+            folders.clear(a.repo)  # a folder comparison that was never finished
+    print(launch_prompt(a.repo, range_), end="")
+    if range_ == folders.RANGE:
+        _print_folders(a.repo)
+    return 0
+
+
+def _print_folders(repo: str) -> None:
+    """The folder part of the prompt on stdout, and what was read and left out on stderr."""
+    record = folders.info(folders.locate(repo, folders.RANGE)[0])
+    print(folders_prompt(record), end="")
+    kept = folders.run_record(record)
+    print(
+        say(
+            "folders_counts",
+            before=kept["read"]["before"],
+            after=kept["read"]["after"],
+            before_name=kept["before"],
+            after_name=kept["after"],
+            links=kept["left_out"]["links"],
+            others=kept["left_out"]["other"],
+            control=kept["left_out"]["control_folders"],
+        ),
+        file=sys.stderr,
+    )
+
+
+def _inspect(a: argparse.Namespace) -> int:
+    """The changed and diff commands."""
+    where, base, head = folders.locate(a.repo, a.range) or (a.repo, "", "")
+    changes = inspect_range(where, base, head, show_diff=a.cmd == "diff")
+    for warning in changes.warnings():
+        print(warning, file=sys.stderr)
+    if a.cmd == "diff":
+        print(changes.patch, end="")
+        return 0
+    shas = {k: (git(where, "rev-parse", v) or "").strip() for k, v in (("base", base), ("head", head))}
+    range_ = base + ".." + head
+    functions = changed_functions(where, range_, changes)
+    found = {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped}
+    print(json.dumps(found, indent=1))
+    for w in unparsed_warnings(where, range_, changes):
+        print(w, file=sys.stderr)
+    return 0
+
+
+def _has_folder_report(repo: str) -> bool:
+    """True when the working folder holds the report of a folder comparison."""
+    try:
+        report = json.loads((run_dir(repo) / "report.json").read_text(encoding="utf-8"))
+        return bool(report["run"]["folders"])
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+
+
 def _dispatch(a: argparse.Namespace) -> int:
     if a.cmd in ("changed", "diff"):
-        base, head = split_range(a.range) or ("", "")
-        changes = inspect_range(a.repo, base, head, show_diff=a.cmd == "diff")
-        for warning in changes.warnings():
-            print(warning, file=sys.stderr)
-        if a.cmd == "diff":
-            print(changes.patch, end="")
-            return 0
-        shas = {k: (git(a.repo, "rev-parse", v) or "").strip() for k, v in (("base", base), ("head", head))}
-        functions = changed_functions(a.repo, a.range, changes)
-        print(
-            json.dumps(
-                {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped},
-                indent=1,
-            )
-        )
-        for w in unparsed_warnings(a.repo, a.range, changes):
-            print(w, file=sys.stderr)
+        return _inspect(a)
     elif a.cmd == "source":
-        text = read_source(a.repo, a.rev, a.file) or ""
+        where, rev = folders.locate_rev(a.repo, a.rev)
+        text = read_source(where, rev, a.file) or ""
         print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
     elif a.cmd == "launch":
-        if bad := input_problems(a.repo, a.range):
-            print("\n".join(bad), file=sys.stderr)
-            return 1
-        if not a.keep:
-            try:
-                if not start_run(a.repo, a.range, a.again):
-                    return 1
-            except MoveError as exc:
-                print(exc, file=sys.stderr)
-                return 1
-        print(launch_prompt(a.repo, a.range), end="")
+        return _launch(a)
+    elif a.cmd == "finish":
+        if folders.clear(a.repo):
+            print(say("folders_removed"))
     elif a.cmd == "reader-prompt":
-        if not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None:
+        no_git = not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None
+        if no_git and not _has_folder_report(a.repo):
             print(say("input_repo", repo=a.repo), file=sys.stderr)
             return 1
         print(reader_prompt(a.repo, a.round), end="")

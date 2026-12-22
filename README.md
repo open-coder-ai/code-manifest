@@ -22,6 +22,7 @@ python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 | Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
 | Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
 | GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Copilot CLI 1.0.129 |
+| Without git | Git must still be installed. Put the two versions in two folders: from Subversion, `svn export -r REV URL FOLDER`; from Mercurial, `hg archive --config ui.archivemeta=false -r REV FOLDER`. | `/code-manifest --before ./v1 --after ./v2` | the commands are covered by the tests; not yet run in an agent |
 
 Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow.
 
