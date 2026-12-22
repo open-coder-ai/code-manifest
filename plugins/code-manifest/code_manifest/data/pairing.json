@@ -4,6 +4,7 @@
  "joins": ["and", "or", "&&", "||"],
  "compares": ["==", "!=", "===", "!==", "<", ">", "<=", ">=", "is", "in"],
  "not_names": ["and", "or", "not", "is", "in", "if", "else", "elif", "while", "None", "True", "False", "null", "nil", "true", "false", "undefined", "new", "this", "self"],
+ "moved_tokens": 6,
  "comment_starts": ["//", "#", "/*", "*", "--", "<!--"],
  "alias": "^\\s*(?:(?:const|let|var|final|String|string|auto)\\s+)?([A-Za-z_]\\w*)\\s*:?=(?!=)\\s*([A-Za-z_][\\w.]*\\([^;{}]*\\))\\s*;?\\s*$"
 }

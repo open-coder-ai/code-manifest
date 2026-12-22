@@ -598,6 +598,10 @@
       "type": "string"
      },
      "description": "Set by save only: the local names the condition uses, with the calls that gave them."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -623,6 +627,10 @@
     "found": {
      "$ref": "#/$defs/citation",
      "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -726,6 +734,12 @@
     "not_function": {
      "type": "boolean",
      "description": "Set by save only: what was removed is not a function."
+    },
+    "minor": {
+     "enum": [
+      "version"
+     ],
+     "description": "Set by save only: an entry a large report folds."
     }
    },
    "required": [

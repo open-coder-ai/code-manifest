@@ -16,6 +16,23 @@ def parse_functions(text: str, file: str) -> list[dict]:
     return out
 
 
+def exclusive(text: str, one: int, other: int) -> bool:
+    """True when two lines stand in different branches of one if, so no run passes both."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+
+    def inside(body: list, line: int) -> bool:
+        return any(node.lineno <= line <= node.end_lineno for node in body)
+
+    return any(
+        (inside(n.body, one) and inside(n.orelse, other)) or (inside(n.orelse, one) and inside(n.body, other))
+        for n in ast.walk(tree)
+        if isinstance(n, ast.If)
+    )
+
+
 def _walk(body: list, prefix: str, file: str, out: list[dict]) -> None:
     """Add the defs of a body and of the classes and functions inside it."""
     for node in body:

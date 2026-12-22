@@ -54,12 +54,16 @@ class Changes:
 
 
 def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
-    """Does the citation touch a range on this side, optionally allowing nearby lines?"""
+    """Does the citation touch a range on this side, optionally allowing nearby lines?
+
+    Near counts from the place too where the change only inserts or only removes, so that side has no line.
+    """
     if norm_file(citation["file"]) != region["file"]:
         return False
     lo = citation["start_line"]
     hi = citation.get("end_line", lo)
-    return any(lo <= end + context and hi >= start - context for start, end in region[side])
+    spans = [*region[side], *(region.get("near", {}).get(side, []) if context else [])]
+    return any(lo <= end + context and hi >= start - context for start, end in spans)
 
 
 def _blob_is_text(repo: str, oid: str) -> bool | None:
@@ -204,6 +208,15 @@ def _spans(patch: str, side: int) -> list[tuple[int, int] | None]:
     return found
 
 
+def _places(patch: str, side: int) -> list[tuple[int, int] | None]:
+    """For each hunk without a line on one side, the line of that side it stands after."""
+    found = []
+    for m in _HUNK.finditer(patch):
+        lo, n = int(m[1 + 2 * side]), int(m[2 + 2 * side] or 1)
+        found.append(None if n else (max(lo, 1), max(lo, 1)))
+    return found
+
+
 def _definition_name(found: tuple[list[Definition], list[Definition]], hunk: tuple) -> str | None:
     """The name of one hunk, from a definition line only: one among its lines, else one that holds them."""
     for defs, span in ((found[1], hunk[1]), (found[0], hunk[0])):
@@ -225,7 +238,9 @@ def lines_name(sides: dict) -> str:
 def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], str]) -> None:
     """Group the hunks of one file by the definition that names them, else by where they are."""
     language = next((d for p, d in _DRIVERS.items() if fnmatchcase(file, p)), None)
-    hunks = [h for h in zip(_spans(patch, 0), _spans(patch, 1), strict=True) if h[0] or h[1]]
+    every = zip(_spans(patch, 0), _spans(patch, 1), _places(patch, 0), _places(patch, 1), strict=True)
+    found_hunks = [(old, new, (was, now)) for old, new, was, now in every if old or new]
+    hunks = [h[:2] for h in found_hunks]
     if file.endswith(".py"):
         ranges = result.python.setdefault(file, {"old": [], "new": []})
         for hunk in hunks:
@@ -244,7 +259,8 @@ def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], 
     ]
     groups: dict = {}
     loose: list[tuple] = []
-    for hunk in hunks:
+    for old, new, places in found_hunks:
+        hunk = old, new
         name = _definition_name(found, hunk)
         if name is None:
             near = loose and (hunk[1] and loose[-1][1] and hunk[1][0] - loose[-1][1][1] - 1 <= _NEAR)
@@ -256,9 +272,11 @@ def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], 
         else:
             key = name
         ranges = groups.setdefault(key, {"old": [], "new": []})
-        for side, span in zip(("old", "new"), hunk, strict=True):
+        for side, span, place in zip(("old", "new"), hunk, places, strict=True):
             if span:
                 ranges[side].append(span)
+            elif place:
+                ranges.setdefault("near", {}).setdefault(side, []).append(place)
     for key, sides in groups.items():
         if isinstance(key, str):
             name = key

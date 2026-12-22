@@ -12,6 +12,7 @@ from .defs import definitions
 from .flow import marks, same_code
 from .ids import flat, norm_file, read_source, resolve
 from .impact import parse_functions, rule_citations
+from .impact_names import exclusive
 from .pairing import code_lines
 from .text import say
 
@@ -221,6 +222,8 @@ def _tied_conditions(
         where = _holder(functions, first)
         if where and where != _holder(functions, lo) and not lo <= where.line <= hi:
             continue
+        if file.endswith(".py") and exclusive("\n".join(lines), first, lo):
+            continue
         if lo < first <= hi and _part_only(step, lo, first, lines):
             continue
         near = (first <= hi and last >= lo) or last == lo - 1
@@ -321,7 +324,8 @@ def reworded_hints(flow: dict, repo: str) -> list[str]:
     found = []
     for i, j in same_code(flow["before"], flow["after"], step_codes(flow, repo)):
         a, b = flow["before"][i], flow["after"][j]
-        if (a["text"], a.get("when") or "") != (b["text"], b.get("when") or ""):
+        # Another when is another condition, not other words.
+        if a["text"] != b["text"] and (a.get("when") or "") == (b.get("when") or ""):
             found.append(say("warn_flow_reworded", before=i, after=j))
     return found
 
@@ -545,6 +549,22 @@ def _is_shown(cited: dict, condition: str, lines: list[str], said: str, tied: se
     return bool(strings or numbers) or (cited["file"], first, last, condition) in tied
 
 
+def _on_the_way(cited: dict, steps: list[dict], repo: str) -> bool:
+    """False for a condition in a branch no step of its function passes."""
+    file = norm_file(cited["file"])
+    if not file.endswith(".py"):
+        return True
+    text = read_source(repo, cited["commit"], file) or ""
+    line = int(cited["start_line"])
+    held = [f for f in parse_functions(text, file) if f["line"] <= line <= f["end"]]
+    if not held:
+        return True
+    lo, hi = max((f["line"], f["end"]) for f in held)
+    here = [int(c["citation"]["start_line"]) for c in steps if norm_file(c["citation"]["file"]) == file]
+    here = [at for at in here if lo <= at <= hi]
+    return not here or any(not exclusive(text, line, at) for at in here)
+
+
 def flow_notes(
     flow: dict, rules: list[dict], repo: str, base: str, head: str, changes: Changes | None = None
 ) -> dict:
@@ -574,6 +594,9 @@ def flow_notes(
                 for cited, condition in _tied_conditions(step, span, lines, decisions.get(file, []), file):
                     first = int(cited["start_line"])
                     tied.add((cited["file"], first, int(cited.get("end_line", first)), condition))
+        decisions = {
+            file: [d for d in found if _on_the_way(d[0], steps, repo)] for file, found in decisions.items()
+        }
         said = "\n".join(step.get("when", "") + "\n" + step["text"] for step in steps)
         missing = {}
         for found in decisions.values():

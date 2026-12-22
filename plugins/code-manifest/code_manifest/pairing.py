@@ -184,9 +184,10 @@ def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], lis
 
 
 def code_lines(text: str) -> list[list[str]]:
-    """Each line's tokens; a line that is only a comment has none."""
+    """Each line's tokens, without a comma that ends it; a line that is only a comment has none."""
     marks = tuple(_DATA["comment_starts"])
-    return [[] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines()]
+    found = [[] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines()]
+    return [line[:-1] if line and line[-1] == "," else line for line in found]
 
 
 def places(lines: list[list[str]], part: list[str]) -> list[int]:
@@ -206,6 +207,11 @@ def still_at(part: list[str], there: list[list[str]], here: list[list[str]]) -> 
     count = len(places(here, part))
     found = places(there, part)
     return found[0] if count and len(found) >= count else None
+
+
+def substantial(part: list[str]) -> bool:
+    """True when code is long enough that finding it elsewhere says it is the same code."""
+    return len(part) >= _DATA["moved_tokens"] and len(_names(part)) >= 2
 
 
 _ALIAS = re.compile(_DATA["alias"])

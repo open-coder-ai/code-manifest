@@ -130,6 +130,13 @@ def marks(
         else:
             old[i], new[j] = "Moved", "Moved"
         partners[i] = j
+    # The same call from another caller, with the same code or the same words, has moved.
+    for i, a in enumerate(before):
+        for j, b in enumerate(after):
+            moved = a["to"] == b["to"] and a["from"] != b["from"]
+            alike = (cited[0][i] and cited[0][i] == cited[1][j]) or a["text"] == b["text"]
+            if moved and alike and old[i] == "Gone" and new[j] == "New":
+                old[i], new[j] = "Moved", "Moved"
     for i, j in list(partners.items()):
         weak = before[i]["to"] in _FLOW["outside_lanes"]
         other = cited[0][i] != cited[1][j]

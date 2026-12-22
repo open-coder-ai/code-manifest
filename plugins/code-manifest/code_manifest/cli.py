@@ -53,6 +53,8 @@ PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 _RUN_OPERATION = re.compile(r"(run|exec|execute|spawn|start)s?\b", re.IGNORECASE)
+# A program written out where a command is built: the first text of a list or a call.
+_PROGRAM = re.compile(r"""[\[(]\s*["']([A-Za-z][\w.+-]*)(?=["'\s])""")
 _EFFECT_OPERATIONS = set(
     json.loads((Path(__file__).parent / "data" / "effect_operations.json").read_text(encoding="utf-8"))
 )
@@ -233,7 +235,8 @@ def command_warnings(report: dict, repo: str, base: str, head: str) -> list[str]
                     continue
                 lines = (read_source(repo, commit, cite["file"]) or "").splitlines()
                 cited = "\n".join(lines[cite["start_line"] - 1 : cite.get("end_line", cite["start_line"])])
-                if cited and not words & _names(cited):
+                # With no program written there, one chosen at run time or none, there is nothing to name.
+                if _PROGRAM.search(cited) and not words & _names(cited):
                     found.append(say("warn_command", title=rule["title"], operation=operation, target=target))
     return found
 

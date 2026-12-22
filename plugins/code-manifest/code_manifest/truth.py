@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import re
+
 from .changes import Changes
 from .defs import Definition, definitions
 from .ids import norm_file, read_source
 from .impact import entry_identity
-from .pairing import code_lines, expression, local_names, places, still_at
+from .pairing import code_lines, expression, local_names, places, still_at, substantial
 
 # Fields only save writes; a draft that holds one loses it.
-_ITEM_FIELDS = ("found", "aliases")
-_RULE_FIELDS = ("renamed", "not_function")
+_ITEM_FIELDS = ("found", "aliases", "moved")
+_RULE_FIELDS = ("renamed", "not_function", "minor")
+_VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 
 def _items(rule: dict):
@@ -37,11 +40,16 @@ def strip_floor_fields(report: dict) -> None:
 class _Versions:
     """The two versions of each file, read once, a renamed file under both its names."""
 
-    def __init__(self, repo: str, base: str, head: str, renamed: dict[str, str]):
+    def __init__(self, repo: str, base: str, head: str, renamed: dict[str, str], changes: Changes):
         self.repo, self.commits = repo, (base, head)
         self.old_names = renamed
         self.new_names = {old: new for new, old in renamed.items()}
         self.texts: dict = {}
+        # By side, the changed lines of every file: removed ones at base, added ones at head.
+        self.changed: tuple[dict, dict] = ({}, {})
+        for file, sides in [*changes.python.items(), *((r["file"], r) for r in changes.regions)]:
+            for side, name in enumerate(("old", "new")):
+                self.changed[side].setdefault(file, []).extend(sides[name])
 
     def path(self, file: str, side: int) -> str:
         """The name the file of an entry has on a side."""
@@ -52,6 +60,25 @@ class _Versions:
         if (side, file) not in self.texts:
             self.texts[side, file] = read_source(self.repo, self.commits[side], file) or ""
         return self.texts[side, file]
+
+
+def _moved(versions: _Versions, side: int, part: list[str], not_in: tuple) -> dict | None:
+    """Where the changed lines of a side hold part, outside the definition not_in names: a citation."""
+    if not substantial(part):
+        return None
+    for file, spans in versions.changed[side].items():
+        lines = code_lines(versions.text(side, file))
+        changed = [line if any(lo <= n <= hi for lo, hi in spans) else [] for n, line in enumerate(lines, 1)]
+        for at in places(changed, part):
+            holder = _holder(versions, side, file, at)
+            if holder and (file, holder.name) != not_in:
+                return {
+                    "file": file,
+                    "start_line": at,
+                    "commit": versions.commits[side],
+                    "function": holder.name,
+                }
+    return None
 
 
 def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None:
@@ -81,11 +108,20 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
         if named:
             here = _only(here, [d for d in _definitions(versions, side, file) if d.name == mine.name])
             there = _only(there, named)
-    if line := still_at(part, there, here):
+    mine = _holder(versions, side, file, lo)
+    line = still_at(part, there, here)
+    if line and mine:
         # Where it stands in the definition of the same name is the place to point at.
-        if mine := _holder(versions, side, file, lo):
-            named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
-            line = next(iter(places(_only(there, named), part)), line)
+        named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
+        line = next(iter(places(_only(there, named), part)), line)
+    theirs = _holder(versions, 1 - side, other, line) if line else None
+    if mine and (not line or (theirs and theirs.name != mine.name)):
+        code = [t for row in code_lines(text)[lo - 1 : hi] for t in row] if kind == "outcomes" else part
+        if to := _moved(versions, 1 - side, code, (other, mine.name)):
+            item["found"] = to
+            item["moved"] = to["function"]
+            return
+    if line:
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
 
 
@@ -121,6 +157,8 @@ def _mark_rule(versions: _Versions, rule: dict) -> None:
         rule["renamed"] = {"from": versions.old_names[file]}
     elif file in versions.new_names:
         rule["renamed"] = {"to": versions.new_names[file]}
+    if _version_only(versions, file):
+        rule["minor"] = "version"
     name = ident[1] if ident else ""
     old, new = _defined(versions, 0, file), _defined(versions, 1, file)
     # "Added" and "Removed" only when the name is missing on the other side.
@@ -131,9 +169,25 @@ def _mark_rule(versions: _Versions, rule: dict) -> None:
         rule["not_function"] = True
 
 
+def _version_only(versions: _Versions, file: str) -> bool:
+    """True when the file's changed lines differ in version numbers alone."""
+    sides = []
+    for side in (0, 1):
+        lines = versions.text(side, file).splitlines()
+        spans = sorted(versions.changed[side].get(file, []))
+        sides.append([lines[n - 1] for lo, hi in spans for n in range(lo, min(hi, len(lines)) + 1)])
+    old, new = sides
+    if not old or len(old) != len(new):
+        return False
+    return all(
+        a != b and _VERSION.search(a) and _VERSION.sub("", a) == _VERSION.sub("", b)
+        for a, b in zip(*sides, strict=True)
+    )
+
+
 def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> None:
     """Add to a checked report what the page needs from the two versions."""
-    versions = _Versions(repo, base, head, changes.renamed)
+    versions = _Versions(repo, base, head, changes.renamed, changes)
     for rule in report.get("rules") or []:
         _mark_rule(versions, rule)
         for before, kind, item in _items(rule):

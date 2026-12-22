@@ -327,7 +327,10 @@ def compare_conditions(old: list, new: list) -> tuple[list, list, list, list]:
 
 
 def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
-    """(same, changed, gone, new) outcomes; changed: the only gone and only new one of an operation."""
+    """(same, changed, gone, new) outcomes.
+
+    Changed: the only gone and only new one of an operation, or two of one operation about much the same thing.
+    """
     same, gone, added = pair_off(old, new, _outcome_key)
     gone_ops = Counter(_outcome_key(o)[0] for o in gone)
     added_ops = Counter(_outcome_key(o)[0] for o in added)
@@ -336,16 +339,26 @@ def compare_outcomes(old: list, new: list) -> tuple[list, list, list, list]:
     changed = [(o, news[_outcome_key(o)[0]]) for o in gone if _outcome_key(o)[0] in lone]
     gone = [o for o in gone if _outcome_key(o)[0] not in lone]
     added = [o for o in added if _outcome_key(o)[0] not in lone]
+    for old_one in list(gone):
+        operation, target = _outcome_key(old_one)
+        for new_one in added:
+            other, said = _outcome_key(new_one)
+            if other == operation and flows.half_shared(target, said):
+                changed.append((old_one, new_one))
+                gone.remove(old_one)
+                added.remove(new_one)
+                break
     return same, changed, gone, added
 
 
 def still_there(outcomes: list, others: list) -> tuple[list, list]:
     """(to report, standing): an outcome of one side whose lines the other side holds too stands.
 
-    Not one that takes the place of another of its operation: its lines may have been there, saying less.
+    Not when others, all the other side lists, has one of its operation: its lines may have been there,
+    saying less. Lines that moved stand whatever is listed.
     """
-    replaced = {_outcome_key(o)[0] for o in others if "found" not in o}
-    standing = [o for o in outcomes if "found" in o and _outcome_key(o)[0] not in replaced]
+    listed = {_outcome_key(o)[0] for o in others}
+    standing = [o for o in outcomes if "found" in o and ("moved" in o or _outcome_key(o)[0] not in listed)]
     return [o for o in outcomes if o not in standing], standing
 
 
@@ -403,10 +416,15 @@ def _cite_at(entry: Entry, item: dict, word: str) -> str:
 
 
 def _still(entry: Entry, item: dict, body: str, kind: str) -> str:
-    """A line listed on one side only that the other version of the file holds too."""
+    """A line listed on one side only that the other version holds too, where it was or elsewhere."""
     other = {"citation": item["found"]}
     old, new = (item, other) if kind == "gone" else (other, item)
     label = "Still there" if kind == "gone" else "Was there"
+    if name := item.get("moved"):
+        label = "Moved"
+        body = fill(
+            "moved.html", word="Moved to" if kind == "gone" else "Moved from", name=esc(name), body=body
+        )
     return row("same", label, body, _two_cites(entry, old, new, ("before", "now")))
 
 
@@ -429,7 +447,9 @@ def listed_now(rule: dict, entry: Entry) -> str:
     label = {"new": "New", "changed": "Now"}.get(rule["status"], "Now")
     check = entry.test
     conditions = [
-        row(
+        _still(entry, d, entry.condition(d, check=check), "new")
+        if "moved" in d
+        else row(
             "check" if check else "new",
             "Check" if check else label,
             entry.condition(d, check=check),
@@ -437,7 +457,12 @@ def listed_now(rule: dict, entry: Entry) -> str:
         )
         for d in rule.get("decisions") or []
     ]
-    outcomes = [row("new", "Does", prose(outcome_text(o)), entry.cite(o)) for o in rule.get("outcomes") or []]
+    outcomes = [
+        _still(entry, o, prose(outcome_text(o)), "new")
+        if "moved" in o
+        else row("new", "Does", prose(outcome_text(o)), entry.cite(o))
+        for o in rule.get("outcomes") or []
+    ]
     return _lists(
         [
             ("What the test checks" if check else "Conditions", conditions),
@@ -475,8 +500,8 @@ def differences(rule: dict, before: dict, entry: Entry) -> str:
             row("chg", "Changed", _was_now(body(a), body(b)), _two_cites(entry, a, b, ("was", "now")))
             for a, b in changed
         ]
-    gone_o, stood_gone = still_there(gone_o, new_o)
-    new_o, stood_new = still_there(new_o, gone_o)
+    gone_o, stood_gone = still_there(gone_o, rule.get("outcomes") or [])
+    new_o, stood_new = still_there(new_o, before.get("outcomes") or [])
     for items, stood, kind, label in ((gone_o, stood_gone, "gone", "Gone"), (new_o, stood_new, "new", "New")):
         diff += [row(kind, label, what(o), entry.cite(o)) for o in items]
         stands += [_still(entry, o, what(o), kind) for o in stood]
@@ -607,6 +632,8 @@ def area_count(rules: list[dict]) -> str:
 
 
 FLOW_SHOWN = 3
+# Above this many entries, the ones a reader rarely opens are one closed line per file.
+FOLD_ABOVE = 40
 SPLIT_ABOVE = 150
 INDEX_PAGE = "report.html"
 
@@ -619,6 +646,30 @@ def area_of(rule: dict) -> str:
 def folded(rule: dict) -> bool:
     """True when the explainer set the rule's behaviour field to unchanged (a changed function only)."""
     return rule["status"] == "changed" and rule.get("behaviour") == "unchanged"
+
+
+def minor_kind(rule: dict) -> str:
+    """What a large report folds an entry as: a fixture, a test, a version number; else nothing."""
+    file = rule_file(rule)
+    if "fixtures" in re.split(r"[\\/]", file)[:-1]:
+        return "fixture entry"
+    if is_test_area(file):
+        return "test entry"
+    return "version number" if rule.get("minor") == "version" else ""
+
+
+def fold_label(rules: list[dict]) -> tuple[str, str]:
+    """(name, count) of a file's closed line in the panel."""
+    if all(folded(r) for r in rules):
+        return "Behaviour unchanged", _plural(len(rules), "function")
+    kinds = Counter(minor_kind(r) or "other" for r in rules)
+    one = len(kinds) == 1 and "other" not in kinds
+    if not one:
+        return "Folded", f"{len(rules)} entries"
+    ((kind, n),) = kinds.items()
+    return "Folded", f"{n} {kind}" if n == 1 else f"{n} {kind[:-1]}ies" if kind.endswith(
+        "y"
+    ) else f"{n} {kind}s"
 
 
 def by_file(rules: list[dict]) -> dict[str, list[dict]]:
@@ -698,15 +749,6 @@ def gold_fact(what: str, citation: dict | None, repo: dict) -> str:
     return fill("gold_fact.html", what=what, at=at)
 
 
-def _reach_mark(outcome: dict, gone: list) -> str:
-    """ "Changed" when a gone outcome of the same operation is about much the same thing, else "New"."""
-    operation, target = _outcome_key(outcome)
-    alike = any(
-        _outcome_key(o)[0] == operation and flows.half_shared(target, _outcome_key(o)[1]) for o in gone
-    )
-    return "Changed" if alike else "New"
-
-
 def rule_facts(rule: dict, repo: dict) -> list[str]:
     """The panel lines of one function, from structured fields only."""
     before = rule.get("before") or {}
@@ -718,11 +760,10 @@ def rule_facts(rule: dict, repo: dict) -> list[str]:
         cited = [x["citation"] for x in (*conditions, *(before.get("outcomes") or [])) if x.get("citation")]
         what = "Code removed." if rule.get("not_function") else "Function removed."
         return [gold_fact(esc(what + had), cited[0] if cited else None, repo)]
-    _, changed, gone_o, added = compare_outcomes(before.get("outcomes") or [], rule.get("outcomes") or [])
+    old = before.get("outcomes") or []
+    _, changed, _, added = compare_outcomes(old, rule.get("outcomes") or [])
     facts = []
-    for mark, o in [("Changed", b) for _, b in changed] + [
-        (_reach_mark(o, gone_o), o) for o in still_there(added, gone_o)[0]
-    ]:
+    for mark, o in [("Changed", b) for _, b in changed] + [("New", o) for o in still_there(added, old)[0]]:
         if _outcome_key(o)[0] in _REACH_OPERATIONS:
             what = fill("gold_reach.html", mark=mark, text=prose(outcome_text(o)))
             facts.append(gold_fact(what, o.get("citation"), repo))
@@ -1074,8 +1115,13 @@ def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
     areas = ordered_areas(report.get("rules") or [])
     anchors = area_ids([name for name, _ in areas])
     taken = {*RESERVED_IDS, *anchors.values()}
+    large = len(report.get("rules") or []) > FOLD_ABOVE
+
+    def closed(rule: dict) -> bool:
+        return folded(rule) or bool(large and minor_kind(rule))
+
     for area, rules in areas:
-        groups = [r for r in rules if not folded(r)], [r for r in rules if folded(r)]
+        groups = [r for r in rules if not closed(r)], [r for r in rules if closed(r)]
         built = []
         for group in groups:
             mine = []
@@ -1097,7 +1143,7 @@ def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
                 views.append(view)
                 mine.append((n, view))
             built.append(mine)
-        files.append((area, area_count(rules), *built))
+        files.append((area, area_count(rules), fold_label(groups[1]) if groups[1] else None, *built))
     return views, files
 
 
@@ -1119,7 +1165,7 @@ def panel_nav(views: list[View], files: list, label: object, back: tuple[str, st
         items.append(fill("toc_extra.html", **{"class": "back", "href": esc(back[0]), "text": esc(back[1])}))
     items += [toc_link(n, view) for n, view in enumerate(views, 1) if view.kind != "entry"]
     names = file_labels([area for area, *_ in files])
-    for area, meta, shown, quiet in files:
+    for area, meta, fold, shown, quiet in files:
         short = names[area]
         hidden = area[: len(area) - len(short)]
         items.append(fill("toc_file.html", name=sr(hidden) + esc(short), meta=esc(meta)))
@@ -1128,7 +1174,8 @@ def panel_nav(views: list[View], files: list, label: object, back: tuple[str, st
             items.append(
                 fill(
                     "toc_fold.html",
-                    meta=esc(_plural(len(quiet), "function")),
+                    name=esc(fold[0]),
+                    meta=esc(fold[1]),
                     items="".join(toc_link(n, view) for n, view in quiet),
                 )
             )

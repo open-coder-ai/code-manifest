@@ -438,3 +438,189 @@ def test_the_package_takes_the_plugins_number():
     number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
     assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert number == "0.4.14"
+
+
+# 7, from the last three runs. A place where the change only inserts, and a run whose program is not written
+
+
+def test_an_old_line_can_be_cited_where_the_change_only_inserts(tmp_path, capsys):
+    before = "function arm(d) {\n  setTimeout(stop, d);\n}\n"
+    after = before.replace("  setTimeout", "  if (!fits(d)) return;\n  setTimeout")
+    base, head = commit_pair(tmp_path, {"a.js": before}, {"a.js": after})
+    was = {"operation": "start", "target": "a timer", "citation": citation("a.js", base, 2)}
+    body = rule("arm (a.js)", before={"explanation": {"text": "Did it."}, "outcomes": [was]})
+    assert save(tmp_path, draft(body), base, head) == 0
+    assert "not in or near" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("line", "target", "warned"),
+    [
+        ("    setTimeout(stop, delay)\n", "a timer", False),
+        ('    cmd.args(["-z", word])\n', "rg on a gzip file", False),
+        ("    subprocess.run([program, name])\n", "gzip or bzip2", False),
+        ('    subprocess.run(["git", "cat-file", name])\n', "the changed file", True),
+    ],
+)
+def test_the_program_warning_needs_a_program_written_in_the_lines(tmp_path, capsys, line, target, warned):
+    base, head = commit_pair(tmp_path, {"m.py": "def f():\n    pass\n"}, {"m.py": "def f():\n" + line})
+    done = {"operation": "run", "target": target, "citation": citation("m.py", head, 2, "f")}
+    save(tmp_path, draft(rule("f (m.py)", outcomes=[done])), base, head)
+    assert ("uses no word of the cited lines" in capsys.readouterr().err) is warned
+
+
+# Code moved into another function
+
+
+MOVED_BEFORE = """def dispatch(a):
+    if a.cmd == "launch":
+        start_run(a.repo, a.again)
+        print(launch_prompt(a.repo, a.range), end="")
+    elif a.cmd == "read":
+        if not is_folder(a.repo):
+            return 1
+"""
+MOVED_AFTER = """def dispatch(a):
+    if a.cmd == "launch":
+        return launch(a)
+    elif a.cmd == "read":
+        if not is_folder(a.repo):
+            return 1
+
+def launch(a):
+    start_run(a.repo, a.again)
+    print(launch_prompt(a.repo, a.range), end="")
+"""
+
+
+def moved_report(tmp_path):
+    base, head = commit_pair(tmp_path, {"m.py": MOVED_BEFORE}, {"m.py": MOVED_AFTER})
+
+    def printed(commit, line, name):
+        return {
+            "operation": "write",
+            "target": "the prompt",
+            "citation": citation("m.py", commit, line, name),
+        }
+
+    gone = rule(
+        "dispatch (m.py)",
+        before={"explanation": {"text": "Printed."}, "outcomes": [printed(base, 4, "dispatch")]},
+    )
+    added = rule("launch (m.py)", status="new", outcomes=[printed(head, 10, "launch")])
+    proposal = draft(gone, added)
+    proposal["flow"] = {
+        "trigger": "When launch runs.",
+        "before": [
+            {
+                "from": "dispatch",
+                "to": "start_run",
+                "text": "move the run aside",
+                "citation": citation("m.py", base, 3),
+            }
+        ],
+        "after": [
+            {
+                "from": "launch",
+                "to": "start_run",
+                "text": "move the run aside",
+                "citation": citation("m.py", head, 9),
+            }
+        ],
+    }
+    proposal["rules"][0]["decisions"] = []
+    proposal["rules"][0]["before"]["decisions"] = []
+    return base, head, saved(tmp_path, proposal, base, head)
+
+
+def test_code_moved_into_another_function_is_not_gone_and_new(tmp_path):
+    _, _, report = moved_report(tmp_path)
+    page = page_of(report)
+    rows = " ".join(li.get_text(" ", strip=True) for li in page.select("section.entry .rows > li"))
+    assert "Moved to launch" in rows and "Moved from dispatch" in rows and "Gone" not in rows
+    assert "the prompt" not in front(report)
+    marks = [m.get_text(strip=True) for m in page.select("section.flow ol .rk2")]
+    assert marks == ["Moved", "Moved"]
+
+
+def test_a_condition_of_another_branch_is_not_listed_for_the_steps(tmp_path):
+    base, head = commit_pair(tmp_path, {"m.py": MOVED_BEFORE}, {"m.py": MOVED_BEFORE + "\nX = 1\n"})
+    other = decision(citation("m.py", base, 6, "dispatch"), "if not is_folder(a.repo):")
+    body = rule("dispatch (m.py)", before={"explanation": {"text": "Did."}, "decisions": [other]})
+    proposal = draft(body)
+    step = {
+        "from": "dispatch",
+        "to": "start_run",
+        "text": "move the run aside",
+        "citation": citation("m.py", base, 3),
+    }
+    proposal["flow"] = {"trigger": "When launch runs.", "before": [step], "after": []}
+    report = saved(tmp_path, proposal, base, head)
+    assert "is_folder" not in json.dumps(report.get("flow_notes", {}))
+
+
+def test_a_line_that_only_gained_a_comma_is_not_gone(tmp_path):
+    before = '{\n  "dropped": "The diagram was left out."\n}\n'
+    after = '{\n  "dropped": "The diagram was left out.",\n  "more": "x"\n}\n'
+    base, head = commit_pair(tmp_path, {"m.json": before}, {"m.json": after})
+    was = {"operation": "show", "target": "the message", "citation": citation("m.json", base, 2)}
+    body = rule("line 2 (m.json)", before={"explanation": {"text": "Had it."}, "outcomes": [was]})
+    body["outcomes"] = [{"operation": "add", "target": "a message", "citation": citation("m.json", head, 3)}]
+    report = saved(tmp_path, draft(body), base, head)
+    assert "Gone" not in [chip for chip, _ in chips(report)]
+
+
+# Large changes fold what a reader rarely opens
+
+
+def test_a_large_change_folds_tests_fixtures_and_version_numbers(tmp_path):
+    number = '{\n  "version": "1.2.3"\n}\n'
+    files = {"a.py": "def f():\n    return 1\n", "tests/test_a.py": "def test_f():\n    return 1\n"}
+    files |= {"tests/fixtures/x.json": '{\n  "a": 1\n}\n', "plugin.json": number}
+    after = {name: text.replace("1", "2") for name, text in files.items()} | {
+        "plugin.json": number.replace("3", "4")
+    }
+    base, head = commit_pair(tmp_path, files, after)
+    names = ["f (a.py)", "test_f (tests/test_a.py)", "line 2 (tests/fixtures/x.json)", "line 2 (plugin.json)"]
+    rules = [rule(name) for name in names] + [rule(f"g{n} (a.py)") for n in range(40)]
+    report = saved(tmp_path, draft(*rules), base, head)
+    folds = [d.get_text(" ", strip=True) for d in page_of(report).select("details.fold summary")]
+    assert sorted(set(folds)) == ["Folded 1 fixture entry", "Folded 1 test entry", "Folded 1 version number"]
+
+
+def test_outcomes_about_much_the_same_thing_are_one_changed_row(tmp_path):
+    before = "def f(d):\n    idle(d)\n"
+    after = "def f(d):\n    if fits(d):\n        idle(d)\n        stage(d)\n"
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+
+    def done(target, commit, line):
+        return {"operation": "set", "target": target, "citation": citation("m.py", commit, line, "f")}
+
+    body = rule(
+        "f (m.py)",
+        outcomes=[done("the idle timer for a fitting limit only", head, 3), done("a stage clock", head, 4)],
+        before={
+            "explanation": {"text": "Did."},
+            "outcomes": [done("the idle timer with any limit", base, 2)],
+        },
+    )
+    found = [chip for chip, _ in chips(saved(tmp_path, draft(body), base, head))]
+    assert sorted(found) == ["Changed", "New"]
+
+
+def test_no_hint_when_the_conditions_of_the_same_lines_differ(tmp_path, capsys):
+    base, head = commit_pair(tmp_path, {"m.py": WORK}, {"m.py": WORK + "\nX = 1\n"})
+    proposal = draft(rule("run (m.py)"))
+    after = steps(head, ("drop", "drop the count", 2))
+    after[0]["when"] = "the count fits"
+    proposal["flow"] = {"trigger": "t", "before": steps(base, ("drop", "drop the count", 2)), "after": after}
+    save(tmp_path, proposal, base, head)
+    assert "in other words" not in capsys.readouterr().err
+
+
+def test_a_step_said_the_same_from_another_function_has_moved():
+    from code_manifest.flow import marks
+
+    old = [{"from": "dispatch", "to": "start_run", "text": "move the run aside"}]
+    new = [{"from": "launch", "to": "start_run", "text": "move the run aside"}]
+    assert marks(old, new, ([("start_run", "(", "a")], [("start_run", "(", "key")])) == (["Moved"], ["Moved"])
