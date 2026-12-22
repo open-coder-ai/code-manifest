@@ -599,6 +599,14 @@
      },
      "description": "Set by save only: the local names the condition uses, with the calls that gave them."
     },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
+    },
+    "held": {
+     "type": "boolean",
+     "description": "Set by save only: in a settings file, the block of the line that was found is unchanged."
+    },
     "moved": {
      "type": "string",
      "description": "Set by save only: the definition the same lines moved to, or came from."
@@ -627,6 +635,14 @@
     "found": {
      "$ref": "#/$defs/citation",
      "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
+    },
+    "held": {
+     "type": "boolean",
+     "description": "Set by save only: in a settings file, the block of the line that was found is unchanged."
     },
     "moved": {
      "type": "string",
@@ -730,6 +746,22 @@
       }
      },
      "additionalProperties": false
+    },
+    "settings": {
+     "type": "array",
+     "description": "Set by save only: changed lines of the entry that set a key of data/settings.json.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {"enum": ["rights", "setting"]},
+       "group": {"type": "integer", "minimum": 0, "description": "Its key's place in data/settings.json."},
+       "was": {"type": "string"},
+       "now": {"type": "string"},
+       "citation": {"$ref": "#/$defs/citation"}
+      },
+      "required": ["kind", "citation"],
+      "additionalProperties": false
+     }
     },
     "not_function": {
      "type": "boolean",

@@ -158,9 +158,15 @@ def _holds(new: dict, old: dict) -> bool:
 
 
 def _one_change(old: dict, new: dict) -> bool:
-    """True when the two may be one row. Two checks that both stand in both versions are not one change."""
-    if old.get("found") and (new.get("found") or not _holds(new, old)):
-        return False
+    """True when the two may be one row.
+
+    A condition the other version also holds was not rewritten, unless it is a part of the other one and the
+    diff touched it: then the check gained or lost a part.
+    """
+    for one, other in ((old, new), (new, old)):
+        kept = one.get("replaced") is False or old.get("replaced") is False
+        if "found" in one and (not _holds(other, one) or kept):
+            return False
     was, now = old.get("condition") or "", new.get("condition") or ""
     return rewritten(was, now) or rewritten(was, _expanded(now, new.get("aliases") or {}, was))
 

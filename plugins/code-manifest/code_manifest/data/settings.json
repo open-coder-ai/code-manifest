@@ -1,0 +1,14 @@
+{
+ "files": ["*.yml", "*.yaml", "*.toml", "*.ini", "*.cfg", "*.conf", "*.env", "*.properties", "*.tf", "Dockerfile", "Dockerfile.*", "*.Dockerfile", "*.dockerfile"],
+ "prose": ["*.md", "*.markdown"],
+ "blocks": ["yaml", "dockerfile", "markdown"],
+ "job_files": [".github/workflows/*"],
+ "keys": [
+  {"kind": "rights", "keys": ["permissions", "id-token", "roles", "privileged", "runAsUser", "secrets"]},
+  {"kind": "setting", "keys": ["cancel-in-progress"]},
+  {"kind": "setting", "keys": ["on", "pull_request_target", "triggers"]},
+  {"kind": "setting", "keys": ["ports", "hosts", "network"]},
+  {"kind": "setting", "keys": ["image", "uses", "version"]}
+ ],
+ "lines": 3
+}

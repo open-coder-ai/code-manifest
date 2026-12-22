@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 
 from .changes import Changes
-from .defs import Definition, definitions
+from .defs import Definition, definitions, language_of
 from .ids import norm_file, read_source
 from .impact import entry_identity
 from .pairing import code_lines, expression, local_names, places, still_at, substantial
+from .settings import BLOCKS, LINES, bare, is_settings, list_item, proves_little, ranked_key
 
 # Fields only save writes; a draft that holds one loses it.
-_ITEM_FIELDS = ("found", "aliases", "moved")
-_RULE_FIELDS = ("renamed", "not_function", "minor")
+_ITEM_FIELDS = ("found", "aliases", "moved", "held", "replaced")
+_RULE_FIELDS = ("renamed", "not_function", "minor", "settings")
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 # A line that gives a value to one of NAMES: an assignment, or one step up or down.
 _SETS = (
@@ -52,8 +54,11 @@ class _Versions:
         self.texts: dict = {}
         self.held: dict = {}
         self.tokens: dict = {}
+        self.swaps: dict = {}
+        self.written: dict = {}
         # By side, the changed lines of every file: removed ones at base, added ones at head.
         self.changed: tuple[dict, dict] = ({}, {})
+        self.regions = {(r["file"], r["name"]): r for r in changes.regions}
         for file, sides in [*changes.python.items(), *((r["file"], r) for r in changes.regions)]:
             for side, name in enumerate(("old", "new")):
                 self.changed[side].setdefault(file, []).extend(sides[name])
@@ -67,6 +72,15 @@ class _Versions:
         if (side, file) not in self.texts:
             self.texts[side, file] = read_source(self.repo, self.commits[side], file) or ""
         return self.texts[side, file]
+
+
+def _replaced(versions: _Versions, file: str, lo: int, hi: int) -> bool:
+    """True when new lines stand where some of the old lines lo to hi stood: what they did may still be done."""
+    if file not in versions.swaps:
+        lines = [versions.text(side, versions.path(file, side)).splitlines() for side in (0, 1)]
+        found = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+        versions.swaps[file] = [(i1 + 1, i2) for tag, i1, i2, _, _ in found if tag == "replace"]
+    return any(first <= hi and last >= lo for first, last in versions.swaps[file])
 
 
 def _holding(versions: _Versions, side: int, part: list[str], loose: bool) -> dict[tuple, list[int]]:
@@ -202,6 +216,103 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
             return
     if line:
         item["found"] = {"file": other, "start_line": line, "commit": versions.commits[1 - side]}
+        if proves_little(file) and all(
+            _unchanged(versions, s, name, first, first + hi - lo)
+            for s, name, first in ((side, file, lo), (1 - side, other, line))
+        ):
+            item["held"] = True
+
+
+def _unchanged(versions: _Versions, side: int, file: str, lo: int, hi: int) -> bool:
+    """True when no line of the blocks that hold lines lo to hi changed; False where blocks cannot be read.
+
+    A list item is a block of its own: a step is not changed by the step next to it.
+    """
+    if language_of(file) not in BLOCKS:
+        return False
+    text = versions.text(side, file).splitlines()
+    spans = [(lo, hi)]
+    for n in range(lo, hi + 1):
+        if language_of(file) == "yaml" and (item := list_item(text, n)):
+            spans.append(item)
+        elif holder := _holder(versions, side, file, n):
+            spans.append((holder.line, holder.end))
+    changed = versions.changed[side].get(file, ())
+    return not any(start <= last and end >= first for first, last in spans for start, end in changed)
+
+
+def _changed_keys(versions: _Versions, side: int, file: str, region: dict) -> list[tuple]:
+    """(rank, kind, key, value, line number, line) of each listed key a region changed on one side.
+
+    A line the file's changed lines of the other side also hold only changed its place or indent.
+    """
+    lines = [versions.text(s, file).splitlines() for s in (0, 1)]
+    elsewhere = {
+        bare(lines[1 - side][n - 1])
+        for lo, hi in versions.changed[1 - side].get(file, ())
+        for n in range(lo, min(hi, len(lines[1 - side])) + 1)
+    }
+    return [
+        (*found, n, bare(lines[side][n - 1]).removeprefix("- "))
+        for lo, hi in region[("old", "new")[side]]
+        for n in range(lo, min(hi, len(lines[side])) + 1)
+        if bare(lines[side][n - 1]) not in elsewhere and (found := ranked_key(lines[side], n))
+    ]
+
+
+def _settings(versions: _Versions, file: str, name: str, version_only: bool) -> list[dict]:
+    """The changed lines of an entry's region that set a listed key, the highest ranked first."""
+    region = versions.regions.get((file, name))
+    if not region or not is_settings(file):
+        return []
+    old, new = (
+        [f for f in _changed_keys(versions, side, file, region) if not (version_only and f[2] == "version")]
+        for side in (0, 1)
+    )
+    found = []
+    for rank, kind, key, value, n, line in new:
+        was = next((o for o in old if o[2] == key and key and o[3] and value), None)
+        item = {"kind": kind, "group": rank, "now": line, "citation": _cite_line(versions, 1, file, n)}
+        if was:
+            old.remove(was)
+            item["was"] = was[5]
+        found.append((rank, item))
+    found += [
+        (o[0], {"kind": o[1], "group": o[0], "was": o[5], "citation": _cite_line(versions, 0, file, o[4])})
+        for o in old
+    ]
+    return [item for _, item in sorted(found, key=lambda f: f[0])[:LINES]]
+
+
+def _cite_line(versions: _Versions, side: int, file: str, line: int) -> dict:
+    """A citation of one line at one side."""
+    return {"file": file, "start_line": line, "commit": versions.commits[side]}
+
+
+def _rewritten(versions: _Versions, file: str, lo: int, hi: int) -> bool:
+    """True when the diff added or edited any of the new lines lo to hi, an indent too."""
+    if file not in versions.written:
+        lines = [versions.text(side, versions.path(file, side)).splitlines() for side in (0, 1)]
+        found = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+        versions.written[file] = [(j1 + 1, j2) for tag, _, _, j1, j2 in found if tag in ("replace", "insert")]
+    return any(first <= hi and last >= lo for first, last in versions.written[file])
+
+
+def _mark_replaced(versions: _Versions, before: bool, item: dict) -> None:
+    """Say whether the diff touched a line.
+
+    Of an old one: new lines stand where it stood. Of a new one the old version also holds: the diff wrote
+    it. A "no" is kept only for a line that was also found.
+    """
+    if c := item.get("citation"):
+        lo, file = c["start_line"], norm_file(c["file"])
+        hi = c.get("end_line", lo)
+        if before:
+            swapped = _replaced(versions, file, lo, hi)
+            if swapped or "found" in item:
+                item["replaced"] = swapped
+        elif "found" in item:
+            item["replaced"] = _rewritten(versions, file, lo, hi)
 
 
 def _only(lines: list[list[str]], held: list[Definition]) -> list[list[str]]:
@@ -249,6 +360,8 @@ def _mark_rule(versions: _Versions, rule: dict) -> None:
     if _version_only(versions, file):
         rule["minor"] = "version"
     name = ident[1] if ident else ""
+    if found := _settings(versions, file, name, rule.get("minor") == "version"):
+        rule["settings"] = found
     old, new = _defined(versions, 0, file), _defined(versions, 1, file)
     # "Added" and "Removed" only when the name is missing on the other side.
     if rule.get("status") in ("new", "missing") and name in old and name in new:
@@ -281,3 +394,4 @@ def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> Non
         _mark_rule(versions, rule)
         for before, kind, item in _items(rule):
             _mark_item(versions, before, kind, item)
+            _mark_replaced(versions, before, item)

@@ -296,8 +296,11 @@ def _has_function(text: str, file: str, name: str) -> bool:
     return _named(name, text)
 
 
-def _step_code(step: dict, repo: str) -> tuple[str, ...]:
-    """The code a step cites, as tokens: the lines that call its target, or all of them."""
+def _step_code(step: dict, repo: str, loose: bool = True) -> tuple[str, ...]:
+    """The code a step cites, as tokens: the lines that call its target, or all of them.
+
+    Loose drops what closes a line, to compare lines; a call is read with its brackets.
+    """
     c = step["citation"]
     lines = (read_source(repo, c.get("commit"), c["file"]) or "").splitlines()
     span = _lines_of(c, lines)
@@ -306,12 +309,12 @@ def _step_code(step: dict, repo: str) -> tuple[str, ...]:
     cited = lines[span[0] - 1 : span[1]]
     if step["to"] not in _FLOW["outside_lanes"]:
         cited = [line for line in cited if _named(step["to"], line)] or cited
-    return tuple(t for line in code_lines("\n".join(cited), loose=True) for t in line)
+    return tuple(t for line in code_lines("\n".join(cited), loose=loose) for t in line)
 
 
-def step_codes(flow: dict, repo: str) -> tuple[list, list]:
+def step_codes(flow: dict, repo: str, loose: bool = True) -> tuple[list, list]:
     """Both sides' step codes."""
-    return tuple([_step_code(step, repo) for step in flow[side]] for side in ("before", "after"))
+    return tuple([_step_code(step, repo, loose) for step in flow[side]] for side in ("before", "after"))
 
 
 def _still_held(step: dict, code: tuple[str, ...], repo: str, head: str) -> bool:
@@ -332,7 +335,7 @@ def flow_marks(flow: dict, repo: str, head: str) -> tuple[list[str], list[str]]:
     stays = frozenset(
         i for i, step in enumerate(flow["before"]) if _still_held(step, cited[0][i], repo, head)
     )
-    return marks(flow["before"], flow["after"], cited, stays)
+    return marks(flow["before"], flow["after"], cited, stays, step_codes(flow, repo, loose=False))
 
 
 def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Changes) -> dict[str, list[int]]:
