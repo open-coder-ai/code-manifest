@@ -261,6 +261,15 @@ def test_the_repository_holds_no_old_number_in_a_command():
     assert set(re.findall(r"skill-version (\d+\.\d+\.\d+)", found)) == {__version__}
 
 
+def test_every_two_versions_file_is_listed_and_names_only_this_version():
+    """A version bump changes each of them; one that is forgotten, or not listed here, turns this red."""
+    found = {path.relative_to(PLUGIN).as_posix() for path in PLUGIN.rglob("*two-versions.md")}
+    assert found == set(TWO_VERSIONS)
+    for name in TWO_VERSIONS:
+        text = (PLUGIN / name).read_text(encoding="utf-8")
+        assert set(re.findall(r"\d+\.\d+\.\d+", text)) == {__version__}, name
+
+
 def test_every_skill_file_gives_a_too_old_command_the_same_words():
     texts = [(PLUGIN / name).read_text(encoding="utf-8") for name in TWO_VERSIONS]
     blocks = {re.search(r"```text\n(.*?)```", text, re.DOTALL).group(1) for text in texts}
