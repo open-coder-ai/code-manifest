@@ -6,7 +6,8 @@
  "run": {
   "id": "9c41e2a..f02b7d1",
   "base": "9c41e2a",
-  "head": "f02b7d1"
+  "head": "f02b7d1",
+  "version": "0.4.22"
  },
  "repo": {
   "url_template": "https://github.example/ledgerlite/ledgerlite/blob/{commit}/{file}#{lines}"

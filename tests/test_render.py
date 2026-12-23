@@ -53,13 +53,20 @@ def soup_of(html: str) -> BeautifulSoup:
 
 def test_version():
     """Version."""
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.4.22"
+
+
+def masked(page: str) -> str:
+    """The page with the foot's version line blanked, so a release does not redraw the sample page."""
+    line = r"<div>Made by Code manifest [^<]*</div>"
+    assert len(re.findall(line, page)) == 1
+    return re.sub(line, "<div>Made by Code manifest</div>", page)
 
 
 def test_fixture_matches_schema_and_the_sample_page():
     """The fixture is valid and the sample page in ui/ is exactly what the renderer makes from it."""
     jsonschema.validate(load(), SCHEMA)
-    assert render(load()) == (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+    assert masked(render(load())) == masked((ROOT / "ui" / "index.html").read_text(encoding="utf-8"))
 
 
 def test_sample_page_says_what_the_change_does_without_a_verdict():
@@ -591,7 +598,7 @@ def test_sample_page_with_one_skipped_file():
     )
     assert golden.count(after) == 1
     html = render(report)
-    assert html == golden.replace(after, skipped + after)
+    assert masked(html) == masked(golden.replace(after, skipped + after))
     assert not soup_of(html).select_one(".gap").find_parent("details")
 
 

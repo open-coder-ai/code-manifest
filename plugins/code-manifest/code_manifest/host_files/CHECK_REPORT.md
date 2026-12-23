@@ -13,7 +13,11 @@ The checker reads the report, the diff and the code; give it no conversation, ta
 
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range RANGE` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO`. It prints the checker's whole prompt, or one line that says why
+2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. If the command refuses `--skill-version` or
+   does not know `check`, the `code-manifest` on the PATH is 0.4.21 or older: stop, and show the person this one
+   line: `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`. Never run it
+   yourself. If it prints a line that the command and the skill differ, show the person that line and go on.
+   It prints the checker's whole prompt, or one line that says why
    there is no check: no saved report, or one of another range or of commits the range no longer names. Then
    tell the person that line, offer to make a new report, and stop. It keeps the report as it is now.
 3. Start exactly one fresh checker with the current host's delegation feature, and give it the whole output as

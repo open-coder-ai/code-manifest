@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from . import __version__
 from . import flow as flows
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
@@ -1570,6 +1571,16 @@ def usage_text(run: dict) -> str:
     return said + (f" (explainer, {use['turns']} turns)" if use.get("turns", 1) > 1 else "")
 
 
+def version_text(run: dict) -> str:
+    """The footer line that names the version that saved the report, and the one drawing it if another."""
+    made = run.get("version")
+    if not made:
+        return say("foot_no_version")
+    if made == __version__:
+        return say("foot_version", version=made)
+    return say("foot_drawn", version=made, drawn=__version__)
+
+
 def folders_text(compared: dict) -> str:
     """The footer line of a folder comparison: how many files were read and left out."""
     read, left = compared.get("read") or {}, compared.get("left_out") or {}
@@ -1644,6 +1655,7 @@ def render_one(
         lines.append(esc(say("foot_copied", same=copied.get("same"), of=copied.get("of"))))
     if compared := (report.get("run") or {}).get("folders"):
         lines.append(esc(folders_text(compared)))
+    lines.append(esc(version_text(report.get("run") or {})))
     foot = fill("foot.html", lines="".join(fill("foot_line.html", text=x) for x in lines))
     link = page.get("header_link")
     header_link, back = "", None

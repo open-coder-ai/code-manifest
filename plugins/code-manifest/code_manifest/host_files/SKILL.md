@@ -21,7 +21,12 @@ gives no verdict and does not claim to catch every change.
    in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
    `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
    If `launch` prints no prompt, tell the person why and stop.
-2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
+2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE --skill-version 0.4.22`,
+   and give `--skill-version 0.4.22` to every later `launch` too. If the command refuses `--skill-version`, the
+   `code-manifest` on the PATH is 0.4.21 or older: stop, and show the person this one line:
+   `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`. Never run it
+   yourself. If it prints a line that the command and the skill differ, show the person that line and go on.
+   It refuses a repository
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
    from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
    start `code-manifest:` are notes for you, not part of the prompt. If it reports a failed move, tell the

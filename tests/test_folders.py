@@ -13,7 +13,7 @@ import pytest
 from git_path_case import FILES, outputs
 from test_floor import AFTER, BEFORE, git
 
-from code_manifest import cli, folders
+from code_manifest import __version__, cli, folders
 from code_manifest.ids import Store, resolve
 from code_manifest.ids import git as ids_git
 
@@ -529,6 +529,10 @@ def test_a_store_id_or_a_folder_path_in_the_text_is_refused(both, capsys):
 def test_the_git_path_gives_the_same_bytes_as_before(tmp_path):
     """changed, diff, report.json and save's warnings, against what 0.4.10 gave for the same repository."""
     for name, data in outputs(PLUGIN, tmp_path).items():
+        if name == "report.json":  # the version that saved it is newer than the golden file, and changes
+            added = f',\n  "version": "{__version__}"'.encode()
+            assert data.count(added) == 1
+            data = data.replace(added, b"")
         assert data == (GOLDEN / name).read_bytes(), name
     assert sorted(p.name for p in GOLDEN.iterdir()) == sorted(FILES)
 

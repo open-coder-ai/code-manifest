@@ -39,6 +39,7 @@ what it must to stay safe.
 | Page | `sections[]` | In order: `functions` (the rules, grouped by file), `table` (rows of rich text, for example what the change can now reach), `text`. |
 | | `run.skipped` | Optional list of objects with `file` and `reason`. The floor records excluded files when saving. They appear under **Not explained** on the main report page. |
 | | `run.usage` | The explainer's `total_tokens`, `tool_uses`, `duration_ms`, `cost_usd`, written by `code-manifest usage`, each call added to the last, with `turns`; the sum is kept in the run folder (`usage.json`), so a later `save` keeps it; absent means unmeasured. |
+| | `run.version` | Set by `save`: the version of Code manifest that saved the report; a draft's value is dropped. The foot of every page names it. |
 | | `run.folders` | Set by `save` for two compared folders: the shown names (`before`, `after`), the files `read` and what was `left_out`. `run.base` and `run.head` are then ids of the comparison's own store, not revisions of yours; `run.id` shows the names, and no citation has a link. |
 | | `run.copied` | Set by `save`: `same` of `of` distinct long texts that an earlier report of this change also holds. A footer line says so, outside every fold, so it shows with **Start here** and every other view. |
 | | `rail[]`, `footer[]`, `page`, `run` | Folded panels of blocks (`p`, `facts`) on **Start here**, footer lines, page title and header, the range. |

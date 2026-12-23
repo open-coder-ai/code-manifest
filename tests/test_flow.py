@@ -8,7 +8,7 @@ import pytest
 from bs4 import BeautifulSoup
 from flow_cases import CASES, baseline_report, build, flow_of
 from test_large import big
-from test_render import EVIL, ROOT, load
+from test_render import EVIL, ROOT, load, masked
 
 from code_manifest import flow as flows
 from code_manifest.cite import check_flow, flow_notes
@@ -379,7 +379,7 @@ def test_a_draft_cannot_claim_a_flow_was_left_out(sleeper):
 
 def test_without_flow_the_page_is_unchanged():
     """ui/index.html was rendered before flows existed."""
-    assert render(load()) == (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+    assert masked(render(load())) == masked((ROOT / "ui" / "index.html").read_text(encoding="utf-8"))
     assert render({**load(), "flow_omitted": False}) == render(load())
 
 
