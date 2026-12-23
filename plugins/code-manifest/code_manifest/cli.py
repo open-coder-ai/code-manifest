@@ -617,12 +617,21 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def _say_skew(skill: tuple[int, ...] | None) -> None:
-    """One line when the skill and this command are two versions; nothing when they are one."""
+def _own_path() -> str:
+    """Where this command lies, as a person would find it."""
+    path = Path(os.path.abspath(sys.argv[0]))
+    if path.name == "run_floor.py":  # started by a launcher in the plugin's bin folder
+        return str(path.with_name("code-manifest"))
+    exe = Path(f"{path}.exe")  # pip's command on Windows drops the ending from its own name
+    return str(exe if exe.is_file() else path)
+
+
+def _two_versions(skill: tuple[int, ...] | None) -> str | None:
+    """The alert when the skill and this command are two versions; None when they are one."""
     if skill is None or skill == _numbers(__version__):
-        return
-    key = "skill_older" if skill > _numbers(__version__) else "skill_newer"
-    print(say(key, have=__version__, skill=".".join(map(str, skill))), file=sys.stderr)
+        return None
+    key = "version_older" if skill > _numbers(__version__) else "version_newer"
+    return say(key, have=__version__, skill=".".join(map(str, skill)), path=_own_path())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -665,6 +674,11 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--undo", action="store_true", help="put back the report from before the check")
     for name in ("launch", "check"):  # the commands a skill starts with
         sub.choices[name].add_argument("--skill-version", type=_numbers, help="the version of the skill")
+        sub.choices[name].add_argument(
+            "--other-version-ok",
+            action="store_true",
+            help="run although the skill is another version; only after the person said so",
+        )
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -801,7 +815,11 @@ def _inspect(a: argparse.Namespace) -> int:
 
 
 def _dispatch(a: argparse.Namespace) -> int:
-    _say_skew(getattr(a, "skill_version", None))
+    # Before anything is read or written: the person decides whether this version runs.
+    alert = _two_versions(getattr(a, "skill_version", None))
+    if alert and not a.other_version_ok:
+        print(alert, file=sys.stderr)
+        return 1
     if a.cmd in ("changed", "diff"):
         return _inspect(a)
     elif a.cmd == "source":

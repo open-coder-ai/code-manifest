@@ -26,6 +26,7 @@ SKILLS = [
     "code_manifest/host_files/SKILL.md",
     "code_manifest/host_files/CHECK_REPORT.md",
 ]
+REMOVE = "python -m pip uninstall code-manifest"
 UPGRADE = 'python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"'
 
 
@@ -59,7 +60,8 @@ def test_every_skill_file_names_this_version(name):
     command = re.search(rf"`(code-manifest {first} --repo REPO[^`]*)`", text).group(1)
     assert f"--skill-version {__version__}" in command
     said = " ".join(text.split())
-    assert UPGRADE in said and "Never run it yourself" in said
+    assert UPGRADE in said and REMOVE in said and "Never install or remove anything yourself" in said
+    assert "older than " + __version__ in said and "wait" in said and "--other-version-ok" in said
 
 
 # The page
@@ -109,62 +111,21 @@ def test_drawing_again_keeps_the_version_that_saved(tmp_path):
     assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["run"]["version"] == "0.4.1"
 
 
-# An older or newer command
+# Two versions
 
 
 @pytest.fixture
-def repo(tmp_path):
-    base, head = commit_pair(tmp_path, {"a.js": "one();\n"}, {"a.js": "two();\n"})
-    return tmp_path, f"{base}..{head}"
+def repo(tmp_path_factory):
+    path = tmp_path_factory.mktemp("project")
+    base, head = commit_pair(path, {"a.js": "one();\n"}, {"a.js": "two();\n"})
+    return path, f"{base}..{head}"
 
 
-def launch(path, range_, *extra):
-    return cli.main(["launch", "--repo", str(path), "--range", range_, *extra])
-
-
-def test_the_same_version_says_nothing_more(repo, capsys):
-    path, range_ = repo
-    assert launch(path, range_) == 0
-    plain = capsys.readouterr()
-    assert launch(path, range_, "--again", "--skill-version", __version__) == 0
-    given = capsys.readouterr()
-    assert given.out == plain.out
-    assert "skill" not in given.err and "upgrade" not in given.err
-
-
-@pytest.mark.parametrize(
-    ("skill", "advice"), [("99.0.0", UPGRADE), ("0.4.1", "update the plugin")], ids=["older", "newer"]
-)
-def test_another_version_is_said_in_one_line(repo, capsys, skill, advice):
-    path, range_ = repo
-    assert launch(path, range_, "--skill-version", skill) == 0
-    out = capsys.readouterr()
-    lines = [x for x in out.err.splitlines() if skill in x]
-    assert len(lines) == 1 and lines[0].startswith("code-manifest: ")
-    assert __version__ in lines[0] and advice in lines[0]
-    assert skill not in out.out
-
-
-def test_check_says_it_too(tmp_path, capsys):
-    assert cli.main(["check", "--repo", str(tmp_path), "--skill-version", "99.0.0"]) == 1
-    assert UPGRADE in capsys.readouterr().err
-
-
-def older_command(folder):
-    """A `code-manifest` of 0.4.21 or before, as pip left it: its `launch` knows no version."""
+def command_on_path(folder, body):
+    """A `code-manifest` in folder that runs the Python body, for Linux and Windows."""
     folder.mkdir()
-    program = folder / "old.py"
-    program.write_text(
-        "import argparse\n"
-        "ap = argparse.ArgumentParser(prog='code-manifest')\n"
-        "sub = ap.add_subparsers(dest='cmd', required=True)\n"
-        "p = sub.add_parser('launch')\n"
-        "p.add_argument('--repo', required=True)\n"
-        "p.add_argument('--range', required=True)\n"
-        "ap.parse_args()\n"
-        "print('the old prompt')\n",
-        encoding="utf-8",
-    )
+    program = folder / "installed.py"
+    program.write_text(body, encoding="utf-8")
     if os.name == "nt":
         shim = f'@"{sys.executable}" "{program}" %*\r\n'
         (folder / "code-manifest.cmd").write_bytes(shim.encode("utf-8"))
@@ -174,23 +135,94 @@ def older_command(folder):
         shim.chmod(0o755)
 
 
-def test_an_older_command_first_on_the_path_is_stopped_by_the_skills_own_line(repo, tmp_path_factory):
-    path, range_ = repo
-    old = tmp_path_factory.mktemp("installed") / "scripts"
-    older_command(old)
-    search = os.pathsep.join([str(old), str(PLUGIN / "bin"), os.environ["PATH"]])
-    text = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
-    command = re.search(r"`(code-manifest launch --repo REPO[^`]*)`", text).group(1)
-    words = [{"REPO": str(path), "RANGE": range_}.get(w, w) for w in command.split()]
-    words[0] = shutil.which(words[0], path=search)
-    assert os.path.dirname(words[0]) == str(old)
-    done = subprocess.run(
-        words, capture_output=True, text=True, env={**os.environ, "PATH": search}, check=False
+def of_version(number):
+    """This floor, saying it is another version."""
+    return (
+        f"import sys\nsys.path.insert(0, {str(PLUGIN)!r})\nimport code_manifest\n"
+        f"code_manifest.__version__ = {number!r}\n"
+        "from code_manifest.cli import main\nraise SystemExit(main())\n"
     )
+
+
+# A `code-manifest` of 0.4.21 or before, as pip left it: its `launch` knows no version.
+TOO_OLD = (
+    "import argparse\n"
+    "ap = argparse.ArgumentParser(prog='code-manifest')\n"
+    "p = ap.add_subparsers(dest='cmd', required=True).add_parser('launch')\n"
+    "p.add_argument('--repo', required=True)\n"
+    "p.add_argument('--range', required=True)\n"
+    "ap.parse_args()\n"
+    "print('the old prompt')\n"
+)
+
+
+def skill_command():
+    """The first command of the skill, as its text has it."""
+    text = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
+    return re.search(r"`(code-manifest launch --repo REPO[^`]*)`", text).group(1)
+
+
+def follow(repo, installed, *extra):
+    """Run the skill's command with the installed folder first on the PATH, before the plugin's own."""
+    path, range_ = repo
+    search = os.pathsep.join([str(installed), str(PLUGIN / "bin"), os.environ["PATH"]])
+    words = [{"REPO": str(path), "RANGE": range_}.get(w, w) for w in skill_command().split()]
+    words[0] = shutil.which(words[0], path=search)
+    assert os.path.dirname(words[0]) == str(installed)
+    env = {**os.environ, "PATH": search}
+    return subprocess.run([*words, *extra], capture_output=True, encoding="utf-8", env=env, check=False)
+
+
+@pytest.mark.parametrize(
+    ("number", "advice"),
+    [("0.4.1", [UPGRADE, REMOVE]), ("99.0.0", ["Update the plugin", "marketplace upgrade", "setup"])],
+    ids=["older first on the PATH", "newer first on the PATH"],
+)
+def test_two_versions_are_said_and_nothing_runs(repo, tmp_path_factory, number, advice):
+    installed = tmp_path_factory.mktemp("installed") / "scripts"
+    command_on_path(installed, of_version(number))
+    done = follow(repo, installed)
+    assert done.returncode == 1 and done.stdout == ""
+    assert done.stderr.count("\n") == 1 and done.stderr.startswith("code-manifest: Two versions")
+    for part in [f"The plugin is {__version__}", f"would run is {number} (", str(installed), *advice]:
+        assert part in done.stderr, part
+    assert not (repo[0] / ".code-manifest").exists()
+    agreed = follow(repo, installed, "--other-version-ok")
+    assert agreed.returncode == 0 and agreed.stdout and "Two versions" not in agreed.stderr
+
+
+def test_the_same_version_first_on_the_path_says_nothing(repo, tmp_path_factory):
+    installed = tmp_path_factory.mktemp("installed") / "scripts"
+    command_on_path(installed, of_version(__version__))
+    done = follow(repo, installed)
+    assert done.returncode == 0 and done.stdout
+    assert "version" not in done.stderr.lower()
+
+
+def test_a_command_too_old_for_the_option_runs_nothing(repo, tmp_path_factory):
+    installed = tmp_path_factory.mktemp("installed") / "scripts"
+    command_on_path(installed, TOO_OLD)
+    done = follow(repo, installed)
     assert done.returncode != 0 and done.stdout == ""
     assert "unrecognized arguments: --skill-version" in done.stderr
-    said = " ".join(text.split())
-    assert "refuses `--skill-version`" in said and "stop" in said and UPGRADE in said
+    assert not (repo[0] / ".code-manifest").exists()
+
+
+def test_check_stops_too_and_keeps_no_copy(repo, capsys):
+    path, _ = repo
+    assert cli.main(["check", "--repo", str(path), "--skill-version", "99.0.0"]) == 1
+    assert capsys.readouterr().err.startswith("code-manifest: Two versions")
+    assert not (path / ".code-manifest").exists()
+
+
+@pytest.mark.parametrize("made", [None, "0.4.21"], ids=["no version", "older"])
+def test_a_check_of_an_old_report_says_an_older_version_made_it(tmp_path, capsys, made):
+    run = run_dir(tmp_path)
+    run.mkdir(parents=True)
+    block = {"id": "r", "base": "a", "head": "b", **({"version": made} if made else {})}
+    (run / "report.json").write_text(json.dumps({"run": block}), encoding="utf-8")
+    assert cli.main(["check", "--repo", str(tmp_path)]) == 1
+    assert "an older version of Code manifest made the saved report" in capsys.readouterr().err
 
 
 def test_the_repository_holds_no_old_number_in_a_command():

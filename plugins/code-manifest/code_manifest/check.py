@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import folders
+from . import __version__, folders
 from .ids import resolve
 from .text import say, substitute
 
@@ -54,7 +54,8 @@ def saved(repo: str, run: Path, asked: str | None = None) -> tuple[str, str, str
     base, head = made.get("base"), made.get("head")
     kept = _load(run / RANGE_FILE)
     if not isinstance(kept, dict) or (kept.get("base"), kept.get("head")) != (base, head):
-        raise CheckError(say("check_unknown"))
+        # The same version that reads writes the range beside a report, except one older than this.
+        raise CheckError(say("check_unknown" if made.get("version") == __version__ else "check_older"))
     range_ = str(kept.get("range"))
     if _commits(repo, range_) != [base, head]:
         raise CheckError(say("check_stale", range=range_))

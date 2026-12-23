@@ -13,11 +13,22 @@ The checker reads the report, the diff and the code; give it no conversation, ta
 
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range RANGE` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. If the command refuses `--skill-version` or
-   does not know `check`, the `code-manifest` on the PATH is 0.4.21 or older: stop, and show the person this one
-   line: `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`. Never run it
-   yourself. If it prints a line that the command and the skill differ, show the person that line and go on.
-   It prints the checker's whole prompt, or one line that says why
+2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. This also checks that the plugin and the
+   `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
+   person, start no checker, and wait:
+   - it prints a line that starts `code-manifest: Two versions`: show that line as it is;
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.4.22. Find where it
+     lies (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and say, with that
+     path as PATH: "Two versions of Code manifest are on this computer. The plugin is 0.4.22, but the command
+     that would run is older than 0.4.22 (PATH). Update it with this line, then start again:
+     `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`. In Claude Code the
+     plugin brings its own command, so if you do not use `code-manifest` yourself you can instead run:
+     `python -m pip uninstall code-manifest`. Or say to go on with the older command."
+
+   Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
+   for the older command, without `--skill-version` (one older than 0.4.21 has no check at all). Never install
+   or remove anything yourself.
+   The command prints the checker's whole prompt, or one line that says why
    there is no check: no saved report, or one of another range or of commits the range no longer names. Then
    tell the person that line, offer to make a new report, and stop. It keeps the report as it is now.
 3. Start exactly one fresh checker with the current host's delegation feature, and give it the whole output as
