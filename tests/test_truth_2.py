@@ -360,7 +360,7 @@ def test_each_table_cell_carries_its_column_name(tmp_path):
 def test_a_quoted_text_keeps_its_spaces_on_the_page():
     css = (PLUGIN / "code_manifest" / "templates" / "styles.css").read_text(encoding="utf-8")
     [rule] = [line for line in css.splitlines() if line.startswith("code{")]
-    assert "white-space:pre-wrap" in rule
+    assert "white-space:break-spaces" in rule
 
 
 # From review: documents behind code, a removal that says something, a short fold
