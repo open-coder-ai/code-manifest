@@ -12,7 +12,7 @@ from code_manifest import cli, setup_host
 
 repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 # The checker's text as it was tested; another wording is an untested one.
-TESTED = "643cd38c357b6866faed2b1fffe3955b9abd6a86f916758e96aae56ecf111720"
+TESTED = "f3226b5c1e5aa0143c535bf01c42ac74abbd25e6ec91a8def7fea5df68483596"
 CHECK_WORDS = re.compile(r"check[- ]report|checker|code-manifest check\b|check this report", re.IGNORECASE)
 MAIN_SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
 CHECK_SKILL = PLUGIN / "skills" / "check-report" / "SKILL.md"
@@ -67,6 +67,13 @@ def refused(path, capsys, *extra):
 def test_the_checkers_text_is_the_tested_one():
     text = (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_bytes()
     assert hashlib.sha256(text).hexdigest() == TESTED
+
+
+def test_the_checker_is_asked_to_compare_numbers_counts_and_quoted_texts():
+    text = " ".join(
+        (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_text(encoding="utf-8").split()
+    )
+    assert "Compare every number, count and quoted text of the report with the code" in text
 
 
 def test_the_prompt_is_that_text_with_the_repository_and_the_two_commits(saved, capsys):
