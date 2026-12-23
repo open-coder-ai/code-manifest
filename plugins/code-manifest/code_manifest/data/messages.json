@@ -9,7 +9,7 @@
   "check_no_before": "code-manifest: there is no report from before a check here.",
   "check_changed": "code-manifest: the saved report changed.",
   "check_unchanged": "code-manifest: the saved report is as it was before the check.",
-  "problem_words":"__PATH__ uses the word __WORD__; describe what the code does, not a judgement of it.",
+  "problem_words": "__PATH__ uses the word __WORD__; describe what the code does, not a judgement of it.",
   "problem_cite_read": "__PATH__: cannot read __FILE__ at __WHERE__.",
   "problem_cite_range": "__PATH__: lines __LO__-__HI__ are outside __FILE__.",
   "problem_cite_function": "__PATH__: lines __LO__-__HI__ of __FILE__ are not inside the function __FUNCTION__.",

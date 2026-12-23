@@ -729,6 +729,8 @@ def _check(a: argparse.Namespace) -> int:
     if a.undo:
         check.undo(run)
         return show(str(run))
+    if a.fix:
+        check.restore(run)
     range_, base, head = check.saved(a.repo, run, a.range)
     if bad := input_problems(a.repo, range_):
         print("\n".join(bad), file=sys.stderr)

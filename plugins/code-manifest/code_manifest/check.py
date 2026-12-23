@@ -95,3 +95,9 @@ def changed(run: Path) -> bool:
 def undo(run: Path) -> None:
     """Put the report from before the check back, byte for byte."""
     _write(run / "report.json", _before(run))
+
+
+def restore(run: Path) -> None:
+    """Before the fix: the checker has a shell, so undo anything it did to the report."""
+    if (run / BEFORE_FILE).is_file() and changed(run):
+        undo(run)

@@ -31,7 +31,9 @@ The checker reads the report, the diff and the code; give it no conversation, ta
    If the named subagent fails to start, start the host's fresh general-purpose subagent with the same prompt
    (Cursor `generalPurpose`, OpenCode `general`, Antigravity `self`). If no fresh subagent can be started, or
    it gives no JSON verdict, say that the report was not checked and stop.
-4. `{"verdict": "pass"}` means no notes: say the line for 0 notes below and stop.
+4. `{"verdict": "pass"}` means no notes: run `code-manifest check --repo REPO --done`. If it says the report
+   changed, run `code-manifest check --repo REPO --undo` and say so in one line. Then say the line for 0 notes
+   below and stop.
 5. Otherwise run `code-manifest check --repo REPO --fix`. Start one fresh, write-capable explainer as the
    code-manifest skill does, and give it that output followed by the checker's notes as they came. Do not
    write or edit a draft or a report yourself. Start it once, whether or not its save succeeds.

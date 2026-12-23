@@ -202,6 +202,26 @@ def test_the_fix_prompt_is_the_continued_launch_and_then_the_notes_label(saved, 
     assert not (path / ".code-manifest" / "earlier").exists()
 
 
+@pytest.mark.parametrize("written", [b"{}", b"not json"], ids=["other-report", "broken"])
+def test_the_fix_starts_from_the_report_of_before_the_check(saved, capsys, written):
+    """The checker has a shell; a report it wrote against its instruction is not what the fix goes on from."""
+    path, _, _ = saved
+    old = report(path)
+    assert check(path) == 0
+    (run_dir(path) / "report.json").write_bytes(written)
+    capsys.readouterr()
+    assert check(path, "--fix") == 0
+    assert report(path) == old
+    assert "Check notes on your saved report" in capsys.readouterr().out
+
+
+def test_after_no_notes_the_skill_looks_whether_the_report_changed():
+    said = " ".join(CHECK_SKILL.read_text(encoding="utf-8").split())
+    step = said.split('{"verdict": "pass"}')[1].split(" 5. ")[0]
+    assert "check --repo REPO --done" in step and "check --repo REPO --undo" in step
+    assert "say so in one line" in step
+
+
 def test_a_fix_that_fails_save_leaves_the_old_report_byte_for_byte(saved, capsys):
     path, base, head = saved
     old, page = report(path), (run_dir(path) / "report.html").read_bytes()
