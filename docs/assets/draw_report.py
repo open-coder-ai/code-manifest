@@ -161,7 +161,8 @@ def read(report: dict) -> dict:
         "kind": words(page.select_one(".kind")),
         "kicker": words(page.select_one(".kicker")),
         "summary": words(page.select_one("h1")),
-        "counts": " · ".join(words(c) for c in page.select(".counts .count")),
+        # lower case as the page's own style prints this line
+        "counts": " · ".join(words(c) for c in page.select(".counts .count")).lower(),
         "contents": contents,
         "tag": (words(chip), chip["class"][-1]),
         "title": words(entry.select_one("h2.dt")),
