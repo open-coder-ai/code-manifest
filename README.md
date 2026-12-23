@@ -5,7 +5,7 @@
 **What this change does, in plain English.** Code manifest is a coding-agent plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
 Use it when you review a pull request and want to understand what will happen after the merge.
 
-![Report showing a function before and after a change, the condition that changed and its source lines](docs/assets/report.png)
+<picture><source media="(max-width: 600px)" srcset="docs/assets/report-narrow.svg"><img src="docs/assets/report.svg" width="100%" alt="A Code manifest report, shortened: refunds now subtract store credit instead of adding it, with one function changed, one added and one removed. The opened entry, refund_amount, shows what it did before and does now, an example where a refund of 10.00 now returns -15.00, and the changed line, amounts.py:41."></picture>
 
 ## Install
 
