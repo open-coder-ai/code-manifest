@@ -327,6 +327,18 @@ def test_the_explainer_is_asked_to_follow_old_code():
         assert said in " ".join((PLUGIN / name).read_text(encoding="utf-8").split()), name
 
 
+def test_the_explainer_is_asked_to_quote_a_text_as_it_stands():
+    said = (
+        "Quote a text of the program as the code writes it, in backticks; never count in words what it holds."
+    )
+    for name in (
+        "code_manifest/prompt_templates/explainer.md",
+        "agents/explainer.md",
+        "copilot/agents/code-manifest-explainer.agent.md",
+    ):
+        assert said in " ".join((PLUGIN / name).read_text(encoding="utf-8").split()), name
+
+
 # G. A table's cells name their column on a phone
 
 

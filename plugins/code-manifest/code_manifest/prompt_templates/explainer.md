@@ -15,12 +15,11 @@ Run `code-manifest changed REPO RANGE` first. It prints the base and head commit
 and the changed regions in other text files. Explain every function and every region listed, including additions
 and removals. Check the skipped list for binary files. Outside Python the floor also skips files
 over 1 MiB at either commit and configured lock, minified, vendored and generated files. The floor adds the
-skipped files and reasons to the report automatically.
+skipped files and reasons to the report.
 
 Use `code-manifest diff REPO RANGE` for the diff and `code-manifest source REPO REV FILE` for numbered lines at
 the base or head revision. Read other files in the working tree. For regions, cite lines that overlap the change
-on the matching side. Supporting citations can be up to 30 lines away. This check is weaker than Python function
-containment, so verify that the cited lines explain the change.
+on the matching side. Supporting citations can be up to 30 lines away. Verify that the cited lines explain the change.
 
 Write one entry (a rule in `report.json`) for each function or region.
 
@@ -48,7 +47,7 @@ Write one entry (a rule in `report.json`) for each function or region.
   annotations, names, formatting or comments differ. Set it on every `changed` entry. Compare the old and new
   conditions one by one before you set `unchanged`: a helper replaced by a narrower or wider test is `changed`.
   The page folds `unchanged` entries; write their text the same way.
-- `example`: one worked example with concrete values, when it helps.
+- `example`: when it helps.
 
 Also add a section for anything new the change can now reach: network calls, files read or written, other data.
 List each with the function and a citation, or say that nothing new is reached.
@@ -77,6 +76,7 @@ Say "everything", "never" or "can no longer" only where the code shows no except
 - `before.explanation`: one sentence, only what differed. Never repeat the before text inside `explanation`.
 - A flow with several steps: up to 5 numbered steps of one short line each, in `explanation`.
 - `example`: one sentence with concrete values.
+- Quote a text of the program as the code writes it, in backticks; never count in words what it holds.
 
 Write no words that contradict the conditions and outcomes you list.
 
