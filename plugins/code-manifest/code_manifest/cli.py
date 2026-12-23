@@ -1,4 +1,4 @@
-"""The floor commands: changed, diff, source, launch, schema, save, show, usage, finish."""
+"""The floor commands: changed, diff, source, launch, check, schema, save, show, usage, finish."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import folders, setup_host
+from . import check, folders, setup_host
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -536,6 +536,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if problems:
         return 1
     write_report(Path(out) / "report.json", report)
+    with contextlib.suppress(OSError, check.CheckError):  # without it only a later check is refused
+        check.write_range(Path(out).resolve(), range_, base, head)
     if retry:
         state = {key: failed + 1, "refused": refused or bool(flow_found)}
         tries_file.write_text(json.dumps(state) + "\n", encoding="utf-8")
@@ -640,6 +642,13 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("reader-prompt", help="say that this step is gone")
     p.add_argument("--repo")
     p.add_argument("--round")
+    p = sub.add_parser("check", help="when a person asks to check the saved report: print the prompt")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--range", help="the range the person named; refused when the report is of another one")
+    step = p.add_mutually_exclusive_group()
+    step.add_argument("--fix", action="store_true", help="print the explainer prompt that takes the notes")
+    step.add_argument("--done", action="store_true", help="say whether the report changed")
+    step.add_argument("--undo", action="store_true", help="put back the report from before the check")
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -665,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_host.add_parser(sub)
     try:
         return _dispatch(ap.parse_args(argv))
-    except (InspectionError, folders.FolderError, GitMissing) as exc:
+    except (InspectionError, folders.FolderError, GitMissing, check.CheckError) as exc:
         print(exc, file=sys.stderr)
         return 1
 
@@ -708,6 +717,26 @@ def _launch(a: argparse.Namespace) -> int:
     print(launch_prompt(a.repo, range_), end="")
     if range_ == folders.RANGE:
         _print_folders(a.repo)
+    return 0
+
+
+def _check(a: argparse.Namespace) -> int:
+    """The steps of a check a person asked for; only --done and --undo take a report gone stale."""
+    run = run_dir(a.repo)
+    if a.done:
+        print(say("check_changed" if check.changed(run) else "check_unchanged"))
+        return 0
+    if a.undo:
+        check.undo(run)
+        return show(str(run))
+    range_, base, head = check.saved(a.repo, run, a.range)
+    if bad := input_problems(a.repo, range_):
+        print("\n".join(bad), file=sys.stderr)
+        return 1
+    if a.fix:
+        print(launch_prompt(a.repo, range_) + check.fix_lines(a.repo), end="")
+    else:
+        print(check.prompt(a.repo, run, base, head), end="")
     return 0
 
 
@@ -765,6 +794,8 @@ def _dispatch(a: argparse.Namespace) -> int:
         print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
     elif a.cmd == "launch":
         return _launch(a)
+    elif a.cmd == "check":
+        return _check(a)
     elif a.cmd == "finish":
         if folders.clear(a.repo):
             print(say("folders_removed"))
