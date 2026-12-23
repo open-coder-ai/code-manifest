@@ -50,8 +50,8 @@ gives no verdict and does not claim to catch every change.
    the person to paste it into a new session in `REPO`. Ask them to return with the result before continuing.
    The saved file decides, never the agent's reply. If there is no new
    `REPO/.code-manifest/run/report.json` after the explainer returns, it failed, whatever it says: read no
-   other report and do not start the reader. Run `launch --again` and start one new explainer with that
-   output; if that also saves nothing, tell the person what it said. Never write or edit a
+   other report. Run `launch --again` and start one new explainer with that output; if that also saves
+   nothing, tell the person what it said. Never write or edit a
    draft or a report yourself.
 4. Once `code-manifest save` has written the new report, read `summary` from
    `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/report.html`; no separate render step is needed.
@@ -61,34 +61,7 @@ gives no verdict and does not claim to catch every change.
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.
-5. After that save, build the reader prompt with `code-manifest reader-prompt --repo REPO --round N` (N is 1,
-   then 2, then 3) and start a fresh reader whose whole prompt is that output; in rounds 2 and 3, followed by
-   the last reader's reply, labelled "Earlier notes":
-   - Claude Code: Agent tool, `subagent_type` `code-manifest:reader`.
-   - Codex: start a general-purpose subagent with context forking off.
-   - Cursor: use the `code-manifest-reader` subagent in the foreground.
-   - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
-   - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
-   - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
-   - GitHub Copilot: use the `code-manifest-reader` agent and wait for the result.
-   - OpenCode: use the `code-manifest-reader` subagent and wait for its report.
-   - Antigravity: start `code-manifest-reader` with `invoke_subagent` and wait for its report.
-
-   If the named reader fails to start, start the host's fresh general-purpose subagent with the same
-   `reader-prompt` output as its only prompt. For Cursor, that general-purpose type is `generalPurpose`; for
-   OpenCode, `general`; for Antigravity, `self`.
-   Give it the entire `reader-prompt` output as its whole task prompt. Do not add the conversation, the
-   report text, or any hint beyond those earlier notes. If the reader cannot start, show the report and say the reader check did not run.
-   If the verdict is `pass`, continue to show the report.
-   If the verdict is `revise`, send the notes back to the SAME explainer (resume it where the host supports
-   resuming; this runs no `launch`). Otherwise a fresh explainer takes over: run
-   `code-manifest launch --continue --repo REPO --range RANGE`, which moves nothing, and give it that output
-   followed by the notes, labelled "Reader notes on your saved report". This is the only use of `--continue`.
-   The explainer fixes its own report and saves again; the floor re-validates as usual. Then start a fresh
-   reader again.
-   At most 3 reader rounds. If notes remain after round 3, show the report and list the remaining notes to
-   the person under "Reader notes not resolved". The session itself never edits the report.
-6. Show the person the one-line summary and the path of `report.html`.
+5. Show the person the one-line summary and the path of `report.html`. The session itself never edits the report.
    For two folders, then run `code-manifest finish --repo REPO`, also after a failed run.
 
 ## Limits

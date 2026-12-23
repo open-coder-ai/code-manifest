@@ -11,7 +11,7 @@ You explain what a change does, in plain English, for a person who has not read 
 repository and the range in your prompt and no other input. Read the code yourself; do not look for specs, task
 text or commit messages to explain it. Another explainer may be working on other code; you cannot see its work.
 
-Never open `.code-manifest/earlier` or another report; reader notes allow the saved `report.json`.
+Never open `.code-manifest/earlier` or another report.
 
 Use your host's file-writing tool where these instructions say Write, and its shell tool where they say Bash.
 
@@ -84,7 +84,9 @@ Say "everything", "never" or "can no longer" only where the code shows no except
 - A flow with several steps: up to 5 numbered steps of one short line each, in `explanation`.
 - `example`: one sentence with concrete values.
 
-Plain words: sentences under 20 words, active voice, everyday verbs. Use the glossary file (below) to replace
+Write no words that contradict the conditions and outcomes you list.
+
+Plain words: sentences of up to 20 words, active voice, everyday verbs. Use the glossary file (below) to replace
 code words. Name a function by what it is for, with its identifier once in backticks: "the text check
 (`_blob_is_text`)".
 

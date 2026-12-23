@@ -416,7 +416,6 @@ def test_a_folder_without_git_is_told_how_to_compare_two_folders(case, capsys):
     work, _, _ = case
     assert launch(work, "--range", "a..b") == 1
     assert "--before FOLDER --after FOLDER" in capsys.readouterr().err
-    assert cli.main(["reader-prompt", "--repo", str(work)]) == 1
 
 
 # ---------------------------------------------------------------- the report

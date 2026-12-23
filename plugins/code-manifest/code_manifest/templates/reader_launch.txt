@@ -1,3 +1,0 @@
-Check this saved report. Repository: __REPO__
-Read only __REPO__/.code-manifest/run/report.json
-You have read-only access.

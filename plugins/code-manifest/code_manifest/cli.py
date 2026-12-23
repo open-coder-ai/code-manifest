@@ -1,4 +1,4 @@
-"""The floor commands: changed, diff, source, launch, reader-prompt, schema, save, show, usage, finish."""
+"""The floor commands: changed, diff, source, launch, schema, save, show, usage, finish."""
 
 from __future__ import annotations
 
@@ -47,11 +47,9 @@ OUTPUT_GITIGNORE = json.loads(
 LAUNCH_INPUTS = ("repo", "range")
 # What the turns of one run used, beside its report; save rewrites the report, never this.
 USAGE_FILE = "usage.json"
-READER_ROUNDS = 3
 FLOW_TRIES = json.loads((Path(__file__).parent / "data" / "flow.json").read_text(encoding="utf-8"))[
     "save_tries"
 ]
-LATER_ROUNDS = Path(__file__).parent / "prompt_templates" / "reader_later.md"
 PLAIN_LIMITS = Path(__file__).parent / "data" / "plain_limits.json"
 PLAIN_WORDS = Path(__file__).parent / "data" / "plain_words.json"
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
@@ -101,12 +99,6 @@ def folders_prompt(record: dict) -> str:
         before_path=quoted["before"],
         after_path=quoted["after"],
     )
-
-
-def reader_prompt(repo: str, round_: int = 1) -> str:
-    """The whole reader prompt, with only the repository and the round as inputs."""
-    prompt = fill("reader_launch.txt", repo=repo)
-    return prompt if round_ == 1 else prompt + "\n" + LATER_ROUNDS.read_text(encoding="utf-8")
 
 
 def _word_count(text: str) -> int:
@@ -641,12 +633,13 @@ def main(argv: list[str] | None = None) -> int:
         "--continue",
         action="store_true",
         dest="keep",
-        help="keep the run folder: a fresh explainer takes over reader notes on the saved report",
+        help="keep the run folder instead of moving the earlier run aside",
     )
     start.add_argument("--again", action="store_true", help="start over a range that was just started")
-    p = sub.add_parser("reader-prompt", help="print the reader prompt")
-    p.add_argument("--repo", required=True)
-    p.add_argument("--round", type=int, choices=range(1, READER_ROUNDS + 1), default=1, help="default 1")
+    # A skill of 0.4.19 or earlier, still running, asks for this; it goes after 0.4.20.
+    p = sub.add_parser("reader-prompt", help="say that this step is gone")
+    p.add_argument("--repo")
+    p.add_argument("--round")
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -760,15 +753,6 @@ def _inspect(a: argparse.Namespace) -> int:
     return 0
 
 
-def _has_folder_report(repo: str) -> bool:
-    """True when the working folder holds the report of a folder comparison."""
-    try:
-        report = json.loads((run_dir(repo) / "report.json").read_text(encoding="utf-8"))
-        return bool(report["run"]["folders"])
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
-        return False
-
-
 def _dispatch(a: argparse.Namespace) -> int:
     if a.cmd in ("changed", "diff"):
         return _inspect(a)
@@ -785,11 +769,7 @@ def _dispatch(a: argparse.Namespace) -> int:
         if folders.clear(a.repo):
             print(say("folders_removed"))
     elif a.cmd == "reader-prompt":
-        no_git = not Path(a.repo).is_dir() or git(a.repo, "rev-parse", "--git-dir") is None
-        if no_git and not _has_folder_report(a.repo):
-            print(say("input_repo", repo=a.repo), file=sys.stderr)
-            return 1
-        print(reader_prompt(a.repo, a.round), end="")
+        print(say("reader_gone"))
     elif a.cmd == "schema":
         print(schema_text())
     elif a.cmd == "save":
