@@ -20,6 +20,9 @@ ruff format --check .
 
 All three must pass.
 
+The report picture in the README is drawn from `tests/fixtures/explain.report.json`. When that report or its page
+changes, redraw it with `python docs/assets/draw_report.py`; a test fails until you do.
+
 ## Rules
 
 - One change per pull request.
