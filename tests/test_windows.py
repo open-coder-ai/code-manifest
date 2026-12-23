@@ -169,9 +169,9 @@ def test_cmd_launcher_probes_each_python_before_using_it():
     probe = '-c "import sys;sys.exit(sys.version_info<(3,10))" >nul 2>&1'
     at = {
         k: next(i for i, ln in enumerate(lines) if ln.startswith(k))
-        for k in ("py -3 -c", "py -3 -m", ":python", "python -c", "python -m", ":none", "exit /b 127")
+        for k in ("py -3 -c", 'py -3 "', ":python", "python -c", 'python "', ":none", "exit /b 127")
     }
     assert probe in lines[at["py -3 -c"]] and "goto :python" in lines[at["py -3 -c"]]
     assert probe in lines[at["python -c"]] and "goto :none" in lines[at["python -c"]]
-    assert at["py -3 -c"] < at["py -3 -m"] < at[":python"] < at["python -c"] < at["python -m"] < at[":none"]
+    assert at["py -3 -c"] < at['py -3 "'] < at[":python"] < at["python -c"] < at['python "'] < at[":none"]
     assert at[":none"] < at["exit /b 127"]

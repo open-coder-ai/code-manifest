@@ -61,16 +61,14 @@ h1.lead.xlong{font-size:clamp(18px,2.2vw,21px);letter-spacing:0;line-height:1.4;
 .gold .cite{background:var(--card)}
 .more>summary{cursor:pointer;padding:8px 0 2px;font-weight:bold}
 .more>ul{padding-top:8px}
-.note,.files,.tsec,.sbody,.panel{min-width:0}
+.note,.tsec,.sbody,.panel{min-width:0}
 .note{padding:14px 26px;color:var(--muted)}
-.files{padding:16px 26px}
-.files ul{list-style:none;padding:0;margin-top:6px;display:flex;flex-direction:column;gap:4px}
 .tsec{display:flex;flex-direction:column;gap:10px;padding:18px 26px}
 .gap ul{padding-left:20px}
 details.tsec,details.panel{display:block;padding:0 26px}
 details.tsec>summary,details.panel>summary{cursor:pointer;padding:16px 0;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
-details.tsec>summary::after,details.panel>summary::after,details.cap>summary::after{content:"+";color:var(--accent);font-size:21px;line-height:1}
-details.tsec[open]>summary::after,details.panel[open]>summary::after,details.cap[open]>summary::after{content:"−"}
+details.tsec>summary::after,details.panel>summary::after,.menu>summary::after{content:"+";color:var(--accent);font-size:21px;line-height:1}
+details.tsec[open]>summary::after,details.panel[open]>summary::after,.menu[open]>summary::after{content:"−"}
 summary::-webkit-details-marker{display:none}
 .sbody{display:flex;flex-direction:column;gap:10px;padding-bottom:18px}
 .th,.label{font-size:13px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -87,47 +85,119 @@ summary::-webkit-details-marker{display:none}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;vertical-align:baseline;padding:6px 14px 6px 0;border-bottom:1px solid var(--line)}
 th{font-size:12px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-details.area>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0}
-details.area>summary::before,details.fold>summary::before{content:"▸";color:var(--muted)}
-details.area[open]>summary::before,details.fold[open]>summary::before{content:"▾"}
-.aname{font-weight:bold}
-.ameta{color:var(--muted);font-size:13px}
-.alist{display:flex;flex-direction:column}
-details.cap{border-top:1px solid var(--line)}
-details.cap>summary{position:relative;cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:13px 30px 13px 0}
-details.cap>summary::after{position:absolute;right:0;top:16px}
-.cname{flex:1 1 180px;min-width:0}
-.ctitle{display:block;font-weight:bold}
-.rentry{font-weight:bold;min-width:0}
-.cfirst{flex:0 0 100%;min-width:0;color:var(--muted);font-size:15px}
-.cbody{padding:4px 0 18px}
-.rule{display:flex;flex-direction:column;gap:10px}
-.rhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .ex{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
 .ex b{color:var(--accent)}
-.conds{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
-code{font-family:var(--mono);font-size:.92em}
-.conds code,.gold code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px}
+code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere;white-space:break-spaces}
+.rb code,.gold code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px}
 .at,.tw{color:var(--muted);font-size:13px}
 .gold .at{color:var(--gold-ink)}
 .cite{display:inline-block;font:12px/1.4 var(--mono);color:var(--accent);background:var(--code);border-radius:6px;padding:1px 7px;text-decoration:none;max-width:100%}
 a.cite:hover,a.cite:focus-visible{text-decoration:underline}
-details.fold{border-top:1px dashed var(--line)}
-details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 0;color:var(--muted)}
-.flist{display:flex;flex-direction:column}
+.sr{display:inline-block;width:1px;height:1px;margin:0 -1px 0 0;overflow:hidden;opacity:0;white-space:nowrap;vertical-align:bottom}
+h2.sr{position:absolute}
+.sky.slim{padding-bottom:64px}
+.slim .bar{width:min(94%,1240px);padding-bottom:6px}
+.slim .answer{width:min(94%,980px)}
+.slim h1.lead{margin:6px auto 8px}
+.foot{width:min(94%,1240px)}
+.two{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start;width:min(94%,1240px);margin:-34px auto 24px;position:relative}
+.two .card{width:auto;margin:0}
+.side{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;padding:10px}
+.menu>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 8px;font-weight:bold}
+.here{display:none}
+.h0{display:inline}
+.toc,.toc ul{list-style:none;padding:0;margin:0}
+.pin{display:none}
+.toc a{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.35}
+.toc a:hover{background:var(--code)}
+.num{font:12px/1.6 var(--mono);text-align:right}
+.toc .tg{font-size:11px;padding:0 7px}
+.toc .all a,.toc .back a{display:block;color:var(--accent);font-weight:bold;text-decoration:underline}
+.toc .all{border-top:1px solid var(--line);margin-top:8px;padding-top:4px}
+.fh{margin:14px 8px 4px}
+.fh h2{display:inline;margin:0;font:bold 12px/1.4 var(--mono);color:var(--muted)}
+.ameta{color:var(--muted);font-size:12px}
+.aname{font-weight:bold}
+details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;padding:8px;color:var(--muted);font-size:13px}
+details.fold>summary::before{content:"▸"}
+details.fold[open]>summary::before{content:"▾"}
+.main{min-height:60vh}
+.view{padding:24px 28px 20px;min-width:0}
+.view:focus{outline:3px solid transparent;outline-offset:-3px}
+.view:focus-visible{box-shadow:inset 4px 0 0 var(--accent)}
+.view>.gold{margin:-24px -28px 18px;padding:20px 28px}
+.view>.note,.view>.tsec{padding:6px 0 14px}
+.view>details.tsec,.view>details.panel{padding:0}
+.quiet{font-size:12px;color:var(--muted)}
+.dt{font-size:24px;letter-spacing:-.02em;line-height:1.2;margin:8px 0 6px}
+.where{color:var(--muted);font-size:14px}
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 14px}
+.ba.one{grid-template-columns:minmax(0,1fr)}
+.pane{border-radius:14px;padding:14px 16px}
+.pane h3{margin:0 0 4px;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.was{background:var(--code)}
+.was h3{color:var(--muted)}
+.is{background:var(--new-bg)}
+.is h3{color:var(--new-ink)}
+.lh{margin:22px 0 4px;font-size:16px}
+.rows{list-style:none;padding:0;margin:0}
+.r{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);align-items:start;font-size:15px}
+.rk{font-size:12px;font-weight:bold;text-align:center;border-radius:99px;padding:2px 0;background:var(--code);color:var(--muted)}
+.r.new .rk,.r.check .rk{background:var(--new-bg);color:var(--new-ink)}
+.r.gone .rk{background:var(--rem-bg);color:var(--rem-ink)}
+.r.chg .rk{background:var(--chg-bg);color:var(--chg-ink)}
+.cites{display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:270px;min-width:0}
+.cw{font-size:12px;color:var(--muted)}
+.ef{display:block;margin-top:3px}
+.side-was,.side-now{display:block}
+.side-was{color:var(--muted)}
+.wn{font-size:13px}
+.stop{display:inline-block;font-size:12px;font-weight:bold;color:var(--muted)}
+.stop.err{color:var(--rem-ink)}
+.samebox{margin-top:12px}
+.samebox>summary{cursor:pointer;color:var(--accent);font-weight:bold;padding:8px 0}
+.ref{margin-top:18px;font-size:12px;color:var(--muted)}
+.ref .rentry{font:12px/1.5 var(--mono)}
+.pn{display:flex;justify-content:space-between;gap:16px;margin-top:24px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}
+.pn>*{min-width:0}
+.nx{margin-left:auto;text-align:right;font-weight:bold}
+.end{color:var(--muted)}
+@supports selector(::details-content){@media screen and (min-width:861px){
+  .menu>summary{display:none}
+  .menu::details-content{content-visibility:visible;display:block;block-size:auto}
+}}
+@media screen{
+  .main:has(:target) .view{border-top:0}
+  .main:has(:target) .view:not(:target,:has(:target)){display:none}
+  .main:not(:target,:has(:target)) .view~.view{display:none}
+  .two:not(:has(.main:target)) .h0{display:none}
+  .two:not(:has(.main:target,.main :target)) .h1{display:inline}
+  .two:not(:has(.main:target,.main :target)) .n1>a,.two:has(.main:target) .all>a{background:var(--accent);color:var(--card)}
+  .two:not(:has(.main:target,.main :target)) .n1>a::after,.two:has(.main:target) .all>a::after{content:", current";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
 .foot{padding-bottom:28px;display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:13px}
 @media (max-width:600px){
   .sky{padding-bottom:100px}
-  .gold,.note,.files,.tsec{padding-left:18px;padding-right:18px}
+  .gold,.note,.tsec{padding-left:18px;padding-right:18px}
   details.tsec,details.panel{padding:0 18px}
   table,thead,tbody,tr,th,td{display:block}
   thead{display:none}
   td{padding:4px 0;border-bottom:0}
+  td::before{content:attr(data-label);display:block;color:var(--muted);font:bold 11px/1.6 var(--mono)}
   tr{padding:6px 0;border-bottom:1px solid var(--line)}
 }
-@media (max-width:559px){
-  details.cap>summary{flex-direction:column;align-items:flex-start}
-  .cname,.cfirst{flex:none;max-width:100%}
+@media screen and (max-width:860px){
+  .two{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;max-height:none;overflow:visible}
+  .ba{grid-template-columns:minmax(0,1fr)}
+  .r{grid-template-columns:70px minmax(0,1fr)}
+  .cites{grid-column:2;align-items:flex-start;max-width:none}
+}
+@media screen and (max-width:600px){
+  .view{padding:20px 18px}
+  .view>.gold{margin:-20px -18px 16px;padding:18px}
+  .view>.note,.view>.tsec{padding-left:0;padding-right:0}
+  .view>details.tsec,.view>details.panel{padding:0}
 }
 @media print{
   body{background:#fff}
@@ -138,61 +208,126 @@ details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
   details::details-content{content-visibility:visible;display:block;block-size:auto}
   details>:not(summary){display:block}
   details>summary::before,details>summary::after{display:none}
+  .side,.pn{display:none}
+  .two{display:block;margin-top:0}
+  .view{display:block!important}
+}
+@media screen{
+.two:has(.v1:target) .pin.n1,
+.two:has(.v2:target) .pin.n2,
+.two:has(.v3:target) .pin.n3,
+.two:has(.v4:target) .pin.n4{display:block}
+.two:has(.v1:target) .n1>a,
+.two:has(.v2:target) .n2>a,
+.two:has(.v3:target) .n3>a,
+.two:has(.v4:target) .n4>a{background:var(--accent);color:var(--card)}
+.two:has(.v1:target) .n1>a::after,
+.two:has(.v2:target) .n2>a::after,
+.two:has(.v3:target) .n3>a::after,
+.two:has(.v4:target) .n4>a::after{content:", current";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.two:has(.v1:target) .h1,
+.two:has(.v2:target) .h2,
+.two:has(.v3:target) .h3,
+.two:has(.v4:target) .h4{display:inline}
+}
+@media screen and (min-width:861px){
+.two:has(.v1:target) .n1,
+.two:has(.v2:target) .n2,
+.two:has(.v3:target) .n3,
+.two:has(.v4:target) .n4{position:sticky;top:0;bottom:0;z-index:1}
 }
 </style>
 </head>
 <body>
 <main aria-label="What this change does">
-<header class="sky">
+<header class="sky slim">
 <div class="bar"><div class="word"><i class="mark" aria-hidden="true">‹⋄›</i><span class="brand">Code manifest</span> <span class="kind">change</span></div></div>
 <div class="answer" id="summary"><p class="kicker">ledgerlite · 9c41e2a..f02b7d1</p><h1 class="lead long"><span class="sline">Refunds subtract store credit instead of adding it, a new function appends each refund to a file, and an unused total function is gone.</span></h1><p class="counts"><span class="count"><b>1</b> Changed</span> · <span class="count"><b>1</b> Added</span> · <span class="count"><b>1</b> Removed</span></p></div>
 </header>
-<article class="card">
+<div class="two">
+<nav class="side card" aria-label="Changed code">
+<details class="menu"><summary><span class="here h0">Contents</span><span class="here h1">1 · Start here</span><span class="here h2">2 · refund_amount</span><span class="here h3">3 · legacy_total</span><span class="here h4">4 · log_refund</span></summary>
+<ul class="toc">
+<li class="n1"><a href="#start"><span class="num">1</span><span class="nt">Start here</span></a></li>
+<li class="fh"><h2><span class="sr">billing/</span>amounts.py</h2> <span class="ameta">2 functions</span></li>
+<li class="n2"><a href="#refund-amount"><span class="num">2</span><span class="nt">refund_amount</span><span class="tg g-changed">Changed</span></a></li>
+<li class="n3"><a href="#legacy-total"><span class="num">3</span><span class="nt">legacy_total</span><span class="tg g-missing">Removed</span></a></li>
+<li class="fh"><h2><span class="sr">billing/</span>audit.py</h2> <span class="ameta">1 function</span></li>
+<li class="n4"><a href="#log-refund"><span class="num">4</span><span class="nt">log_refund</span><span class="tg g-new">Added</span></a></li>
+<li class="all"><a href="#all">Show everything on one page</a></li>
+</ul></details>
+</nav>
+
+<article class="main card" id="all">
+<section class="view start v1" id="start" tabindex="-1" aria-labelledby="t:1">
+<h2 class="sr" id="t:1">Start here</h2>
 <section class="gold"><h2 class="gh">Look at this first</h2>
 <ul class="glist"><li><a class="gname" href="#legacy-total">legacy_total</a>
-<ul class="gfacts"><li>Function removed. <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71">billing/amounts.py:70-71</a></li></ul></li>
+<p>The function no longer exists.</p><ul class="gfacts"><li>Function removed. <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71"><span class="sr">billing/</span>amounts.py:70-71</a></li></ul></li>
 <li><a class="gname" href="#log-refund">log_refund</a>
-<ul class="gfacts"><li>New: append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13</a></li></ul></li>
+<p>A function that did not exist before.</p><ul class="gfacts"><li>New: append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13</a></li></ul></li>
+<li><a class="gname" href="#refund-amount">refund_amount</a>
+<p>Works out how much to refund.</p><ul class="gfacts"><li>Changed: return requested - order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41</a></li></ul></li>
 </ul>
 </section>
-<nav class="files" aria-label="Files"><h2 class="th">Files</h2>
-<ul><li><a href="#area-billing-amounts-py">billing/amounts.py</a> <span class="ameta">2 functions</span></li><li><a href="#area-billing-audit-py">billing/audit.py</a> <span class="ameta">1 function</span></li></ul></nav>
-<div class="tsec browse"><h2 class="th">Changed code</h2>
-<details class="area" open id="area-billing-amounts-py"><summary><span class="aname">billing/amounts.py</span><span class="ameta">2 functions</span></summary>
-<div class="alist"><details class="cap"><summary><span class="tg g-changed">Changed</span><span class="cname"><span class="ctitle">refund_amount</span></span><span class="cfirst">Works out how much to refund.</span></summary>
-<div class="cbody"><div class="rule" id="refund-amount"><div class="rhead"><span class="fid">refund-amount</span><span class="rentry">refund_amount (billing/amounts.py)</span></div>
-<p class="plain"><b>Now.</b> Works out how much to refund. When the order used store credit, it subtracts that credit from the amount the support user asked for. If the credit is larger than the request, the result is a negative number, and nothing after it changes that.</p>
-<div><span class="sub">Before:</span> Added the store credit to the requested amount.</div>
-<ul class="conds"><li>when <code>order.store_credit_used &gt; 0</code>: adds the store credit to the requested amount <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L39-L41">billing/amounts.py:39-41 · refund_amount</a></li></ul><div><span class="sub">Did before:</span> return requested + order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L41">billing/amounts.py:41 · refund_amount</a></div>
-<p class="ex"><b>Example.</b> A support user refunds 10.00 on an order that used 25.00 of store credit. Before, the function returned 35.00. Now it returns -15.00.</p>
-<div><span class="sub">Now:</span></div>
-<ul class="conds"><li>when <code>order.store_credit_used &gt; 0</code>: subtracts the store credit from the requested amount <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L39-L41">billing/amounts.py:39-41 · refund_amount</a></li></ul><div><span class="sub">Result:</span> return requested - order.store_credit_used <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41">billing/amounts.py:41 · refund_amount</a></div></div></div></details>
-<details class="cap"><summary><span class="tg g-missing">Removed</span><span class="cname"><span class="ctitle">legacy_total</span></span><span class="cfirst">The function no longer exists.</span></summary>
-<div class="cbody"><div class="rule" id="legacy-total"><div class="rhead"><span class="fid">legacy-total</span><span class="rentry">legacy_total (billing/amounts.py)</span></div>
-<p class="plain"><b>Now.</b> The function no longer exists. Nothing in the files of this change calls it.</p>
-<div><span class="sub">Before:</span> Summed the line items of an order and returned the total.</div>
-<div><span class="sub">Did before:</span> return sum(item.price for item in order.items) <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71">billing/amounts.py:70-71 · legacy_total</a></div>
-</div></div></details>
-</div></details>
-<details class="area" open id="area-billing-audit-py"><summary><span class="aname">billing/audit.py</span><span class="ameta">1 function</span></summary>
-<div class="alist"><details class="cap"><summary><span class="tg g-new">Added</span><span class="cname"><span class="ctitle">log_refund</span></span><span class="cfirst">A function that did not exist before.</span></summary>
-<div class="cbody"><div class="rule" id="log-refund"><div class="rhead"><span class="fid">log-refund</span><span class="rentry">log_refund (billing/audit.py)</span></div>
-<p class="plain"><b>Now.</b> A function that did not exist before. It appends one line with the order id and the refund amount to a file named refunds.log.</p>
-<p class="ex"><b>Example.</b> Order 8812 refunded for -15.00 adds the line 8812,-15.00 to refunds.log.</p>
-<div><span class="sub">Changes:</span> append one line to refunds.log <span class="at">at</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13 · log_refund</a></div></div></div></details>
-</div></details>
-</div>
 <details class="tsec"><summary><h2 class="th">What the change can now reach</h2></summary>
-<div class="sbody"><table><thead><tr><th>Function</th><th>Reach</th><th>Where</th></tr></thead><tbody><tr><td><code>log_refund</code></td><td>Writes a file: refunds.log, one line per refund.</td><td><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13">billing/audit.py:12-13 · log_refund</a></td></tr><tr><td><code>refund_amount</code></td><td>Passes a negative amount on to the code that sends the refund.</td><td><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41">billing/amounts.py:41 · refund_amount</a></td></tr></tbody></table>
+<div class="sbody"><table><thead><tr><th>Function</th><th>Reach</th><th>Where</th></tr></thead><tbody><tr><td data-label="Function"><code>log_refund</code></td><td data-label="Reach">Writes a file: refunds.log, one line per refund.</td><td data-label="Where"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13 · log_refund</a></td></tr><tr><td data-label="Function"><code>refund_amount</code></td><td data-label="Reach">Passes a negative amount on to the code that sends the refund.</td><td data-label="Where"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41 · refund_amount</a></td></tr></tbody></table>
 </div></details>
 <details class="panel"><summary><h2 class="label">How to read this page</h2></summary>
 <div class="sbody"><p>Each function the change touches shows what it does now and what it did before, with the lines quoted.</p>
 <dl class="facts"><dt>Base</dt><dd>9c41e2a</dd><dt>Head</dt><dd>f02b7d1</dd><dt>Functions</dt><dd>3</dd></dl>
 </div></details>
+<p class="pn"><span></span><a class="nx" href="#refund-amount">Next: refund_amount</a></p>
+</section>
+<section class="view entry v2" id="refund-amount" tabindex="-1" aria-labelledby="t:2">
+<span id="area-billing-amounts-py"></span><div class="vh"><span class="tg g-changed">Changed</span></div>
+<h2 class="dt" id="t:2">refund_amount</h2>
+<p class="where"><code>refund_amount</code> in billing/amounts.py</p>
+<div class="ba"><div class="pane was"><h3>Before</h3><p>Added the store credit to the requested amount.</p></div><div class="pane is"><h3>Now<span class="sr">.</span></h3><p>Works out how much to refund. When the order used store credit, it subtracts that credit from the amount the support user asked for. If the credit is larger than the request, the result is a negative number, and nothing after it changes that.</p></div></div>
+<p class="ex"><b>Example.</b> A support user refunds 10.00 on an order that used 25.00 of store credit. Before, the function returned 35.00. Now it returns -15.00.</p>
+<h3 class="lh">What is different</h3>
+<ul class="rows">
+<li class="r chg"><span class="rk">Changed</span><span class="rb"><span class="side-was"><b class="wn">Was:</b> return requested + order.store_credit_used</span><span class="side-now"><b class="wn">Now:</b> return requested - order.store_credit_used</span></span><span class="cites"><span class="cw">was</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41<span class="sr"> · refund_amount</span></a> <span class="cw">now</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L41"><span class="sr">billing/</span>amounts.py:41<span class="sr"> · refund_amount</span></a> </span></li>
+</ul>
+<details class="samebox"><summary>1 with the same code before and now (1 described differently)</summary>
+<ul class="rows">
+<li class="r same"><span class="rk">Same</span><span class="rb"><code>order.store_credit_used &gt; 0</code><span class="side-was"><b class="wn">Before:</b> adds the store credit to the requested amount</span><span class="side-now"><b class="wn">Now:</b> subtracts the store credit from the requested amount</span></span><span class="cites"><span class="cw">before</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L39-L41"><span class="sr">billing/</span>amounts.py:39-41<span class="sr"> · refund_amount</span></a> <span class="cw">now</span> <a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/amounts.py#L39-L41"><span class="sr">billing/</span>amounts.py:39-41<span class="sr"> · refund_amount</span></a> </span></li>
+</ul>
+</details>
+<p class="ref"><span class="fid">refund-amount</span> <span class="rentry">refund_amount (billing/amounts.py)</span></p>
+<p class="pn"><a class="pv" href="#start">Back: Start here</a><a class="nx" href="#legacy-total">Next: legacy_total</a></p>
+</section>
+<section class="view entry v3" id="legacy-total" tabindex="-1" aria-labelledby="t:3">
+<div class="vh"><span class="tg g-missing">Removed</span></div>
+<h2 class="dt" id="t:3">legacy_total</h2>
+<p class="where"><code>legacy_total</code> in billing/amounts.py</p>
+<div class="ba"><div class="pane was"><h3>Before</h3><p>Summed the line items of an order and returned the total.</p></div><div class="pane is"><h3>Now<span class="sr">.</span></h3><p>The function no longer exists. Nothing in the files of this change calls it.</p></div></div>
+<h3 class="lh">What is different</h3>
+<ul class="rows">
+<li class="r gone"><span class="rk">Gone</span><span class="rb">return sum(item.price for item in order.items)</span><span class="cites"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/9c41e2a/billing/amounts.py#L70-L71"><span class="sr">billing/</span>amounts.py:70-71<span class="sr"> · legacy_total</span></a></span></li>
+</ul>
+<p class="ref"><span class="fid">legacy-total</span> <span class="rentry">legacy_total (billing/amounts.py)</span></p>
+<p class="pn"><a class="pv" href="#refund-amount">Back: refund_amount</a><a class="nx" href="#log-refund">Next: log_refund</a></p>
+</section>
+<section class="view entry v4" id="log-refund" tabindex="-1" aria-labelledby="t:4">
+<span id="area-billing-audit-py"></span><div class="vh"><span class="tg g-new">Added</span></div>
+<h2 class="dt" id="t:4">log_refund</h2>
+<p class="where"><code>log_refund</code> in billing/audit.py</p>
+<div class="ba one"><div class="pane is"><h3>Now<span class="sr">.</span></h3><p>A function that did not exist before. It appends one line with the order id and the refund amount to a file named refunds.log.</p></div></div>
+<p class="ex"><b>Example.</b> Order 8812 refunded for -15.00 adds the line 8812,-15.00 to refunds.log.</p>
+<h3 class="lh">What it does, step by step</h3>
+<ul class="rows">
+<li class="r new"><span class="rk">Does</span><span class="rb">append one line to refunds.log</span><span class="cites"><a class="cite" href="https://github.example/ledgerlite/ledgerlite/blob/f02b7d1/billing/audit.py#L12-L13"><span class="sr">billing/</span>audit.py:12-13<span class="sr"> · log_refund</span></a></span></li>
+</ul>
+<p class="ref"><span class="fid">log-refund</span> <span class="rentry">log_refund (billing/audit.py)</span></p>
+<p class="pn"><a class="pv" href="#legacy-total">Back: legacy_total</a><span class="nx end">End of the report</span></p>
+</section>
 </article>
+</div>
 <div class="foot">
 <div>This page describes what the code does. It gives no verdict and can miss or misdescribe a change; read the diff where it matters.</div>
 <div>Explainer use: unmeasured</div>
+<div>Made by Code manifest 0.4.23</div>
 </div>
 </main>
 </body>

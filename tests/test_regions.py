@@ -82,7 +82,7 @@ def test_go_region_and_citations(tmp_path, capsys):
         "new": [[4, 4]],
         "language": "golang",
     }
-    assert "func Guard" in region["name"]
+    assert region["name"] == "Guard"
     point = f"{region['name']} (auth.go)"
     quote = decision(citation("auth.go", head, 4, region["name"]), "if user.Anon {")
     report = draft(rule(point, decisions=[quote]))
@@ -134,7 +134,7 @@ def test_typescript_and_java_regions_and_citations(tmp_path, capsys):
     )
     assert (ts_region["file"], ts_region["language"], ts_region["new"]) == ("guard.ts", None, [[2, 2]])
     assert "guard" in java_region["name"].lower()
-    assert "export function guard" in ts_region["name"]
+    assert ts_region["name"] == "guard"
     proposal = draft(
         rule(
             "Guards",
@@ -156,7 +156,7 @@ def test_config_region_covered_only_by_overlapping_citation(tmp_path, capsys):
     )
     [region] = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
     assert region == {
-        "name": "(top of file)",
+        "name": "line 2",
         "file": file,
         "change": "changed",
         "old": [[2, 2]],
@@ -409,7 +409,7 @@ def test_grouped_hunks_require_overlap_on_the_cited_side(tmp_path, capsys):
     cite.update(start_line=4, end_line=4)
     assert save(tmp_path, proposal, base, head) == 0
     assert "No rule cites" not in capsys.readouterr().err
-    assert "Changed code" in (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    assert "Changed code" in (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
 
 
 def test_only_skips_including_oversized_base_produce_no_diff(tmp_path, capsys):
@@ -484,7 +484,7 @@ def test_save_records_actual_skips_in_report(tmp_path, capsys):
     assert not cli.schema_problems(report)
     assert "entries explained" in capsys.readouterr().out
     assert cli.main(["show", str(run_dir(tmp_path))]) == 0
-    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "Not explained" in page and "deps.lock" in page and "stale" not in page
 
 

@@ -1,0 +1,34 @@
+{
+ "kinds": [
+  "gone",
+  "check",
+  "effect",
+  "condition",
+  "setting",
+  "other",
+  "said"
+ ],
+ "all": [
+  "gone",
+  "check",
+  "rights",
+  "effect",
+  "condition",
+  "setting"
+ ],
+ "rank_as": {"rights": "check"},
+ "documents": [
+  ".md",
+  ".rst",
+  ".adoc",
+  ".txt"
+ ],
+ "notices": {
+  "headings": ["who notices"],
+  "fails": ["error", "fail"],
+  "empty": ["nobody", "no one", "none", "nothing"]
+ },
+ "publishing": ["publish", "release", "deploy"],
+ "shown": 3,
+ "more": 7
+}

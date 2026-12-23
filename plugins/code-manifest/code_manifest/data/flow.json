@@ -1,0 +1,10 @@
+{
+  "outside_lanes": ["Caller", "Files", "Network", "Database", "Process"],
+  "first_lane": "Caller",
+  "max_lanes": 5,
+  "max_steps": 10,
+  "save_tries": 3,
+  "ignored_names": ["_", "err"],
+  "plain_filler": ["the", "and", "for", "with", "into", "from", "its", "them", "this", "that"],
+  "part_lines": 5
+}

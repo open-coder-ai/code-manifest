@@ -1,0 +1,74 @@
+{
+ "languages": {
+  "*.go": "go",
+  "*.java": "java",
+  "*.cs": "csharp",
+  "*.js": "javascript",
+  "*.jsx": "javascript",
+  "*.mjs": "javascript",
+  "*.cjs": "javascript",
+  "*.ts": "typescript",
+  "*.tsx": "typescript",
+  "*.mts": "typescript",
+  "*.cts": "typescript",
+  "*.rs": "rust",
+  "*.kt": "kotlin",
+  "*.kts": "kotlin",
+  "*.php": "php",
+  "*.sh": "shell",
+  "*.bash": "shell",
+  "*.yml": "yaml",
+  "*.yaml": "yaml",
+  "*.md": "markdown",
+  "*.markdown": "markdown",
+  "Dockerfile": "dockerfile",
+  "Dockerfile.*": "dockerfile",
+  "*.Dockerfile": "dockerfile",
+  "*.dockerfile": "dockerfile"
+ },
+ "not_names": ["if", "else", "for", "foreach", "while", "do", "switch", "case", "catch", "try", "finally", "return", "new", "throw", "await", "yield", "lock", "using", "fixed", "when", "synchronized", "typeof", "sizeof", "nameof", "function", "in", "is", "as"],
+ "patterns": {
+  "go": [
+   ["function", "^func\\s+(?:\\(\\s*(?:\\w+\\s+)?\\*?\\s*(?P<of>\\w+)(?:\\[[^\\]]*\\])?\\s*\\)\\s*)?(?P<name>\\w+)\\s*[\\[(]"],
+   ["type", "^type\\s+(?P<name>\\w+)\\b"]
+  ],
+  "java": [
+   ["type", "^(?:@\\w+(?:\\([^)]*\\))?\\s*)*(?:(?:public|private|protected|static|final|abstract|sealed|non-sealed|strictfp)\\s+)*(?:class|interface|enum|record|@interface)\\s+(?P<name>\\w+)"],
+   ["function", "^(?:@\\w+(?:\\([^)]*\\))?\\s*)*(?:(?:public|private|protected|static|final|abstract|synchronized|native|default|strictfp)\\s+)*(?:<[^()]*>\\s*)?(?!(?:return|new|else|throw|case|yield)\\b)[\\w$.]+(?:\\s*<[^()]*>)?(?:\\s*\\[\\s*\\])*(?:\\.\\.\\.)?\\s+(?P<name>[\\w$]+)\\s*\\("],
+   ["function", "^(?:@\\w+(?:\\([^)]*\\))?\\s*)*(?:(?:public|private|protected)\\s+)+(?P<name>\\w+)\\s*\\("]
+  ],
+  "csharp": [
+   ["type", "^(?:\\[[^\\]]*\\]\\s*)*(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|ref|unsafe|file)\\s+)*(?:class|interface|enum|record(?:\\s+(?:class|struct))?|struct)\\s+(?P<name>\\w+)"],
+   ["function", "^(?:\\[[^\\]]*\\]\\s*)*(?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|extern|unsafe|partial|new|readonly)\\s+)*(?!(?:return|new|else|throw|case|yield|await|using|var)\\b)(?:[\\w.]+(?:\\s*<[^()]*>)?(?:\\s*\\[[\\s,]*\\])*\\??|\\([^()=]*\\))\\s+(?:[\\w.]+(?:<[^()]*>)?\\.)?(?P<name>\\w+)\\s*(?:<[^()]*>)?\\s*\\("],
+   ["function", "^(?:\\[[^\\]]*\\]\\s*)*(?:(?:public|private|protected|internal|static)\\s+)+(?P<name>\\w+)\\s*\\("],
+   ["property", "^(?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|new|readonly)\\s+)+[\\w.]+(?:\\s*<[^()]*>)?(?:\\s*\\[\\s*\\])*\\??\\s+(?P<name>\\w+)\\s*(?:\\{|=>|$)"]
+  ],
+  "javascript": [
+   ["function", "^(?:export\\s+)?(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?function\\b\\s*\\*?\\s*(?P<name>[\\w$]+)"],
+   ["type", "^(?:export\\s+)?(?:default\\s+)?(?:declare\\s+)?(?:abstract\\s+)?(?:class|interface|enum|namespace)\\s+(?P<name>[\\w$]+)"],
+   ["type", "^(?:export\\s+)?(?:declare\\s+)?type\\s+(?P<name>[\\w$]+)\\s*(?:<[^=]*>)?\\s*="],
+   ["function", "^(?:export\\s+)?(?:const|let|var)\\s+(?P<name>[\\w$]+)\\s*(?::[^=]+)?=\\s*(?:async\\s+)?(?:function\\b|(?:<[^()]*>\\s*)?\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)\\s*(?::[^=]+)?=>|[\\w$]+\\s*=>)"],
+   ["function", "^(?:module\\.)?exports\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?(?:function\\b|\\(|[\\w$]+\\s*=>)"],
+   ["function", "^(?P<of>[\\w$]+)\\.prototype\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?function\\b"]
+  ],
+  "rust": [
+   ["function", "^(?:pub(?:\\([^)]*\\))?\\s+)?(?:default\\s+)?(?:const\\s+)?(?:async\\s+)?(?:unsafe\\s+)?(?:extern\\s+(?:\"[^\"]*\"\\s+)?)?fn\\s+(?P<name>\\w+)"],
+   ["type", "^(?:pub(?:\\([^)]*\\))?\\s+)?(?:unsafe\\s+)?(?:struct|enum|trait|mod|union)\\s+(?P<name>\\w+)"],
+   ["type", "^(?:unsafe\\s+)?impl\\b(?:\\s*<(?:[^<>]|<[^<>]*>)*>)?\\s+(?:[^{]*?\\sfor\\s+)?&?(?:\\w+::)*(?P<name>\\w+)"],
+   ["function", "^macro_rules!\\s*(?P<name>\\w+)"]
+  ],
+  "kotlin": [
+   ["type", "^(?:(?:public|private|protected|internal|open|abstract|sealed|data|enum|annotation|inner|value)\\s+)*(?:class|interface|object)\\s+(?P<name>\\w+)"],
+   ["function", "^(?:(?:public|private|protected|internal|open|override|abstract|suspend|inline|operator|infix)\\s+)*fun\\s+(?:<[^()]*>\\s*)?(?:[\\w.<>?]+\\.)?(?P<name>\\w+)\\s*\\("]
+  ],
+  "php": [
+   ["type", "^(?:(?:abstract|final|readonly)\\s+)*(?:class|interface|trait|enum)\\s+(?P<name>\\w+)"],
+   ["function", "^(?:(?:public|private|protected|static|abstract|final)\\s+)*function\\s+&?(?P<name>\\w+)\\s*\\("]
+  ],
+  "shell": [
+   ["function", "^(?:function\\s+)?(?P<name>[\\w:-]+)\\s*\\(\\)"],
+   ["function", "^function\\s+(?P<name>[\\w:-]+)"]
+  ]
+ },
+ "class_member": "^(?:(?:public|private|protected|static|async|get|set|readonly|override|abstract)\\s+)*\\*?\\s*(?P<name>#?[\\w$]+)\\s*(?:<[^()]*>)?\\([^;]*$|^(?:(?:public|private|protected|static|async|get|set|readonly|override|abstract)\\s+)*\\*?\\s*(?P<other>#?[\\w$]+)\\s*(?:<[^()]*>)?\\(.*\\)\\s*(?::[^{;=]+)?\\{"
+}

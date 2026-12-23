@@ -1,0 +1,194 @@
+{
+ "trigger": "What happens when an order comes in.",
+ "before": [
+  {
+   "from": "Caller",
+   "to": "orders",
+   "text": "POST /orders",
+   "citation": {
+    "file": "go/gateway/main.go",
+    "start_line": 11,
+    "end_line": 11,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Files",
+   "text": "stashHold appends the order to desk-hold.dat",
+   "when": "the SKU starts with HOLD-",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 34,
+    "end_line": 34,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "writeLog",
+   "text": "log “order accepted”, id and quantity",
+   "when": "the id is QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 38,
+    "end_line": 38,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "writeLog",
+   "text": "log “order accepted” and id",
+   "when": "the id is not QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 40,
+    "end_line": 40,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "writeLog",
+   "to": "Files",
+   "text": "append the message to gateway.log",
+   "citation": {
+    "file": "go/gateway/log.go",
+    "start_line": 13,
+    "end_line": 13,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "reply with status “paid”",
+   "when": "the id is QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 44,
+    "end_line": 44,
+    "commit": "BASE"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "reply with status “open”",
+   "when": "the id is not QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 44,
+    "end_line": 44,
+    "commit": "BASE"
+   }
+  }
+ ],
+ "after": [
+  {
+   "from": "Caller",
+   "to": "orders",
+   "text": "POST /orders",
+   "citation": {
+    "file": "go/gateway/main.go",
+    "start_line": 11,
+    "end_line": 11,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Files",
+   "text": "stashHold appends the order to desk-hold.dat",
+   "when": "the SKU starts with HOLD-",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 34,
+    "end_line": 34,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "writeLog",
+   "text": "log “order stored”, id and quantity",
+   "when": "the id is QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 38,
+    "end_line": 38,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "writeLog",
+   "text": "log “order stored” and id",
+   "when": "the id is not QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 40,
+    "end_line": 40,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "writeLog",
+   "to": "Files",
+   "text": "append “desk: ” and the message to gateway.log",
+   "citation": {
+    "file": "go/gateway/log.go",
+    "start_line": 13,
+    "end_line": 13,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "writeLog",
+   "text": "log “order reply sent” and id",
+   "when": "logReady() is true",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 43,
+    "end_line": 43,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "writeLog",
+   "to": "Files",
+   "text": "append “desk: ” and the message to gateway.log",
+   "citation": {
+    "file": "go/gateway/log.go",
+    "start_line": 13,
+    "end_line": 13,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "reply with status “paid”",
+   "when": "the id is QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 47,
+    "end_line": 47,
+    "commit": "HEAD"
+   }
+  },
+  {
+   "from": "orders",
+   "to": "Caller",
+   "text": "reply with status “open”",
+   "when": "the id is not QX-19-HOLD",
+   "citation": {
+    "file": "go/gateway/orders.go",
+    "start_line": 47,
+    "end_line": 47,
+    "commit": "HEAD"
+   }
+  }
+ ]
+}

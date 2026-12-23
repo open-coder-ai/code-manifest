@@ -51,6 +51,89 @@
       "additionalProperties": false
      }
     },
+    "version": {
+     "type": "string",
+     "description": "Set by save: the version of Code manifest that saved the report."
+    },
+    "copied": {
+     "description": "Set by save: distinct long texts that an earlier report of this change also holds.",
+     "type": "object",
+     "properties": {
+      "same": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "of": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "required": [
+      "same",
+      "of"
+     ],
+     "additionalProperties": false
+    },
+    "folders": {
+     "description": "Set by save for two compared folders: the shown names and counts. base and head are then ids of the comparison's own store, not revisions.",
+     "type": "object",
+     "properties": {
+      "before": {
+       "type": "string"
+      },
+      "after": {
+       "type": "string"
+      },
+      "read": {
+       "type": "object",
+       "properties": {
+        "before": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "after": {
+         "type": "integer",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "before",
+        "after"
+       ],
+       "additionalProperties": false
+      },
+      "left_out": {
+       "type": "object",
+       "properties": {
+        "links": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "other": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "control_folders": {
+         "type": "integer",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "links",
+        "other",
+        "control_folders"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "before",
+      "after",
+      "read",
+      "left_out"
+     ],
+     "additionalProperties": false
+    },
     "usage": {
      "description": "The explainer's own use, when it was measured; absent means unmeasured.",
      "type": "object",
@@ -70,6 +153,10 @@
       "cost_usd": {
        "type": "number",
        "minimum": 0
+      },
+      "turns": {
+       "type": "integer",
+       "minimum": 1
       }
      },
      "additionalProperties": false
@@ -231,6 +318,26 @@
     ],
     "additionalProperties": false
    }
+  },
+  "flow": {
+   "$ref": "#/$defs/flow"
+  },
+  "flow_omitted": {
+   "type": "boolean",
+   "description": "Set by save only: the flow failed its checks and was left out."
+  },
+  "flow_notes": {
+   "type": "object",
+   "description": "Set by save only: what the flow's words leave out.",
+   "properties": {
+    "before": {
+     "$ref": "#/$defs/flow_side_notes"
+    },
+    "after": {
+     "$ref": "#/$defs/flow_side_notes"
+    }
+   },
+   "additionalProperties": false
   }
  },
  "required": [
@@ -484,6 +591,29 @@
     },
     "citation": {
      "$ref": "#/$defs/citation"
+    },
+    "found": {
+     "$ref": "#/$defs/citation",
+     "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "aliases": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Set by save only: the local names the condition uses, with the calls that gave them."
+    },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
+    },
+    "held": {
+     "type": "boolean",
+     "description": "Set by save only: in a settings file, the block of the line that was found is unchanged."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -505,6 +635,22 @@
     },
     "citation": {
      "$ref": "#/$defs/citation"
+    },
+    "found": {
+     "$ref": "#/$defs/citation",
+     "description": "Set by save only: where the other version of the file holds the same code."
+    },
+    "replaced": {
+     "type": "boolean",
+     "description": "Set by save only: on an old line, new lines stand where it stood; on a new one, the diff wrote it."
+    },
+    "held": {
+     "type": "boolean",
+     "description": "Set by save only: in a settings file, the block of the line that was found is unchanged."
+    },
+    "moved": {
+     "type": "string",
+     "description": "Set by save only: the definition the same lines moved to, or came from."
     }
    },
    "required": [
@@ -591,6 +737,45 @@
       "unchanged"
      ],
      "description": "Set by the explainer for a changed function: changed when what the function does differs between base and head, unchanged when only types, names, formatting or comments differ. The page folds unchanged ones; a rule without the field is shown in full."
+    },
+    "renamed": {
+     "type": "object",
+     "description": "Set by save only: the entry's file was renamed.",
+     "properties": {
+      "from": {
+       "type": "string"
+      },
+      "to": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    },
+    "settings": {
+     "type": "array",
+     "description": "Set by save only: changed lines of the entry that set a key of data/settings.json.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {"enum": ["rights", "setting"]},
+       "group": {"type": "integer", "minimum": 0, "description": "Its key's place in data/settings.json."},
+       "was": {"type": "string"},
+       "now": {"type": "string"},
+       "citation": {"$ref": "#/$defs/citation"}
+      },
+      "required": ["kind", "citation"],
+      "additionalProperties": false
+     }
+    },
+    "not_function": {
+     "type": "boolean",
+     "description": "Set by save only: what was removed is not a function."
+    },
+    "minor": {
+     "enum": [
+      "version"
+     ],
+     "description": "Set by save only: an entry a large report folds."
     }
    },
    "required": [
@@ -684,6 +869,127 @@
      "additionalProperties": false
     }
    ]
+  },
+  "flow_step": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The function (as the code names it) or an outside lane: Caller, Files, Network, Database, Process."
+    },
+    "to": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The same; a function must be named in the cited lines."
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "description": "At most 8 plain words."
+    },
+    "when": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The condition in plain words with its exact values; the page prints it after \"when\"."
+    },
+    "citation": {
+     "$ref": "#/$defs/citation"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "text",
+    "citation"
+   ],
+   "additionalProperties": false
+  },
+  "flow": {
+   "type": "object",
+   "properties": {
+    "trigger": {
+     "type": "string",
+     "minLength": 1,
+     "description": "One plain sentence: what starts this flow."
+    },
+    "before": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/flow_step"
+     },
+     "description": "The steps at the base commit; empty when nothing ran."
+    },
+    "after": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/flow_step"
+     },
+     "description": "The steps at the head commit; empty when this no longer runs."
+    }
+   },
+   "required": [
+    "trigger",
+    "before",
+    "after"
+   ],
+   "additionalProperties": false
+  },
+  "flow_side_notes": {
+   "type": "object",
+   "properties": {
+    "missing": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "condition": {
+        "type": "string"
+       },
+       "citation": {
+        "$ref": "#/$defs/citation"
+       }
+      },
+      "required": [
+       "condition",
+       "citation"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "unlisted": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "unchanged": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "description": "Numbers of the steps marked New or Gone whose cited lines the diff does not touch."
+    },
+    "marks": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "",
+       "Changes",
+       "Changed",
+       "New",
+       "Gone",
+       "Moved"
+      ]
+     },
+     "description": "Each step's mark, when the cited code gives other marks than the words."
+    }
+   },
+   "required": [
+    "missing"
+   ],
+   "additionalProperties": false
   }
  }
 }

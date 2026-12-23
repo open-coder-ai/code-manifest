@@ -1,0 +1,4 @@
+You may open __REPO__/.code-manifest/run/report.json, the report these notes are about.
+In your final reply say for each note whether you changed the report for it, and if not, why.
+
+Check notes on your saved report:

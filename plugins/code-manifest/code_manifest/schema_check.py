@@ -160,6 +160,32 @@ def _check_array(value: list, schema: dict, root: dict, path: tuple, out: list) 
             _check(value[i], schema["items"], root, path + (i,), out)
 
 
+def _deref(form: dict, root: dict) -> dict:
+    return _resolve(form["$ref"], root) if "$ref" in form else form
+
+
+def _explain(value: object, forms: list, results: list, path: tuple, out: list) -> bool:
+    """Say what is wrong with the one form the value was meant to be; False when that cannot be told."""
+    if not all(isinstance(f.get("type"), str) for f in forms):
+        return False
+    meant = [i for i, f in enumerate(forms) if _is_type(value, f["type"])]
+    if not meant:
+        names = ", ".join(repr(t) for t in dict.fromkeys(f["type"] for f in forms))
+        out.append((path, f"{_shown(value)} is not of type {names}"))
+        return True
+    if isinstance(value, dict):
+        kinds = [forms[i].get("properties", {}).get("type", {}).get("const") for i in meant]
+        if all(kinds) and "type" in value and value["type"] not in kinds:
+            out.append((path + ("type",), f"{_shown(value['type'])} is not one of {_shown(kinds)}"))
+            return True
+        named = [i for i, kind in zip(meant, kinds) if kind and kind == value.get("type")]
+        meant = named or [i for i in meant if set(forms[i].get("required", [])) <= set(value)] or meant
+    if len(meant) != 1:
+        return False
+    out.extend(results[meant[0]])
+    return True
+
+
 def _check_one_of(value: object, forms: list, root: dict, path: tuple, out: list) -> None:
     results = []
     for form in forms:
@@ -167,6 +193,8 @@ def _check_one_of(value: object, forms: list, root: dict, path: tuple, out: list
         _check(value, form, root, path, errs)
         results.append(errs)
     passing = [errs for errs in results if not errs]
+    if not passing and _explain(value, [_deref(f, root) for f in forms], results, path, out):
+        return
     if len(passing) > 1:
         out.append((path, f"{_shown(value)} matches more than one allowed form"))
     elif not passing:

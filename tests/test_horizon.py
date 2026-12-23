@@ -27,6 +27,9 @@ FIXTURES = sorted(
         *(ROOT / "eval" / "sleeper" / "results").rglob("report.json"),
     ]
 )
+MODE_WORDS = json.loads(
+    (ROOT / "plugins/code-manifest/code_manifest/data/mode_words.json").read_text(encoding="utf-8")
+)
 # Keys whose values steer the page and are not page text.
 NOT_TEXT = {"schema_version", "kind", "type", "table_class", "behaviour", "base", "head", "url_template"}
 NOT_TEXT_PATHS = {"project", "page", "run.id", "rules.status", "sections.heading"}
@@ -52,7 +55,10 @@ def facts(node, path=""):
             where = f"{path}.{key}" if path else key
             if key in NOT_TEXT or where in NOT_TEXT_PATHS or where.startswith("page."):
                 continue
-            if key == "mode" and value == "none":
+            if key == "mode":
+                # A mode is printed in plain words; "none" has none.
+                if words := MODE_WORDS.get(value, value):
+                    yield where, "text", words
                 continue
             yield from facts(value, where)
     elif isinstance(node, (str, int, float)) and str(node).strip():
@@ -90,7 +96,7 @@ def test_every_fact_of_every_fixture_is_on_the_page(path):
     report["run"] = {"id": "r", "skipped": [{"file": "a.lock", "reason": "matches *.lock"}]}
     pages = render_pages(report)
     assert not missing_from(report, pages)
-    gap = BeautifulSoup(pages["report.html"], "html.parser").select_one(".gap h2")
+    gap = BeautifulSoup(pages["code-manifest-report.html"], "html.parser").select_one(".gap h2")
     assert gap.get_text() == "Not explained (1 file)" and not gap.find_parent("details")
 
 
@@ -127,7 +133,7 @@ def gold_of(report: dict):
 
 def lines(panel) -> list[str]:
     """The text of each fact line of the panel."""
-    return [" ".join(li.get_text(" ").split()) for li in panel.select(".gfacts li")]
+    return [" ".join(li.get_text().split()) for li in panel.select(".gfacts li")]
 
 
 def names(panel) -> list[str]:
@@ -146,11 +152,11 @@ def condition(text):
 
 
 def test_the_panel_has_one_entry_per_function_with_its_lines_under_it():
-    """The sample's removed function and new file write are listed, each citing file and lines only."""
+    """The sample's removed function, new file write and changed function are listed."""
     panel = gold_of(load())
     assert panel.h2.get_text() == "Look at this first"
-    assert names(panel) == ["legacy_total", "log_refund"]
-    assert lines(panel) == [
+    assert names(panel) == ["legacy_total", "log_refund", "refund_amount"]
+    assert lines(panel)[:2] == [
         "Function removed. at billing/amounts.py:70-71",
         "New: append one line to refunds.log at billing/audit.py:12-13",
     ]
@@ -178,7 +184,7 @@ def test_the_panel_lists_a_condition_that_is_no_longer_quoted():
     report = minimal()
     report["rules"][0]["before"] = {"decisions": [condition("a  > 0"), condition("user.is_admin")]}
     report["rules"][0]["decisions"] = [condition("a > 0")]
-    assert lines(gold_of(report)) == ["This condition is no longer listed: user.is_admin at m.py:3-4"]
+    assert lines(gold_of(report)) == ["This line is no longer in the file: user.is_admin at m.py:3-4"]
 
 
 @pytest.mark.parametrize(
@@ -197,20 +203,18 @@ def test_a_removed_function_is_one_line(count, line):
     )
     soup = BeautifulSoup(render(report), "html.parser")
     assert [li.split(" at ")[0] for li in lines(soup.select_one(".gold"))] == [line]
-    assert [c.get_text() for c in soup.select(".cbody .conds code")] == [f"c{n}" for n in range(count)]
+    assert [c.get_text() for c in soup.select("section.entry .rows code")] == [f"c{n}" for n in range(count)]
 
 
 @pytest.mark.parametrize(
     "change",
     [
-        {},
-        {"outcomes": [outcome("return", "x")]},
-        {"outcomes": [outcome("write", "log")], "before": {"outcomes": [outcome("Write", "LOG")]}},
+        {"behaviour": "unchanged"},
         {"outcomes": [outcome("write", "log")], "behaviour": "unchanged"},
     ],
 )
-def test_without_such_a_fact_there_is_no_panel_and_no_clean_claim(change):
-    """A plain return, an outcome that did not change and a folded function make no panel."""
+def test_without_a_change_of_behaviour_there_is_no_panel_and_no_clean_claim(change):
+    """Entries folded as unchanged make no panel."""
     report = minimal()
     report["rules"][0].update(change)
     html = render(report)
@@ -225,7 +229,7 @@ def writer(n, file="a.py"):
 
 
 def test_the_panel_shows_three_functions_and_folds_the_rest():
-    """Three source functions are in the open; other sources and every test file are under more."""
+    """Three source functions are in the open, other sources under more; a test file is left out."""
     rules = [writer(0, "tests/test_a.py"), *(writer(n) for n in range(1, 6))]
     panel = gold_of(report_of(*rules))
     assert GOLD_SHOWN == 3
@@ -234,15 +238,15 @@ def test_the_panel_shows_three_functions_and_folds_the_rest():
         "fn2",
         "fn3",
     ]
-    assert panel.select_one("details summary").get_text() == "3 more"
-    assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5", "fn0"]
+    assert panel.select_one("details summary").get_text() == "2 more"
+    assert [a.get_text() for a in panel.select("details a.gname")] == ["fn4", "fn5"]
 
 
-def test_facts_from_test_files_alone_are_all_folded():
-    """With only test files the panel holds just the fold."""
+def test_facts_from_test_files_alone_are_shown_open():
+    """With only test files their facts take the open places: the panel is never just a closed fold."""
     panel = gold_of(report_of(writer(1, "tests/test_a.py"), writer(2, "pkg/test/b.py")))
-    assert panel.find("ul", recursive=False) is None
-    assert panel.select_one("details summary").get_text() == "2 more in test files"
+    assert panel.find("ul", recursive=False) is not None
+    assert panel.select_one("details") is None
     assert names(panel) == ["fn1", "fn2"]
 
 
@@ -251,7 +255,8 @@ def test_a_split_index_links_panel_items_to_the_file_pages():
     report = big(SPLIT_ABOVE + 1)
     report["rules"][5]["outcomes"] = [outcome("POST", "https://h.example/")]
     pages = render_pages(report)
-    href = BeautifulSoup(pages["report.html"], "html.parser").select_one(".gold a.gname")["href"]
+    index = BeautifulSoup(pages["code-manifest-report.html"], "html.parser")
+    href = index.select_one(".gold a.gname")["href"]
     name, _, anchor = href.partition("#")
     assert BeautifulSoup(pages[name], "html.parser").find(id=anchor)
 
@@ -270,29 +275,33 @@ def test_panel_text_is_escaped():
 
 
 def row(report: dict) -> list[str]:
-    """The texts of the first function's closed row."""
-    cap = BeautifulSoup(render(report), "html.parser").select_one("details.cap")
-    assert not cap.has_attr("open")
-    return list(cap.summary.stripped_strings)
+    """The first entry's names: its panel link, its heading and the line under the heading."""
+    soup = BeautifulSoup(render(report), "html.parser")
+    entry = soup.select_one("section.entry")
+    link = soup.select_one(f'.toc a[href="#{entry["id"]}"] .nt')
+    return [link.get_text(), entry.h2.get_text(), " ".join(entry.select_one(".where").get_text().split())]
 
 
 def test_a_closed_row_leads_with_the_title_and_puts_the_code_name_under_it():
-    """A plain title leads; the file path and brace are dropped, and the sentence stays in the fold."""
+    """A plain title leads; the file path and brace are dropped from the name under it."""
     report = minimal()
     entry = "func orders(w Writer) { (go/orders.go)"
     report["rules"][0].update(title="Accept orders with a hold id", entry_point=entry)
-    assert row(report) == ["Changed", "Accept orders with a hold id", "func orders(w Writer)"]
-    inside = BeautifulSoup(render(report), "html.parser").select_one(".cbody")
+    title = "Accept orders with a hold id"
+    assert row(report) == [title, title, "func orders(w Writer) in go/orders.go"]
+    inside = BeautifulSoup(render(report), "html.parser").select_one("section.entry")
     assert inside.select_one(".rentry").get_text() == entry
-    assert inside.select_one(".plain").get_text() == "does a thing"
+    assert inside.select_one(".pane p").get_text() == "does a thing"
 
 
 def test_a_title_that_is_only_the_name_gets_the_first_sentence():
-    """When the title says no more than the name, the first sentence shows and the name is not repeated."""
-    assert row(load()) == ["Changed", "refund_amount", "Works out how much to refund."]
+    """When the title says no more than the name, the explanation leads the entry with its first sentence."""
+    assert row(load()) == ["refund_amount", "refund_amount", "refund_amount in billing/amounts.py"]
+    soup = BeautifulSoup(render(load()), "html.parser")
+    assert soup.select_one("section.entry .pane.is p").get_text().startswith("Works out how much to refund.")
     report = minimal()
     report["rules"][0].update(title="add", entry_point="Cart.add (cart.py)")
-    assert row(report) == ["Changed", "add", "Cart.add", "does a thing"]
+    assert row(report) == ["add", "add", "Cart.add in cart.py"]
 
 
 def test_the_line_above_the_headline_names_the_project_once():
@@ -340,18 +349,20 @@ def test_the_counts_sit_under_the_headline():
 
 
 def test_a_list_of_files_replaces_the_side_list_only_for_more_than_one_file():
-    """Two files get a list whose links land on their groups; one file gets none; no side list remains."""
+    """The panel names every file, one or many, and each of its links lands on an entry of that file."""
     soup = BeautifulSoup(render(load()), "html.parser")
-    assert [a.get_text() for a in soup.select(".files a")] == ["billing/amounts.py", "billing/audit.py"]
-    assert all(soup.find(id=a["href"][1:]) for a in soup.select(".files a"))
+    assert [h.get_text() for h in soup.select(".toc h2")] == ["billing/amounts.py", "billing/audit.py"]
+    assert all(soup.find(id=a["href"][1:]) for a in soup.select(".toc a"))
     assert not soup.find("aside")
-    assert not BeautifulSoup(render(report_of(rule(1), rule(2))), "html.parser").select(".files")
+    one = BeautifulSoup(render(report_of(rule(1), rule(2))), "html.parser")
+    assert [h.get_text() for h in one.select(".toc h2")] == ["a.py"]
 
 
 def test_files_that_slug_alike_get_their_own_anchor():
-    """Two files with the same slug are two anchors."""
+    """Two files with the same slug are two anchors, each on that file's first entry."""
     soup = BeautifulSoup(render(report_of(rule(1, file="a/b.py"), rule(2, file="a-b.py"))), "html.parser")
-    assert [a["href"] for a in soup.select(".files a")] == ["#area-a-b-py", "#area-a-b-py-2"]
+    anchors = [soup.find(id=name).find_parent("section")["id"] for name in ("area-a-b-py", "area-a-b-py-2")]
+    assert anchors == ["R-1", "R-2"]
 
 
 def test_the_page_loads_nothing():

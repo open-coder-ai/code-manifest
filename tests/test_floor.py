@@ -300,7 +300,7 @@ def test_save_writes_a_valid_report_that_renders_without_a_verdict(repo, capsys)
         and all(re.fullmatch(r"[0-9a-f]{12}", r["id"]) for r in report["rules"])
     )
     assert cli.main(["show", str(run_dir(path))]) == 0
-    html = (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    html = (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "guard now tests user.is_anonymous" in html and "vtag" not in html and "Added" in html
     assert render_page(report) == html
     assert "functions explained" in capsys.readouterr().out
@@ -439,7 +439,7 @@ def test_skill_and_agent_files():
     skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
     assert skill.startswith("---\nname: code-manifest\n")
     assert "never by this session" in skill and "code-manifest launch --repo REPO --range RANGE" in skill
-    assert "Never write or edit a\n   draft or a report yourself" in skill
+    assert "Never write or edit a\n  draft or a report yourself" in skill
     for gone in ("baseline", "slot", "combine", "Hold", "Block"):
         assert gone not in skill and gone not in (PLUGIN / "agents" / "explainer.md").read_text(
             encoding="utf-8"
@@ -468,7 +468,12 @@ def test_skill_and_agent_files():
 def test_readme_leads_with_the_explanation_and_states_the_limits():
     """The README opens with what the change does and says what it does not promise."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert readme.split("\n")[2].startswith("**What this change does, in plain English.**")
+    lines = readme.split("\n")
+    cover, title, opening = [line for line in lines if line][:3]
+    assert cover.startswith("<img ") and title == "# Code manifest"
+    assert opening.startswith("**What this change does, in plain English.**")
+    # Without a blank line after it, GitHub reads the title below a line of HTML as HTML.
+    assert lines[1] == ""
     assert "## What it does not promise" in readme and "gives no verdict" in readme
     assert (
         "does not claim to catch every change" in readme and "convention the plugin cannot enforce" in readme
