@@ -23,21 +23,28 @@ from .links import is_link
 from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
-VERSION = "0.4.20"
+VERSION = "0.4.21"
 DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
 RECORD = "code-manifest-setup.json"
 SKILL = "skills/code-manifest/SKILL.md"
+# These hosts put every skill in one list, so the check's skill carries the tool's name.
+CHECK_NAME = "code-manifest-check-report"
+CHECK_SKILL = f"skills/{CHECK_NAME}/SKILL.md"
 ROLES = {
     "explainer": "Reads a diff range with a fresh context and writes the plain-English explanation of what the "
     "change does. Started only by the code-manifest skill with a repository and a range.",
+    "checker": "Compares a saved Code manifest report with the code. Started only by the "
+    "code-manifest-check-report skill, when a person asks for the report to be checked.",
 }
 # OpenCode 1 and 2 both read the `permission` map; the last matching rule wins, so "*" comes first.
 OPENCODE_RULES = {
     "explainer": "permission:\n  task: deny\n  skill: deny\n",
+    "checker": "permission:\n  edit: deny\n  task: deny\n  skill: deny\n",
 }
 # Only names Antigravity's docs list: an unknown one may hang the subagent.
 ANTIGRAVITY_TOOLS = {
     "explainer": ("read_file", "write_file", "run_command", "send_message"),
+    "checker": ("read_file", "run_command", "send_message"),
 }
 # Files an earlier version wrote and this one no longer does; setup takes its own away.
 RETIRED = ("agents/code-manifest-reader.md",)
@@ -57,13 +64,17 @@ def _agent(host: str, role: str) -> str:
     else:
         tools = "".join(f"  - {tool}\n" for tool in ANTIGRAVITY_TOOLS[role])
         head = f"name: code-manifest-{role}\n{head}tools:\n{tools}mainAgent: false\nsubagent: true\n"
-    body = (PACKAGE / "prompt_templates" / f"{role}.md").read_text(encoding="utf-8")
+    # The checker's instructions are its whole prompt, printed by `check`; its file only says how to behave.
+    source = "templates/checker_agent.txt" if role == "checker" else f"prompt_templates/{role}.md"
+    body = (PACKAGE / source).read_text(encoding="utf-8")
     return f"---\n{head}---\n\n" + body.replace("__PLAIN_WORDS__", plain_words_text())
 
 
 def host_files(host: str) -> dict[str, bytes]:
     """Every file setup writes for a host, by path under its root."""
     texts = {SKILL: (PACKAGE / "host_files" / "SKILL.md").read_text(encoding="utf-8")}
+    check_skill = (PACKAGE / "host_files" / "CHECK_REPORT.md").read_text(encoding="utf-8")
+    texts[CHECK_SKILL] = check_skill.replace("\nname: check-report\n", f"\nname: {CHECK_NAME}\n", 1)
     for role in ROLES:
         texts[f"agents/code-manifest-{role}.md"] = _agent(host, role)
     if host == "antigravity":

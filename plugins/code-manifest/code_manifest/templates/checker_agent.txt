@@ -1,0 +1,1 @@
+Follow the supplied prompt. Your shell could write: you write nothing by instruction, not by your tools.

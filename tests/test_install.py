@@ -88,8 +88,8 @@ def test_agent_package(manifest_path, marketplace_path, handoff):
         assert (ROOT / source / manifest_path).is_file()
 
     skill_dir = PLUGIN / plugin.get("skills", "skills")
-    (skill_file,) = skill_dir.glob("*/SKILL.md")
-    assert skill_file == PLUGIN / SKILL
+    skill_file = PLUGIN / SKILL
+    assert sorted(skill_dir.glob("*/SKILL.md")) == [PLUGIN / "skills/check-report/SKILL.md", skill_file]
     assert front(skill_file.relative_to(ROOT))["name"] == plugin["name"]
     skill = skill_file.read_text(encoding="utf-8")
     assert "code-manifest launch --repo REPO --range RANGE" in skill

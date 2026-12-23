@@ -16,10 +16,11 @@ PLUGIN = ROOT / "plugins" / "code-manifest"
 # Spelled in two parts so the repository-wide model-name scan does not trip on it, as in test_install.py.
 META = ".claude" + "-plugin"
 HOSTS = ("opencode", "antigravity")
-AGENTS = ["agents/code-manifest-explainer.md"]
+AGENTS = ["agents/code-manifest-explainer.md", "agents/code-manifest-checker.md"]
+SKILLS = ["skills/code-manifest/SKILL.md", "skills/code-manifest-check-report/SKILL.md"]
 NAMES = {
-    "opencode": {*AGENTS, "skills/code-manifest/SKILL.md"},
-    "antigravity": {*AGENTS, "skills/code-manifest/SKILL.md", "plugin.json"},
+    "opencode": {*AGENTS, *SKILLS},
+    "antigravity": {*AGENTS, *SKILLS, "plugin.json"},
 }
 WHERE = {"opencode": ".config/opencode", "antigravity": ".gemini/config/plugins/code-manifest"}
 IN_PROJECT = {"opencode": ".opencode", "antigravity": ".agents/plugins/code-manifest"}
