@@ -34,18 +34,24 @@ The `references/` files named below lie in this skill's folder, beside this file
 3. Start exactly one fresh checker with the current host's delegation feature, and give it the whole output as
    its whole task prompt, with nothing added:
    - Claude Code: Agent tool, `subagent_type` `code-manifest:checker`.
-   - Any other agent: before you start one, read `references/hosts.md` and use your host's line.
+   - Codex: start a general-purpose subagent with context forking off.
+   - Cursor: use the `code-manifest-checker` subagent in the foreground.
+   - Devin: use `run_subagent` with the `subagent_general` profile in the foreground.
+   - Factory Droid: use the Task tool with `subagent_type` `worker` and wait for the result.
+   - Kimi Code: use the Agent tool with the `coder` subagent in the foreground.
+   - GitHub Copilot: use the `code-manifest-checker` agent and wait for the result.
+   - OpenCode: use the `code-manifest-checker` subagent and wait for its reply.
+   - Antigravity: start `code-manifest-checker` with `invoke_subagent` and wait for its reply.
 
-   If the named subagent fails to start, start the host's fresh general-purpose subagent with the same prompt.
-   If no fresh subagent can be started, or it gives no JSON verdict, say that the report was not checked and
-   stop.
+   If the named subagent fails to start, start the host's fresh general-purpose subagent with the same prompt
+   (Cursor `generalPurpose`, OpenCode `general`, Antigravity `self`). If no fresh subagent can be started, or
+   it gives no JSON verdict, say that the report was not checked and stop.
 4. `{"verdict": "pass"}` means no notes: run `code-manifest check --repo REPO --done`. If it says the report
    changed, run `code-manifest check --repo REPO --undo` and say so in one line. Then say the line for 0 notes
    below and stop.
 5. Otherwise run `code-manifest check --repo REPO --fix`. Start one fresh, write-capable explainer as the
-   code-manifest skill does (Claude Code: `subagent_type` `code-manifest:explainer`; any other agent: the explainer line of
-   `references/hosts.md`), and give it that output followed by the checker's notes as they came. Start it once,
-   whether or not its save succeeds.
+   code-manifest skill does (Claude Code: `subagent_type` `code-manifest:explainer`), and give it that output
+   followed by the checker's notes as they came. Start it once, whether or not its save succeeds.
 6. Run `code-manifest check --repo REPO --done`. It says whether the saved report changed; this decides, not
    the explainer's reply. When it changed, record what the checker and the explainer used, each with
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`, only numbers

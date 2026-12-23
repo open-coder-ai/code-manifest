@@ -38,8 +38,8 @@ ROLES = {
 }
 # The files each skill opens before a step: host_files/<skill>.<name> goes to that skill's references/.
 REFERENCES = {
-    "code-manifest": ("hosts.md", "limits.md", "two-folders.md", "two-versions.md"),
-    "check-report": ("hosts.md", "two-versions.md"),
+    "code-manifest": ("hosts.md", "limits.md", "two-versions.md"),
+    "check-report": ("two-versions.md",),
 }
 # OpenCode 1 and 2 both read the `permission` map; the last matching rule wins, so "*" comes first.
 OPENCODE_RULES = {

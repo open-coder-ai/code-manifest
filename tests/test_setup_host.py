@@ -21,8 +21,8 @@ SKILLS = ["skills/code-manifest/SKILL.md", "skills/code-manifest-check-report/SK
 REFERENCES = [
     f"skills/{folder}/references/{name}.md"
     for folder, names in (
-        ("code-manifest", ("hosts", "limits", "two-folders", "two-versions")),
-        ("code-manifest-check-report", ("hosts", "two-versions")),
+        ("code-manifest", ("hosts", "limits", "two-versions")),
+        ("code-manifest-check-report", ("two-versions",)),
     )
     for name in names
 ]
@@ -314,11 +314,7 @@ def test_every_reference_is_read_before_a_step_and_names_no_other(skill):
     found = references(skill)
     assert set(re.findall(r"references/([a-z-]+\.md)", text)) == set(found)
     for name, data in found.items():
-        assert re.search(
-            rf"[Bb]efore [^.:]*[,:][^.:]*read `references/{name}`|"
-            rf"explainer line of `references/{name}`",
-            said,
-        ), name
+        assert re.search(rf"[Bb]efore [^.:]*[,:][^.:]*read `references/{name}`", said), name
         assert b"references/" not in data and len(data) <= 12_000, name
     assert len(text.encode("utf-8")) <= 12_000
 

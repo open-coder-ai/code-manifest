@@ -32,8 +32,9 @@ The `references/` files named below lie in this skill's folder, beside this file
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
    for the right path. Never choose another checkout yourself, even one that looks like the same repository.
    Without git, ask for two folders: the old version and the new one.
-   For two folders (`--before A --after B`, or "compare the folders A and B"): before you go on, read
-   `references/two-folders.md`.
+   For two folders (`--before A --after B`, or "compare the folders A and B"), `REPO` is the folder you work
+   in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
+   `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
    If `launch` prints no prompt, tell the person why and stop.
 2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE --skill-version 0.4.22`.
    This is the first command of a run and it checks that the plugin and the `code-manifest` command are one
@@ -52,8 +53,10 @@ The `references/` files named below lie in this skill's folder, beside this file
    person and stop. It also refuses to start a range again within 60 minutes while no report is saved. Use
    `launch --again` only when the run you started ended without a report, or the person asks to start over.
 3. Start a fresh, write-capable agent using the current host's delegation feature:
+   Are you Codex, Cursor, Devin, Factory Droid, Kimi Code, GitHub Copilot, OpenCode, Antigravity or another
+   agent that is not Claude Code? Then, before you start one, read `references/hosts.md`: the way to start it
+   there is not the Claude Code one.
    - Claude Code: Agent tool, `subagent_type` `code-manifest:explainer`.
-   - Any other agent: before you start one, read `references/hosts.md` and use your host's line.
 
    If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
    `launch` output as its only prompt. A subagent in the background has only started when the call
