@@ -28,6 +28,7 @@ from .ids import Store, assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, uncovered, unparsed_warnings
 from .partial import left_out
 from .render import (
+    INDEX_PAGE,
     ReportError,
     fill,
     is_test_area,
@@ -562,19 +563,19 @@ def schema_text() -> str:
 
 
 def show(out: str) -> int:
-    """Render the saved report.json to report.html beside it, and a page per file when it is large."""
+    """Render the saved report.json to the INDEX_PAGE beside it, and a page per file when it is large."""
     try:
         pages = render_pages(json.loads((Path(out) / "report.json").read_text(encoding="utf-8")))
     except (OSError, ReportError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    for old in Path(out).glob("report-*.html"):  # file pages left by an earlier, larger run
+    for old in Path(out).glob("code-manifest-report-*.html"):  # file pages left by an earlier, larger run
         if old.name not in pages:
             old.unlink()
     ensure_output_gitignore(Path(out).resolve().parent)
     for name, page in pages.items():
         (Path(out) / name).write_bytes(page.encode("utf-8"))
-    print("report.html" + (f" and {len(pages) - 1} file pages" if len(pages) > 1 else ""), "written")
+    print(INDEX_PAGE + (f" and {len(pages) - 1} file pages" if len(pages) > 1 else ""), "written")
     return 0
 
 

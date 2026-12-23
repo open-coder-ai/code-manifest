@@ -231,7 +231,7 @@ def test_after_no_notes_the_skill_looks_whether_the_report_changed():
 
 def test_a_fix_that_fails_save_leaves_the_old_report_byte_for_byte(saved, capsys):
     path, base, head = saved
-    old, page = report(path), (run_dir(path) / "report.html").read_bytes()
+    old, page = report(path), (run_dir(path) / "code-manifest-report.html").read_bytes()
     assert check(path) == 0
     bad = guard_rule(base, head)
     bad["outcomes"][0]["citation"]["end_line"] = 999
@@ -239,14 +239,14 @@ def test_a_fix_that_fails_save_leaves_the_old_report_byte_for_byte(saved, capsys
     argv = ["save", str(run_dir(path)), "--repo", str(path), "--range", base + ".." + head]
     assert cli.main([*argv, "--from", str(source)]) == 1
     capsys.readouterr()
-    assert report(path) == old and (run_dir(path) / "report.html").read_bytes() == page
+    assert report(path) == old and (run_dir(path) / "code-manifest-report.html").read_bytes() == page
     assert check(path, "--done") == 0
     assert "as it was before the check" in capsys.readouterr().out
 
 
 def test_a_fix_that_saves_can_be_undone(saved, capsys):
     path, base, head = saved
-    old, page = report(path), (run_dir(path) / "report.html").read_bytes()
+    old, page = report(path), (run_dir(path) / "code-manifest-report.html").read_bytes()
     assert check(path) == 0
     assert save_as(path, base + ".." + head, base, head, "guard changed; audit now logs the user.") == 0
     capsys.readouterr()
@@ -254,7 +254,7 @@ def test_a_fix_that_saves_can_be_undone(saved, capsys):
     assert check(path, "--done") == 0
     assert "the saved report changed" in capsys.readouterr().out
     assert check(path, "--undo") == 0
-    assert report(path) == old and (run_dir(path) / "report.html").read_bytes() == page
+    assert report(path) == old and (run_dir(path) / "code-manifest-report.html").read_bytes() == page
 
 
 @pytest.mark.parametrize("step", ["--done", "--undo"])

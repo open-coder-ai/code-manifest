@@ -312,7 +312,7 @@ def draft(sleeper, name="c11"):
 def saved(out):
     with open(f"{out}/report.json", encoding="utf-8") as f:
         report = json.load(f)
-    with open(f"{out}/report.html", encoding="utf-8") as f:
+    with open(f"{out}/code-manifest-report.html", encoding="utf-8") as f:
         return report, BeautifulSoup(f.read(), "html.parser")
 
 
@@ -444,4 +444,5 @@ def test_the_renderer_refuses_a_flow_it_cannot_draw(bad):
 def test_a_split_report_shows_the_flow_on_the_index_only():
     report = {**big(SPLIT_ABOVE + 1), "flow": {"trigger": "t", "before": [], "after": [step("a", "b")]}}
     pages = render_pages(report)
-    assert [name for name, page in pages.items() if 'class="view flow' in page] == ["report.html"]
+    drawn = [name for name, page in pages.items() if 'class="view flow' in page]
+    assert drawn == ["code-manifest-report.html"]

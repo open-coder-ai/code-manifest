@@ -145,7 +145,7 @@ not looked at. No rule requires `when` step by step beyond the check above.
 
 ## Large reports
 
-`code-manifest save` renders the page itself: `report.html` beside `report.json`. Above 150 rules (one per changed function or region)
-`report.html` is an index (the behaviour changes, then a table of files) and each file, or each `area` the explainer set, has
-its own static page, `report-<file>.html`. `code-manifest show` renders the same pages again from `report.json`. The
-run folder is for the report only: a render deletes any other `report-*.html` in it.
+`code-manifest save` renders the page itself: `code-manifest-report.html` beside `report.json`. Above 150 rules (one per
+changed function or region) it is an index (the behaviour changes, then a table of files) and each file, or each `area` the
+explainer set, has its own static page, `code-manifest-report-<file>.html`. `code-manifest show` renders the same pages again
+from `report.json`. The run folder is for the report only: a render deletes any other `code-manifest-report-*.html` in it.

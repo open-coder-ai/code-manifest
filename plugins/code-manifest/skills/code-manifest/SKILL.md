@@ -69,14 +69,14 @@ The `references/` files named below lie in this skill's folder, beside this file
    other report. Run `launch --again` and start one new explainer with that output; if that also saves
    nothing, tell the person what it said.
 4. Once `code-manifest save` has written the new report, read `summary` from
-   `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/report.html`; no separate render step is needed.
-   A report of more than 150 rules (one per changed function or region) is split: `report.html` is an index and
-   each file, or each `area`, has its own `report-*.html`.
+   `REPO/.code-manifest/run/report.json`. `save` also writes `REPO/.code-manifest/run/code-manifest-report.html`; no separate render step is needed.
+   A report of more than 150 rules (one per changed function or region) is split: `code-manifest-report.html` is an
+   index and each file, or each `area`, has its own `code-manifest-report-*.html`.
    Each time an explainer result reports token use, tool calls or time, record them as their own command:
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`. Record only
    numbers the result gives; with none, skip the step and the page says "unmeasured". `show` re-renders the pages
    from `report.json` and still works.
-5. Show the person the one-line summary and the path of `report.html`. The session itself never edits the report.
+5. Show the person the one-line summary and the path of `code-manifest-report.html`. The session itself never edits the report.
    For two folders, then run `code-manifest finish --repo REPO`, also after a failed run.
 
 Before you tell the person what a report covers, or why a file or change is not in it, read

@@ -6,5 +6,5 @@ its instructions forbid that. For `.py` files, the floor uses Python function bo
 changed regions and line numbers; their citation check accepts lines overlapping a changed region or within 30
 lines of one, which is weaker than function containment. The floor skips binary files. Only non-Python text
 files are subject to the 1 MiB limit at either commit and patterns for lock, minified, vendored and generated
-files. Skipped files appear in warnings and under **Not explained** in `report.html`.
+files. Skipped files appear in warnings and under **Not explained** in `code-manifest-report.html`.
 A Python insertion can be labelled as added. The floor warns if a Python file does not parse.

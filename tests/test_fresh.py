@@ -11,7 +11,8 @@ from code_manifest import cli
 
 repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 COPIED = ROOT / "tests" / "fixtures" / "copied"
-OWN = ("draft-1.json", "draft-2.json", "report.json", "report.html", "report-m.py.html", "flow-tries.json")
+PAGES = ("code-manifest-report.html", "code-manifest-report-m.py.html")
+OWN = ("draft-1.json", "draft-2.json", "report.json", *PAGES, "flow-tries.json")
 
 
 def launch(path, base, head, *extra):
@@ -147,10 +148,22 @@ def test_launch_leaves_a_linked_file_where_it_is(repo, tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside") / "keep.html"
     outside.write_text("mine", encoding="utf-8")
     fill_run(path, ["report.json"])
-    os.symlink(outside, run_dir(path) / "report.html")
+    link = run_dir(path) / "code-manifest-report.html"
+    os.symlink(outside, link)
     assert launch(path, base, head) == 0
-    assert (run_dir(path) / "report.html").is_symlink() and outside.read_text(encoding="utf-8") == "mine"
+    assert link.is_symlink() and outside.read_text(encoding="utf-8") == "mine"
     assert texts_of(earlier(path, 1)) == {"report.json": "report.json"}
+
+
+def test_launch_leaves_pages_under_the_old_names_where_they_are(repo, capsys):
+    """report.html may be another tool's page, or one an earlier version wrote: it is not moved."""
+    path, base, head = repo
+    old = ["report.html", "report-m.py.html"]
+    fill_run(path, ["report.json", *old])
+    assert launch(path, base, head) == 0
+    assert texts_of(run_dir(path)) == {name: name for name in old}
+    assert texts_of(earlier(path, 1)) == {"report.json": "report.json"}
+    assert "left in place: 2" in capsys.readouterr().err
 
 
 def hand_written(name, base, head):
@@ -162,7 +175,7 @@ def hand_written(name, base, head):
 def saved(path):
     """The saved report and its page."""
     report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
-    return report, (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    return report, (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
 
 
 def second_run(path, base, head, first, second, capsys):

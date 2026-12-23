@@ -81,7 +81,7 @@ def test_a_saved_report_holds_the_version_and_a_draft_is_not_believed(tmp_path):
     assert save(tmp_path, claimed, base, head) == 0
     out = run_dir(tmp_path)
     assert json.loads((out / "report.json").read_text(encoding="utf-8"))["run"]["version"] == __version__
-    page = (out / "report.html").read_text(encoding="utf-8")
+    page = (out / "code-manifest-report.html").read_text(encoding="utf-8")
     assert feet(page)[-1] == f"Made by Code manifest {__version__}"
 
 
