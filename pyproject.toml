@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "code-manifest"
-version = "0.4.22"
+version = "0.4.23"
 description = "Code manifest: agent plugin with a thin Python floor and the report renderer"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
