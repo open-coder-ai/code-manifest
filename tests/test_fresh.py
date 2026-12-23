@@ -425,7 +425,8 @@ def test_the_prompt_forbids_a_second_agent_and_the_skill_trusts_the_saved_file()
     assert "draft-1.json" not in explainer
     skill = " ".join((PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8").split())
     assert "The saved file decides, never the agent's reply" in skill and "launch --again" in skill
-    assert skill.count("`code-manifest-explainer`") >= 2 and "GitHub Copilot: use the" in skill
+    hosts = (PLUGIN / "skills" / "code-manifest" / "references" / "hosts.md").read_text(encoding="utf-8")
+    assert hosts.count("`code-manifest-explainer`") >= 2 and "GitHub Copilot: use the" in hosts
 
 
 COPILOT = PLUGIN / "copilot" / "agents"
