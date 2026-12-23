@@ -328,13 +328,15 @@ def test_the_explainer_is_asked_to_follow_old_code():
 
 
 def test_the_explainer_is_asked_to_quote_a_text_as_it_stands():
-    said = "A text in the code, such as a test's input: copy it in backticks, in titles too; never describe what is in it."
+    quoted = "A text in the code, such as a test's input: copy it in backticks; never describe what is in it."
+    title = 'A title says what is tried ("a messy title"), not what the text holds.'
     for name in (
         "code_manifest/prompt_templates/explainer.md",
         "agents/explainer.md",
         "copilot/agents/code-manifest-explainer.agent.md",
     ):
-        assert said in " ".join((PLUGIN / name).read_text(encoding="utf-8").split()), name
+        text = " ".join((PLUGIN / name).read_text(encoding="utf-8").split())
+        assert quoted in text and title in text, name
 
 
 # G. A table's cells name their column on a phone
@@ -353,6 +355,12 @@ def test_each_table_cell_carries_its_column_name(tmp_path):
     assert [td["data-label"] for td in cells] == ["Input", "Before", "Now"]
     css = (PLUGIN / "code_manifest" / "templates" / "styles.css").read_text(encoding="utf-8")
     assert "td::before{content:attr(data-label)" in css
+
+
+def test_a_quoted_text_keeps_its_spaces_on_the_page():
+    css = (PLUGIN / "code_manifest" / "templates" / "styles.css").read_text(encoding="utf-8")
+    [rule] = [line for line in css.splitlines() if line.startswith("code{")]
+    assert "white-space:pre-wrap" in rule
 
 
 # From review: documents behind code, a removal that says something, a short fold
