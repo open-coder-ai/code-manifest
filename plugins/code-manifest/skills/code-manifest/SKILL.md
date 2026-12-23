@@ -21,7 +21,27 @@ gives no verdict and does not claim to catch every change.
    in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
    `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
    If `launch` prints no prompt, tell the person why and stop.
-2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE`. It refuses a repository
+2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE --skill-version 0.4.22`.
+   This is the first command of a run and it checks that the plugin and the `code-manifest` command are one
+   version; give the same options to every later `launch`. Two answers mean they are not, and nothing was
+   written. Tell the person, start no explainer, and wait:
+   - it prints lines that start `code-manifest: Two versions`: show them all as they are;
+   - it refuses `--skill-version`: the command is older than 0.4.22. Find where it lies
+     (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and show these lines, with
+     that path in place of PATH:
+     ```text
+     Two versions of Code manifest are on this computer.
+     The plugin is 0.4.22, but the command that would run is older than 0.4.22: PATH
+     An older command may lack security fixes.
+     To fix it, run one of these, then start again:
+       update it:  python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"
+       or, only in Claude Code, remove it (the plugin brings its own):  python -m pip uninstall code-manifest
+     Or say: go on with the older command.
+     ```
+
+   Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
+   for the older command, without `--skill-version`. Never install or remove anything yourself.
+   The command refuses a repository
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
    from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
    start `code-manifest:` are notes for you, not part of the prompt. If it reports a failed move, tell the

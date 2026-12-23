@@ -17,13 +17,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import __version__
 from .gitexe import GitMissing
 from .ids import git_command
 from .links import is_link
 from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
-VERSION = "0.4.21"
 DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
 RECORD = "code-manifest-setup.json"
 SKILL = "skills/code-manifest/SKILL.md"
@@ -81,7 +81,7 @@ def host_files(host: str) -> dict[str, bytes]:
         manifest = {
             "$schema": "https://antigravity.google/schemas/v1/plugin.json",
             "name": "code-manifest",
-            "version": VERSION,
+            "version": __version__,
             "description": DESCRIPTION,
             "repository": "https://github.com/open-coder-ai/code-manifest",
             "license": "Apache-2.0",

@@ -15,6 +15,8 @@ You need Python 3.10 or later and Git. Install the standard-library CLI so `code
 python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
 ```
 
+To update, update both the plugin and this pip package (with the pip of the Python that has it): they are two copies. In Claude Code, update the plugin with `claude plugin marketplace update code-manifest`, then `claude plugin update code-manifest@code-manifest`, and restart. In Claude Code the plugin puts its own command on the `PATH` (tried with 2.1.357 on Linux; seen once in the desktop app on Windows), so the pip step is not needed there, and an older pip copy in an earlier folder is the one that runs.
+
 | Agent | Install | Run in the repository under review | Status |
 | --- | --- | --- | --- |
 | Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`, then `/plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Claude Code |

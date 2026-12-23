@@ -13,7 +13,27 @@ The checker reads the report, the diff and the code; give it no conversation, ta
 
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range RANGE` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO`. It prints the checker's whole prompt, or one line that says why
+2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. This also checks that the plugin and the
+   `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
+   person, start no checker, and wait:
+   - it prints lines that start `code-manifest: Two versions`: show them all as they are;
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.4.22. Find where it
+     lies (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and show these
+     lines, with that path in place of PATH:
+     ```text
+     Two versions of Code manifest are on this computer.
+     The plugin is 0.4.22, but the command that would run is older than 0.4.22: PATH
+     An older command may lack security fixes.
+     To fix it, run one of these, then start again:
+       update it:  python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"
+       or, only in Claude Code, remove it (the plugin brings its own):  python -m pip uninstall code-manifest
+     Or say: go on with the older command.
+     ```
+
+   Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
+   for the older command, without `--skill-version` (one older than 0.4.21 has no check at all). Never install
+   or remove anything yourself.
+   The command prints the checker's whole prompt, or one line that says why
    there is no check: no saved report, or one of another range or of commits the range no longer names. Then
    tell the person that line, offer to make a new report, and stop. It keeps the report as it is now.
 3. Start exactly one fresh checker with the current host's delegation feature, and give it the whole output as

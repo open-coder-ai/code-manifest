@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import check, folders, setup_host
+from . import __version__, check, folders, setup_host
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -498,7 +498,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
                 report["flow_notes"] = notes
         report["counts"] = counts(report)
         # The run block always names the real git range; a draft's id, base and head are not kept.
-        run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head}
+        run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head, "version": __version__}
         if record:
             # The ids stay for the checks; the names are what a person reads.
             run["id"] = record["names"]["before"] + ".." + record["names"]["after"]
@@ -612,11 +612,34 @@ def usage(out: str, measured: dict) -> int:
     return show(out)
 
 
+def _numbers(version: str) -> tuple[int, ...]:
+    """A version such as 0.4.22 as numbers, so that 0.4.9 comes before 0.4.22."""
+    return tuple(int(part) for part in version.split("."))
+
+
+def _own_path() -> str:
+    """Where this command lies, as a person would find it."""
+    path = Path(os.path.abspath(sys.argv[0]))
+    if path.name == "run_floor.py":  # started by a launcher in the plugin's bin folder
+        return str(path.with_name("code-manifest"))
+    exe = Path(f"{path}.exe")  # pip's command on Windows drops the ending from its own name
+    return str(exe if exe.is_file() else path)
+
+
+def _two_versions(skill: tuple[int, ...] | None) -> str | None:
+    """The alert when the skill and this command are two versions; None when they are one."""
+    if skill is None or skill == _numbers(__version__):
+        return None
+    key = "version_older" if skill > _numbers(__version__) else "version_newer"
+    return say(key, have=__version__, skill=".".join(map(str, skill)), path=_own_path())
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one floor command."""
     for stream in (sys.stdout, sys.stderr):  # a Windows console may not be UTF-8
         getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="code-manifest")
+    ap.add_argument("--version", action="version", version=f"code-manifest {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("changed", help="list changed functions and regions")
     p.add_argument("repo")
@@ -649,6 +672,13 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--fix", action="store_true", help="print the explainer prompt that takes the notes")
     step.add_argument("--done", action="store_true", help="say whether the report changed")
     step.add_argument("--undo", action="store_true", help="put back the report from before the check")
+    for name in ("launch", "check"):  # the commands a skill starts with
+        sub.choices[name].add_argument("--skill-version", type=_numbers, help="the version of the skill")
+        sub.choices[name].add_argument(
+            "--other-version-ok",
+            action="store_true",
+            help="run although the skill is another version; only after the person said so",
+        )
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -785,6 +815,11 @@ def _inspect(a: argparse.Namespace) -> int:
 
 
 def _dispatch(a: argparse.Namespace) -> int:
+    # Before anything is read or written: the person decides whether this version runs.
+    alert = _two_versions(getattr(a, "skill_version", None))
+    if alert and not a.other_version_ok:
+        print(alert, file=sys.stderr)
+        return 1
     if a.cmd in ("changed", "diff"):
         return _inspect(a)
     elif a.cmd == "source":

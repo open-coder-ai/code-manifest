@@ -51,6 +51,10 @@
       "additionalProperties": false
      }
     },
+    "version": {
+     "type": "string",
+     "description": "Set by save: the version of Code manifest that saved the report."
+    },
     "copied": {
      "description": "Set by save: distinct long texts that an earlier report of this change also holds.",
      "type": "object",
