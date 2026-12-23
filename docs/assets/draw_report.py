@@ -131,6 +131,9 @@ def read(report: dict) -> dict:
     sys.path.insert(0, str(ROOT / "plugins" / "code-manifest"))
     from code_manifest.render import render_pages
 
+    # The fixture names itself with its own header word; drop it, so the header reads as in a saved report.
+    own = {key: value for key, value in report.get("page", {}).items() if key != "word"}
+    report = {**report, "page": own}
     page = BeautifulSoup(render_pages(report)["report.html"], "html.parser")
     contents = []
     for item in page.select("ul.toc > li"):
