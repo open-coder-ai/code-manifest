@@ -26,6 +26,12 @@ SKILLS = [
     "code_manifest/host_files/SKILL.md",
     "code_manifest/host_files/CHECK_REPORT.md",
 ]
+TWO_VERSIONS = [
+    "skills/code-manifest/references/two-versions.md",
+    "skills/check-report/references/two-versions.md",
+    "code_manifest/host_files/code-manifest.two-versions.md",
+    "code_manifest/host_files/check-report.two-versions.md",
+]
 REMOVE = "python -m pip uninstall code-manifest"
 UPGRADE = 'python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"'
 
@@ -59,7 +65,8 @@ def test_every_skill_file_names_this_version(name):
     first = "check" if "CHECK" in name or "check-report" in name else "launch"
     command = re.search(rf"`(code-manifest {first} --repo REPO[^`]*)`", text).group(1)
     assert f"--skill-version {__version__}" in command
-    said = " ".join(text.split())
+    # The lines for a command too old to say so itself stand in the reference the skill reads then.
+    said = " ".join((text + (PLUGIN / TWO_VERSIONS[SKILLS.index(name)]).read_text(encoding="utf-8")).split())
     assert UPGRADE in said and REMOVE in said and "Never install or remove anything yourself" in said
     assert "older than " + __version__ in said and "wait" in said and "--other-version-ok" in said
     assert "An older command may lack security fixes." in said
@@ -255,6 +262,6 @@ def test_the_repository_holds_no_old_number_in_a_command():
 
 
 def test_every_skill_file_gives_a_too_old_command_the_same_words():
-    texts = [(PLUGIN / name).read_text(encoding="utf-8") for name in SKILLS]
+    texts = [(PLUGIN / name).read_text(encoding="utf-8") for name in TWO_VERSIONS]
     blocks = {re.search(r"```text\n(.*?)```", text, re.DOTALL).group(1) for text in texts}
     assert len(blocks) == 1

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from code_manifest import cli, setup_host
+from code_manifest import __version__, cli, setup_host
 from code_manifest.render import plain_words_text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,9 +18,17 @@ META = ".claude" + "-plugin"
 HOSTS = ("opencode", "antigravity")
 AGENTS = ["agents/code-manifest-explainer.md", "agents/code-manifest-checker.md"]
 SKILLS = ["skills/code-manifest/SKILL.md", "skills/code-manifest-check-report/SKILL.md"]
+REFERENCES = [
+    f"skills/{folder}/references/{name}.md"
+    for folder, names in (
+        ("code-manifest", ("hosts", "limits", "two-versions")),
+        ("code-manifest-check-report", ("two-versions",)),
+    )
+    for name in names
+]
 NAMES = {
-    "opencode": {*AGENTS, *SKILLS},
-    "antigravity": {*AGENTS, *SKILLS, "plugin.json"},
+    "opencode": {*AGENTS, *SKILLS, *REFERENCES},
+    "antigravity": {*AGENTS, *SKILLS, *REFERENCES, "plugin.json"},
 }
 WHERE = {"opencode": ".config/opencode", "antigravity": ".gemini/config/plugins/code-manifest"}
 IN_PROJECT = {"opencode": ".opencode", "antigravity": ".agents/plugins/code-manifest"}
@@ -288,6 +296,45 @@ def test_opencode_follows_its_variables(home, tmp_path, monkeypatch):
     assert setup("opencode") == 0
     assert (tmp_path / "own" / AGENTS[0]).is_file()
     assert not tree(home)
+
+
+SKILL_NAMES = ["code-manifest", "check-report"]
+
+
+def references(skill):
+    """The reference files of one of the plugin's skills, by name."""
+    return {p.name: p.read_bytes() for p in (PLUGIN / "skills" / skill / "references").iterdir()}
+
+
+@pytest.mark.parametrize("skill", SKILL_NAMES)
+def test_every_reference_is_read_before_a_step_and_names_no_other(skill):
+    """One level, each named by a sentence that says to read it; none sends on."""
+    text = (PLUGIN / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    said = " ".join(text.split())
+    found = references(skill)
+    assert set(re.findall(r"references/([a-z-]+\.md)", text)) == set(found)
+    for name, data in found.items():
+        assert re.search(rf"[Bb]efore [^.:]*[,:][^.:]*read `references/{name}`", said), name
+        assert b"references/" not in data and len(data) <= 12_000, name
+    assert len(text.encode("utf-8")) <= 12_000
+
+
+@pytest.mark.parametrize("skill", SKILL_NAMES)
+def test_the_packaged_references_are_the_skills_own(skill):
+    """setup writes what the package holds, which is byte for byte what the plugin's folder holds."""
+    folder = skill if skill == "code-manifest" else "code-manifest-check-report"
+    for host in HOSTS:
+        written = setup_host.host_files(host)
+        start = f"skills/{folder}/references/"
+        got = {n.removeprefix(start): data for n, data in written.items() if n.startswith(start)}
+        assert got == references(skill), f"copy {skill}/references/ to host_files/{skill}.<name>"
+
+
+@pytest.mark.parametrize("skill", SKILL_NAMES)
+def test_the_two_versions_lines_name_this_version(skill):
+    text = references(skill)["two-versions.md"].decode("utf-8")
+    assert f"The plugin is {__version__}, but" in text and f"older than {__version__}" in text
+    assert set(re.findall(r"\d+\.\d+\.\d+", text)) == {__version__}
 
 
 @pytest.mark.parametrize("host", HOSTS)
