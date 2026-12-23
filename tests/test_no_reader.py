@@ -17,8 +17,9 @@ SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
 # The second agent by any name a host file or a page of ours used. "The reader" and "a busy reader"
 # alone are the person, so neither is matched.
 SECOND = re.compile(
-    r"reader[- ](?:prompt|agent|check|notes|rounds?)|code-manifest[:-]reader|"
-    r"(?:fresh|named|last) reader\b|you are the reader\b|start the reader\b|second (?:agent|reader)",
+    r"reader[-\s]+(?:prompt|agent|check|notes|rounds?)|code-manifest[:-]reader|"
+    r"(?:fresh|named|last)\s+reader\b|you\s+are\s+the\s+reader\b|start\s+the\s+reader\b|"
+    r"second\s+(?:agent|reader)",
     re.IGNORECASE,
 )
 OLD_AGENT = "agents/code-manifest-reader.md"
