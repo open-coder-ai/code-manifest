@@ -69,6 +69,9 @@ report.html written
 
 For two Python functions alone, the first line reads `2 functions explained`.
 
+What a report costs, as measured on 2026-12-22 on eight small test changes with a smaller model: writing one took a
+mean of 60,594 tokens and 157 seconds. The token count includes what the agent loads before its task.
+
 Before it prints the explainer prompt, `code-manifest launch` moves an earlier run's report and drafts from
 `.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes nothing. `launch --continue` moves nothing.
 It refuses to start the same range again within 60 minutes while no report is saved; `launch --again` starts over.

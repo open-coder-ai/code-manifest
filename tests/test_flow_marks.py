@@ -1,4 +1,4 @@
-"""The diagram marks only what changed, its warnings, the reader rounds and code in prose."""
+"""The diagram marks only what changed, its warnings and code in prose."""
 
 import copy
 import json
@@ -444,19 +444,3 @@ def test_a_citation_is_kept_apart_from_the_sentences_beside_it():
     html = rich(["One.", cite, "Two.", cite, cite, ". Three (", cite, ")"], {})
     text = BeautifulSoup(html, "html.parser").get_text()
     assert text == "One. a.py:1 Two. a.py:1 a.py:1. Three (a.py:1)"
-
-
-# ------------------------------------------------------------ reader rounds and launch
-
-
-def test_later_reader_rounds_check_only_what_matters(tmp_path, capsys):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    said = {}
-    for args in ([], ["--round", "1"], ["--round", "2"], ["--round", "3"]):
-        assert cli.main(["reader-prompt", "--repo", str(tmp_path), *args]) == 0
-        said[tuple(args[1:])] = capsys.readouterr().out
-    assert said[()] == said[("1",)] and "Later round" not in said[()]
-    assert said[("2",)] == said[("3",)] and said[("2",)].startswith(said[()])
-    assert "No new style notes." in said[("2",)] and "never write, edit or save" in said[("3",)]
-    with pytest.raises(SystemExit):
-        cli.main(["reader-prompt", "--repo", str(tmp_path), "--round", "4"])

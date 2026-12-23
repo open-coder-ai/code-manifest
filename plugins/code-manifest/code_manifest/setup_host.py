@@ -1,4 +1,4 @@
-"""`setup opencode|antigravity`: write the skill and the two agents into that agent's folder, or remove them.
+"""`setup opencode|antigravity`: write the skill and the agent into that agent's folder, or remove them.
 
 It writes into a person's home folder, so it touches only the names listed by host_files(), keeps the text it
 wrote in a record file beside them, never overwrites a file it did not write and never goes through a link
@@ -23,26 +23,24 @@ from .links import is_link
 from .render import plain_words_text
 
 PACKAGE = Path(__file__).parent
-VERSION = "0.4.19"
+VERSION = "0.4.20"
 DESCRIPTION = "Explains what a change does, in plain English, per changed function or region, with citations."
 RECORD = "code-manifest-setup.json"
 SKILL = "skills/code-manifest/SKILL.md"
 ROLES = {
     "explainer": "Reads a diff range with a fresh context and writes the plain-English explanation of what the "
     "change does. Started only by the code-manifest skill with a repository and a range.",
-    "reader": "Reads a saved Code manifest report and reports language problems only. Started only by the "
-    "code-manifest skill after the explainer saves.",
 }
 # OpenCode 1 and 2 both read the `permission` map; the last matching rule wins, so "*" comes first.
 OPENCODE_RULES = {
     "explainer": "permission:\n  task: deny\n  skill: deny\n",
-    "reader": 'permission:\n  "*": deny\n  read:\n    "*": allow\n    "*.env": ask\n    "*.env.*": ask\n',
 }
 # Only names Antigravity's docs list: an unknown one may hang the subagent.
 ANTIGRAVITY_TOOLS = {
     "explainer": ("read_file", "write_file", "run_command", "send_message"),
-    "reader": ("read_file", "send_message"),
 }
+# Files an earlier version wrote and this one no longer does; setup takes its own away.
+RETIRED = ("agents/code-manifest-reader.md",)
 # Files a desktop may drop into any folder; they are not a reason to stop.
 NOISE = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
@@ -154,7 +152,7 @@ def _read_record(root: Path, files: dict[str, bytes]) -> tuple[dict[str, list[st
         return {}, []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        wrote = {n: [str(text) for text in v] for n, v in data["files"].items() if n in files}
+        wrote = {n: [str(text) for text in v] for n, v in data["files"].items() if n in files or n in RETIRED}
         return wrote, [str(f) for f in data["folders"]]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise SetupError(f"{path} cannot be read as the record of an earlier setup: {exc}") from exc
@@ -186,7 +184,7 @@ def _write_record(root: Path, wrote: dict[str, list[str]], folders: list[str]) -
 
 def _check_all(base: Path, root: Path, files: dict[str, bytes]) -> None:
     _check_path(base, root, folder=True)
-    for name in (*files, RECORD):
+    for name in (*files, *RETIRED, RECORD):
         _check_path(base, root / name)
 
 
@@ -201,9 +199,27 @@ def _foreign(root: Path, host: str, files: dict[str, bytes], wrote: dict[str, li
             links = [n for n in folders if is_link(Path(folder) / n)]
             for path in (Path(folder) / n for n in (*names, *links)):
                 name = path.relative_to(root).as_posix()
-                if name not in files and name != RECORD and path.name not in NOISE:
+                if name not in files and name not in wrote and name != RECORD and path.name not in NOISE:
                     found.append(path)
     return sorted(set(found))
+
+
+def _retire(root: Path, wrote: dict[str, list[str]]) -> bool:
+    """Take away the retired files still as setup wrote them; True when a changed one stays."""
+    kept = False
+    for name in RETIRED:
+        path = root / name
+        if name not in wrote:
+            continue
+        if path.is_file() and not _as_written(path, wrote[name]):
+            kept = True
+            print(f"no longer used, left alone, you changed it: {path}")
+            continue
+        if path.is_file():
+            path.unlink()
+            print(f"removed, no longer used: {path}")
+        del wrote[name]
+    return kept
 
 
 def install(host: str, base: Path, root: Path) -> int:
@@ -214,7 +230,10 @@ def install(host: str, base: Path, root: Path) -> int:
     if foreign := _foreign(root, host, files, wrote):
         listed = "".join(f"\n  {path}" for path in foreign)
         raise SetupError(f"setup did not write these files and changes nothing:{listed}\nMove them first.")
-    changed = [n for n in wrote if (root / n).is_file() and not _as_written(root / n, wrote[n])]
+    kept = _retire(root, wrote)
+    changed = [
+        n for n in wrote if n in files and (root / n).is_file() and not _as_written(root / n, wrote[n])
+    ]
     made = [f for f in reversed(_known_folders(files, base, root)) if not f.exists()]
     folders = sorted({*folders, *(_level(f, root) for f in made)})
     for folder in made:
@@ -237,7 +256,7 @@ def install(host: str, base: Path, root: Path) -> int:
     print(f"record of these files: {root / RECORD}")
     if changed:
         print("Move the changed files away and run this again to get the current ones.", file=sys.stderr)
-    return 1 if changed else 0
+    return 1 if changed or kept else 0
 
 
 def remove(host: str, base: Path, root: Path) -> int:

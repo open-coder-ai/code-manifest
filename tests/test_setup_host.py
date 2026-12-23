@@ -16,7 +16,7 @@ PLUGIN = ROOT / "plugins" / "code-manifest"
 # Spelled in two parts so the repository-wide model-name scan does not trip on it, as in test_install.py.
 META = ".claude" + "-plugin"
 HOSTS = ("opencode", "antigravity")
-AGENTS = ["agents/code-manifest-explainer.md", "agents/code-manifest-reader.md"]
+AGENTS = ["agents/code-manifest-explainer.md"]
 NAMES = {
     "opencode": {*AGENTS, "skills/code-manifest/SKILL.md"},
     "antigravity": {*AGENTS, "skills/code-manifest/SKILL.md", "plugin.json"},
@@ -295,21 +295,17 @@ def test_the_texts_are_those_of_every_other_host(host):
     skill = (PLUGIN / "skills/code-manifest/SKILL.md").read_bytes()
     assert written["skills/code-manifest/SKILL.md"] == skill
     assert (PLUGIN / "code_manifest/host_files/SKILL.md").read_bytes() == skill, "copy SKILL.md over it"
-    for role in ("explainer", "reader"):
-        head, body = split(written[f"agents/code-manifest-{role}.md"])
-        claude_head, claude_body = split((PLUGIN / f"agents/{role}.md").read_bytes())
-        assert body == claude_body.replace("__PLAIN_WORDS__", plain_words_text())
-        assert "__PLAIN_WORDS__" not in body
-        assert json.dumps(claude_head.split("description: ")[1].split("\n")[0]) in head
+    head, body = split(written["agents/code-manifest-explainer.md"])
+    claude_head, claude_body = split((PLUGIN / "agents/explainer.md").read_bytes())
+    assert body == claude_body.replace("__PLAIN_WORDS__", plain_words_text())
+    assert "__PLAIN_WORDS__" not in body
+    assert json.dumps(claude_head.split("description: ")[1].split("\n")[0]) in head
 
 
-def test_opencode_agents_are_subagents_and_the_reader_can_only_read():
+def test_the_opencode_agent_is_a_subagent_with_no_extra_allowance():
     written = setup_host.host_files("opencode")
     for path in AGENTS:
         assert "\nmode: subagent\n" in split(written[path])[0]
-    reader = split(written[AGENTS[1]])[0]
-    assert '  "*": deny\n  read:\n    "*": allow\n' in reader
-    assert reader.count("allow") == 1
     explainer = split(written[AGENTS[0]])[0]
     assert "bash" not in explainer and "edit" not in explainer and '"*"' not in explainer
 
@@ -321,9 +317,6 @@ def test_antigravity_agents_use_documented_tools_only():
         assert f"name: {Path(path).stem}\n" in head and "\nmainAgent: false\n" in head
         tools = set(re.findall(r"^  - (\w+)$", head, re.MULTILINE))
         assert tools and tools <= DOCUMENTED_TOOLS
-    assert not {"write_file", "edit_file", "run_command"} & set(
-        re.findall(r"^  - (\w+)$", split(written[AGENTS[1]])[0], re.MULTILINE)
-    )
 
 
 def test_antigravity_manifest_fits_the_published_schema():

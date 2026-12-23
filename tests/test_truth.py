@@ -440,7 +440,7 @@ def test_the_package_takes_the_plugins_number():
 
     number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
     assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert number == "0.4.19"
+    assert number == "0.4.20"
 
 
 # 7, from the last three runs. A place where the change only inserts, and a run whose program is not written

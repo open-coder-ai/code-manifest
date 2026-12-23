@@ -106,9 +106,8 @@ or assigns a name they use, unless the condition itself calls the step's `to`, s
 only a later part of the step. Not checked: the **order** of the
 steps (only hinted, see below), missing steps, what `text` and `when` say, and, outside Python, that the lines sit inside `from`. A name in a
 comment or string counts as named. A condition that no rule lists, that sits further above a step (an early return
-several lines up, an `else` branch) or in another file is not noticed. The reader agent compares order, conditions
-and steps with the entries, not with the code. A flow that still fails after three saves is left out, and the report
-is saved without it. A leading "when" in `when` is dropped by `save` and by the page, which write that word themselves.
+several lines up, an `else` branch) or in another file is not noticed. A flow that still fails after three saves is
+left out, and the report is saved without it. A leading "when" in `when` is dropped by `save` and by the page, which write that word themselves.
 
 Two hints are printed and never cost a try: steps of one `from` whose lines go backwards in the same file with no
 sign between them that it ran again (a loop can be right that way), and a `when` that holds code (a backticked `if ...`, or a

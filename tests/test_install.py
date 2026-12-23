@@ -128,40 +128,6 @@ def test_launch_and_agent_have_identical_explainer_instructions():
         assert pair["code"] + " -> " + pair["plain"] in instructions
 
 
-def test_reader_prompt_names_only_the_report_and_states_read_only(tmp_path, capsys):
-    """reader-prompt names report.json and nothing else, and states that the reader is read-only."""
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    path = tmp_path
-    assert cli.main(["reader-prompt", "--repo", str(path)]) == 0
-    out = capsys.readouterr().out
-    assert "report.json" in out
-    assert "read-only" in out.lower() or "Read ONLY" in out
-    named = set(re.findall(r"[\w./-]+\.(?:json|html|py|md|txt|go|js|ts)", out))
-    assert named
-    assert all(name.endswith("report.json") for name in named)
-    assert "draft-" not in out and "report.html" not in out
-
-
-def test_reader_agent_files_declare_read_only_tools():
-    """Where the host format supports it, the reader agent files declare read-only tools."""
-    claude = front("plugins/code-manifest/agents/reader.md")
-    assert claude["name"] == "reader" and claude["tools"] == "Read"
-    cursor = front("plugins/code-manifest/cursor/agents/code-manifest-reader.md")
-    assert cursor["name"] == "code-manifest-reader"
-    assert cursor.get("readonly") == "true"
-
-
-def test_reader_template_and_agent_bodies_are_identical():
-    """The reader template and each host agent body are the same instructions."""
-    packaged = (PLUGIN / "code_manifest" / "prompt_templates" / "reader.md").read_text(encoding="utf-8")
-    for rel in ("agents/reader.md", "cursor/agents/code-manifest-reader.md"):
-        body = (PLUGIN / rel).read_text(encoding="utf-8").partition("\n---\n\n")[2]
-        assert body == packaged
-    header, _, instructions = cli.reader_prompt("test-repo").partition("\n\n")
-    assert "report.json" in header
-    assert instructions == packaged
-
-
 def test_bin_command_is_runnable_on_every_platform():
     """bin/ holds a POSIX launcher marked executable in git and a .cmd for PowerShell and cmd.exe."""
     mode = subprocess.run(

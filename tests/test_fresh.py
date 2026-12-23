@@ -67,7 +67,7 @@ def test_launch_takes_the_next_free_number_and_leaves_other_files(repo, capsys):
 
 
 def test_launch_continue_moves_nothing(repo, capsys):
-    """A fresh explainer taking over reader notes keeps the report just saved."""
+    """A second launch with --continue keeps the report just saved."""
     path, base, head = repo
     fill_run(path)
     assert launch(path, base, head, "--continue") == 0
@@ -333,14 +333,12 @@ def test_a_missing_diagram_is_named_once(repo, capsys):
 
 
 def test_instructions_keep_reports_closed_programs_named_and_terms_whole():
-    """Both prompts and the skill carry the new rules; --continue has one use."""
+    """The prompt carries the new rules; the skill has no use left for --continue."""
     explainer = cli.launch_prompt("r", "a..b")
     assert "Never open `.code-manifest/earlier`" in explainer
     assert "names the program" in explainer and "another repository kept inside this one" in explainer
-    assert "replacing a term with another meaning" in cli.reader_prompt("r")
     skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
-    assert skill.count("launch --continue") == 1
-    assert "code-manifest launch --continue --repo REPO --range RANGE" in skill
+    assert "launch --continue" not in skill
 
 
 def marker(path):
@@ -411,15 +409,14 @@ def test_the_marker_is_never_written_through_a_link(repo, tmp_path_factory):
     assert outside.read_text(encoding="utf-8") == "mine" and not marker(path).is_symlink()
 
 
-def test_both_prompts_forbid_a_second_agent_and_the_skill_trusts_the_saved_file():
-    """Roles first, a new draft number, product code only, and the report decides."""
-    for prompt, role in ((cli.launch_prompt("r", "a..b"), "explainer"), (cli.reader_prompt("r"), "reader")):
-        body = prompt.partition("\n\n")[2]
-        first = " ".join(body.partition("\n\n")[0].split())
-        assert first.startswith(f"You are the {role}:")
-        assert "Never load the code-manifest skill, run `launch` or start an agent." in first
-        assert "say exactly that and stop" in first
-        assert "temporary files" in body
+def test_the_prompt_forbids_a_second_agent_and_the_skill_trusts_the_saved_file():
+    """Role first, a new draft number, product code only, and the report decides."""
+    body = cli.launch_prompt("r", "a..b").partition("\n\n")[2]
+    first = " ".join(body.partition("\n\n")[0].split())
+    assert first.startswith("You are the explainer:")
+    assert "Never load the code-manifest skill, run `launch` or start an agent." in first
+    assert "say exactly that and stop" in first
+    assert "temporary files" in body
     explainer = " ".join(cli.launch_prompt("r", "a..b").split())
     assert "No shell or no way to write" in explainer
     assert (
@@ -434,9 +431,7 @@ def test_both_prompts_forbid_a_second_agent_and_the_skill_trusts_the_saved_file(
 COPILOT = PLUGIN / "copilot" / "agents"
 
 
-@pytest.mark.parametrize(
-    ("role", "tools"), [("explainer", ["read", "search", "edit", "execute"]), ("reader", ["read"])]
-)
+@pytest.mark.parametrize(("role", "tools"), [("explainer", ["read", "search", "edit", "execute"])])
 def test_copilot_agents_use_its_tool_names_and_the_same_text(role, tools):
     """Copilot ignores names it does not know, so the agents name its own tools."""
     text = (COPILOT / f"code-manifest-{role}.agent.md").read_text(encoding="utf-8")
