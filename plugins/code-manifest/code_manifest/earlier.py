@@ -11,8 +11,9 @@ from pathlib import Path
 
 from .text import say
 
-OWN_FILES = (
-    *("draft-*.json", "report.json", "report.html", "report-*.html", "flow-tries.json", "usage.json"),
+OWN_FILES = (  # report.html and report-*.html are not here: another tool may have written them
+    *("draft-*.json", "report.json", "code-manifest-report.html", "code-manifest-report-*.html"),
+    *("flow-tries.json", "usage.json"),
     *("range.json", "report.before-check.json"),
 )
 LONG_TEXT = 5  # words

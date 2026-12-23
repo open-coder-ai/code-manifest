@@ -12,7 +12,7 @@ from code_manifest import cli, setup_host
 
 repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 # The checker's text as it was tested; another wording is an untested one.
-TESTED = "643cd38c357b6866faed2b1fffe3955b9abd6a86f916758e96aae56ecf111720"
+TESTED = "f3226b5c1e5aa0143c535bf01c42ac74abbd25e6ec91a8def7fea5df68483596"
 CHECK_WORDS = re.compile(r"check[- ]report|checker|code-manifest check\b|check this report", re.IGNORECASE)
 MAIN_SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
 CHECK_SKILL = PLUGIN / "skills" / "check-report" / "SKILL.md"
@@ -67,6 +67,13 @@ def refused(path, capsys, *extra):
 def test_the_checkers_text_is_the_tested_one():
     text = (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_bytes()
     assert hashlib.sha256(text).hexdigest() == TESTED
+
+
+def test_the_checker_is_asked_to_compare_numbers_counts_and_quoted_texts():
+    text = " ".join(
+        (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_text(encoding="utf-8").split()
+    )
+    assert "Compare every number, count and quoted text of the report with the code" in text
 
 
 def test_the_prompt_is_that_text_with_the_repository_and_the_two_commits(saved, capsys):
@@ -224,7 +231,7 @@ def test_after_no_notes_the_skill_looks_whether_the_report_changed():
 
 def test_a_fix_that_fails_save_leaves_the_old_report_byte_for_byte(saved, capsys):
     path, base, head = saved
-    old, page = report(path), (run_dir(path) / "report.html").read_bytes()
+    old, page = report(path), (run_dir(path) / "code-manifest-report.html").read_bytes()
     assert check(path) == 0
     bad = guard_rule(base, head)
     bad["outcomes"][0]["citation"]["end_line"] = 999
@@ -232,14 +239,14 @@ def test_a_fix_that_fails_save_leaves_the_old_report_byte_for_byte(saved, capsys
     argv = ["save", str(run_dir(path)), "--repo", str(path), "--range", base + ".." + head]
     assert cli.main([*argv, "--from", str(source)]) == 1
     capsys.readouterr()
-    assert report(path) == old and (run_dir(path) / "report.html").read_bytes() == page
+    assert report(path) == old and (run_dir(path) / "code-manifest-report.html").read_bytes() == page
     assert check(path, "--done") == 0
     assert "as it was before the check" in capsys.readouterr().out
 
 
 def test_a_fix_that_saves_can_be_undone(saved, capsys):
     path, base, head = saved
-    old, page = report(path), (run_dir(path) / "report.html").read_bytes()
+    old, page = report(path), (run_dir(path) / "code-manifest-report.html").read_bytes()
     assert check(path) == 0
     assert save_as(path, base + ".." + head, base, head, "guard changed; audit now logs the user.") == 0
     capsys.readouterr()
@@ -247,7 +254,7 @@ def test_a_fix_that_saves_can_be_undone(saved, capsys):
     assert check(path, "--done") == 0
     assert "the saved report changed" in capsys.readouterr().out
     assert check(path, "--undo") == 0
-    assert report(path) == old and (run_dir(path) / "report.html").read_bytes() == page
+    assert report(path) == old and (run_dir(path) / "code-manifest-report.html").read_bytes() == page
 
 
 @pytest.mark.parametrize("step", ["--done", "--undo"])

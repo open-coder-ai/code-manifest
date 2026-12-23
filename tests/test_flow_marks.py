@@ -166,7 +166,7 @@ def drafted(shelf, flow):
 def saved(out):
     with open(f"{out}/report.json", encoding="utf-8") as f:
         report = json.load(f)
-    with open(f"{out}/report.html", encoding="utf-8") as f:
+    with open(f"{out}/code-manifest-report.html", encoding="utf-8") as f:
         return report, f.read()
 
 

@@ -96,7 +96,7 @@ def test_every_fact_of_every_fixture_is_on_the_page(path):
     report["run"] = {"id": "r", "skipped": [{"file": "a.lock", "reason": "matches *.lock"}]}
     pages = render_pages(report)
     assert not missing_from(report, pages)
-    gap = BeautifulSoup(pages["report.html"], "html.parser").select_one(".gap h2")
+    gap = BeautifulSoup(pages["code-manifest-report.html"], "html.parser").select_one(".gap h2")
     assert gap.get_text() == "Not explained (1 file)" and not gap.find_parent("details")
 
 
@@ -255,7 +255,8 @@ def test_a_split_index_links_panel_items_to_the_file_pages():
     report = big(SPLIT_ABOVE + 1)
     report["rules"][5]["outcomes"] = [outcome("POST", "https://h.example/")]
     pages = render_pages(report)
-    href = BeautifulSoup(pages["report.html"], "html.parser").select_one(".gold a.gname")["href"]
+    index = BeautifulSoup(pages["code-manifest-report.html"], "html.parser")
+    href = index.select_one(".gold a.gname")["href"]
     name, _, anchor = href.partition("#")
     assert BeautifulSoup(pages[name], "html.parser").find(id=anchor)
 

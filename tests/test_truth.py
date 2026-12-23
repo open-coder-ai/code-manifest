@@ -329,7 +329,7 @@ def test_the_footer_adds_the_turns_up(tmp_path):
     for tokens, uses, ms in ((100, 21, 9000), (50, 2, 1000), (25, 4, 2000)):
         argv = ["usage", str(run_dir(tmp_path)), "--total-tokens", str(tokens), "--tool-uses", str(uses)]
         assert cli.main([*argv, "--duration-ms", str(ms)]) == 0
-    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "Explainer use: 175 tokens, 27 tool calls, 12 s (explainer, 3 turns)" in page
 
 
@@ -440,7 +440,7 @@ def test_the_package_takes_the_plugins_number():
 
     number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
     assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert number == "0.4.22"
+    assert number == "0.4.23"
 
 
 # 7, from the last three runs. A place where the change only inserts, and a run whose program is not written

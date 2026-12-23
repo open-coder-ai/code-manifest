@@ -36,6 +36,11 @@ ROLES = {
     "checker": "Compares a saved Code manifest report with the code. Started only by the "
     "code-manifest-check-report skill, when a person asks for the report to be checked.",
 }
+# The files each skill opens before a step: host_files/<skill>.<name> goes to that skill's references/.
+REFERENCES = {
+    "code-manifest": ("hosts.md", "limits.md", "two-versions.md"),
+    "check-report": ("two-versions.md",),
+}
 # OpenCode 1 and 2 both read the `permission` map; the last matching rule wins, so "*" comes first.
 OPENCODE_RULES = {
     "explainer": "permission:\n  task: deny\n  skill: deny\n",
@@ -75,6 +80,11 @@ def host_files(host: str) -> dict[str, bytes]:
     texts = {SKILL: (PACKAGE / "host_files" / "SKILL.md").read_text(encoding="utf-8")}
     check_skill = (PACKAGE / "host_files" / "CHECK_REPORT.md").read_text(encoding="utf-8")
     texts[CHECK_SKILL] = check_skill.replace("\nname: check-report\n", f"\nname: {CHECK_NAME}\n", 1)
+    for skill, names in REFERENCES.items():
+        folder = Path(SKILL if skill == "code-manifest" else CHECK_SKILL).parent.as_posix()
+        for name in names:
+            source = PACKAGE / "host_files" / f"{skill}.{name}"
+            texts[f"{folder}/references/{name}"] = source.read_text(encoding="utf-8")
     for role in ROLES:
         texts[f"agents/code-manifest-{role}.md"] = _agent(host, role)
     if host == "antigravity":

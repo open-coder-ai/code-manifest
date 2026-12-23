@@ -739,7 +739,7 @@ FLOW_SHOWN = 3
 # Above this many entries, the ones a reader rarely opens are one closed line per file.
 FOLD_ABOVE = 40
 SPLIT_ABOVE = 150
-INDEX_PAGE = "report.html"
+INDEX_PAGE = "code-manifest-report.html"  # the tool's name first: other tools write a report.html too
 
 
 def area_of(rule: dict) -> str:
@@ -1687,8 +1687,9 @@ def render_one(
 def page_name(files: list[str]) -> dict[str, str]:
     """A page file name per source file for a split report, unique after slugging."""
     names: dict[str, str] = {}
+    stem = INDEX_PAGE.removesuffix(".html")
     for f in files:
-        base = "report-" + (slug(f)[:80].strip("-") or "changes")
+        base = stem + "-" + (slug(f)[:68].strip("-") or "changes")  # the whole name stays under 100
         name, n = base, 1
         while name + ".html" in names.values():
             n += 1
@@ -1773,7 +1774,7 @@ def index_sections(report: dict, files: dict[str, list[dict]], names: dict[str, 
 
 
 def render_pages(report: dict) -> dict[str, str]:
-    """Every page of a report by file name: report.html alone, or an index plus a page per file above SPLIT_ABOVE."""
+    """Every page of a report by file name: INDEX_PAGE alone, or an index plus a page per file above SPLIT_ABOVE."""
     rules = report.get("rules") or []
     if len(rules) <= SPLIT_ABOVE:
         return {INDEX_PAGE: render_one(report)}

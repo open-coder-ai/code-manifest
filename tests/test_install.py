@@ -94,7 +94,8 @@ def test_agent_package(manifest_path, marketplace_path, handoff):
     skill = skill_file.read_text(encoding="utf-8")
     assert "code-manifest launch --repo REPO --range RANGE" in skill
     assert "code-manifest save" in skill
-    assert handoff in skill
+    hosts = skill_file.parent / "references" / "hosts.md"
+    assert handoff in skill + hosts.read_text(encoding="utf-8")
 
 
 def test_cursor_package_has_a_write_capable_explainer():

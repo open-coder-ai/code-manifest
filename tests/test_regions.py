@@ -409,7 +409,7 @@ def test_grouped_hunks_require_overlap_on_the_cited_side(tmp_path, capsys):
     cite.update(start_line=4, end_line=4)
     assert save(tmp_path, proposal, base, head) == 0
     assert "No rule cites" not in capsys.readouterr().err
-    assert "Changed code" in (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    assert "Changed code" in (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
 
 
 def test_only_skips_including_oversized_base_produce_no_diff(tmp_path, capsys):
@@ -484,7 +484,7 @@ def test_save_records_actual_skips_in_report(tmp_path, capsys):
     assert not cli.schema_problems(report)
     assert "entries explained" in capsys.readouterr().out
     assert cli.main(["show", str(run_dir(tmp_path))]) == 0
-    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "Not explained" in page and "deps.lock" in page and "stale" not in page
 
 

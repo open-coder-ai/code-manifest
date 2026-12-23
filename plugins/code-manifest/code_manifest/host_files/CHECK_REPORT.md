@@ -8,31 +8,26 @@ description: Check a saved Code manifest report against the code with one more a
 A person has a report and wants it compared with the code. One fresh agent reads the change and the report and
 writes at most three notes. The explainer then fixes the report once. One round: no second check, no loop.
 The checker reads the report, the diff and the code; give it no conversation, task, title or commit message.
+Never write or edit a draft or a report yourself. Never install or remove anything yourself.
+
+After a shortened conversation, call this skill again before you go on from the step you had reached; files you
+had read are gone too.
 
 ## Run
 
+The `references/` files named below lie in this skill's folder, beside this file.
+
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range RANGE` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. This also checks that the plugin and the
+2. Run `code-manifest check --repo REPO --skill-version 0.4.23`. This also checks that the plugin and the
    `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
    person, start no checker, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version` or does not know `check`: the command is older than 0.4.22. Find where it
-     lies (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and show these
-     lines, with that path in place of PATH:
-     ```text
-     Two versions of Code manifest are on this computer.
-     The plugin is 0.4.22, but the command that would run is older than 0.4.22: PATH
-     An older command may lack security fixes.
-     To fix it, run one of these, then start again:
-       update it:  python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"
-       or, only in Claude Code, remove it (the plugin brings its own):  python -m pip uninstall code-manifest
-     Or say: go on with the older command.
-     ```
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.4.23. Before you
+     answer the person, read `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
-   for the older command, without `--skill-version` (one older than 0.4.21 has no check at all). Never install
-   or remove anything yourself.
+   for the older command, without `--skill-version` (one older than 0.4.21 has no check at all).
    The command prints the checker's whole prompt, or one line that says why
    there is no check: no saved report, or one of another range or of commits the range no longer names. Then
    tell the person that line, offer to make a new report, and stop. It keeps the report as it is now.
@@ -55,8 +50,8 @@ The checker reads the report, the diff and the code; give it no conversation, ta
    changed, run `code-manifest check --repo REPO --undo` and say so in one line. Then say the line for 0 notes
    below and stop.
 5. Otherwise run `code-manifest check --repo REPO --fix`. Start one fresh, write-capable explainer as the
-   code-manifest skill does, and give it that output followed by the checker's notes as they came. Do not
-   write or edit a draft or a report yourself. Start it once, whether or not its save succeeds.
+   code-manifest skill does (Claude Code: `subagent_type` `code-manifest:explainer`), and give it that output
+   followed by the checker's notes as they came. Start it once, whether or not its save succeeds.
 6. Run `code-manifest check --repo REPO --done`. It says whether the saved report changed; this decides, not
    the explainer's reply. When it changed, record what the checker and the explainer used, each with
    `code-manifest usage REPO/.code-manifest/run --total-tokens N --tool-uses N --duration-ms N`, only numbers
@@ -72,7 +67,7 @@ Keep it short. `N` is the number of notes; take what changed and what was not ta
 - Notes, but the report did not change: "Checked against the code by another agent: N notes. Your report is as
   it was." Then say why in one line: no note was taken, or the fix did not pass the save check.
 
-Then give the path of `REPO/.code-manifest/run/report.html`. Say nothing more about how good the report is.
+Then give the path of `REPO/.code-manifest/run/code-manifest-report.html`. Say nothing more about how good the report is.
 
 ## Limits
 
