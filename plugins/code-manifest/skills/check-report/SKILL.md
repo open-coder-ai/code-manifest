@@ -16,14 +16,19 @@ The checker reads the report, the diff and the code; give it no conversation, ta
 2. Run `code-manifest check --repo REPO --skill-version 0.4.22`. This also checks that the plugin and the
    `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
    person, start no checker, and wait:
-   - it prints a line that starts `code-manifest: Two versions`: show that line as it is;
+   - it prints lines that start `code-manifest: Two versions`: show them all as they are;
    - it refuses `--skill-version` or does not know `check`: the command is older than 0.4.22. Find where it
-     lies (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and say, with that
-     path as PATH: "Two versions of Code manifest are on this computer. The plugin is 0.4.22, but the command
-     that would run is older than 0.4.22 (PATH). Update it with this line, then start again:
-     `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`. In Claude Code the
-     plugin brings its own command, so if you do not use `code-manifest` yourself you can instead run:
-     `python -m pip uninstall code-manifest`. Or say to go on with the older command."
+     lies (`command -v code-manifest`; in PowerShell `(Get-Command code-manifest).Source`) and show these
+     lines, with that path in place of PATH:
+     ```text
+     Two versions of Code manifest are on this computer.
+     The plugin is 0.4.22, but the command that would run is older than 0.4.22: PATH
+     An older command may lack security fixes.
+     To fix it, run one of these, then start again:
+       update it:  python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"
+       or, only in Claude Code, remove it (the plugin brings its own):  python -m pip uninstall code-manifest
+     Or say: go on with the older command.
+     ```
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
    for the older command, without `--skill-version` (one older than 0.4.21 has no check at all). Never install

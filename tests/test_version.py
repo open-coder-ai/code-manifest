@@ -62,6 +62,7 @@ def test_every_skill_file_names_this_version(name):
     said = " ".join(text.split())
     assert UPGRADE in said and REMOVE in said and "Never install or remove anything yourself" in said
     assert "older than " + __version__ in said and "wait" in said and "--other-version-ok" in said
+    assert "An older command may lack security fixes." in said
 
 
 # The page
@@ -173,9 +174,31 @@ def follow(repo, installed, *extra):
     return subprocess.run([*words, *extra], capture_output=True, encoding="utf-8", env=env, check=False)
 
 
+HEAD = [
+    "code-manifest: Two versions of Code manifest are on this computer.",
+    "The plugin is {plugin}, but the command that would run is {number}: {path}",
+]
+OLDER = [
+    "To fix it, run one of these, then start again:",
+    f"  update it:  {UPGRADE}",
+    f"  or, only in Claude Code, remove it (the plugin brings its own):  {REMOVE}",
+    "Or say: go on with {number}.",
+]
+NEWER = [
+    "To fix it, update the plugin, then start again:",
+    (
+        "  Claude Code:  claude plugin marketplace update code-manifest, then "
+        "claude plugin update code-manifest@code-manifest"
+    ),
+    "  Codex:  codex plugin marketplace upgrade code-manifest, then add the plugin again",
+    "  OpenCode or Antigravity:  code-manifest setup opencode (or antigravity)",
+    "Or say: go on with {number}.",
+]
+
+
 @pytest.mark.parametrize(
     ("number", "advice"),
-    [("0.4.1", [UPGRADE, REMOVE]), ("99.0.0", ["Update the plugin", "marketplace upgrade", "setup"])],
+    [("0.4.1", OLDER), ("99.0.0", NEWER)],
     ids=["older first on the PATH", "newer first on the PATH"],
 )
 def test_two_versions_are_said_and_nothing_runs(repo, tmp_path_factory, number, advice):
@@ -183,9 +206,9 @@ def test_two_versions_are_said_and_nothing_runs(repo, tmp_path_factory, number, 
     command_on_path(installed, of_version(number))
     done = follow(repo, installed)
     assert done.returncode == 1 and done.stdout == ""
-    assert done.stderr.count("\n") == 1 and done.stderr.startswith("code-manifest: Two versions")
-    for part in [f"The plugin is {__version__}", f"would run is {number} (", str(installed), *advice]:
-        assert part in done.stderr, part
+    path = installed / "installed.py"
+    wanted = [line.format(plugin=__version__, number=number, path=path) for line in HEAD + advice]
+    assert done.stderr.splitlines() == wanted
     assert not (repo[0] / ".code-manifest").exists()
     agreed = follow(repo, installed, "--other-version-ok")
     assert agreed.returncode == 0 and agreed.stdout and "Two versions" not in agreed.stderr
@@ -229,3 +252,9 @@ def test_the_repository_holds_no_old_number_in_a_command():
     """git knows every file: no other text passes the option with another number."""
     found = git(ROOT, "grep", "-h", "-E", r"skill-version [0-9]", "--", "plugins")
     assert set(re.findall(r"skill-version (\d+\.\d+\.\d+)", found)) == {__version__}
+
+
+def test_every_skill_file_gives_a_too_old_command_the_same_words():
+    texts = [(PLUGIN / name).read_text(encoding="utf-8") for name in SKILLS]
+    blocks = {re.search(r"```text\n(.*?)```", text, re.DOTALL).group(1) for text in texts}
+    assert len(blocks) == 1
