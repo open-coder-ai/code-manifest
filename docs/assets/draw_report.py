@@ -134,7 +134,7 @@ def read(report: dict) -> dict:
     # The fixture names itself with its own header word; drop it, so the header reads as in a saved report.
     own = {key: value for key, value in report.get("page", {}).items() if key != "word"}
     report = {**report, "page": own}
-    page = BeautifulSoup(render_pages(report)["report.html"], "html.parser")
+    page = BeautifulSoup(render_pages(report)["code-manifest-report.html"], "html.parser")
     contents = []
     for item in page.select("ul.toc > li"):
         kinds = item.get("class") or []

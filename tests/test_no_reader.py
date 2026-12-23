@@ -50,7 +50,7 @@ def test_the_skill_runs_from_launch_to_the_shown_report_without_one():
     steps = [int(n) for n in re.findall(r"^(\d)\. ", skill, re.MULTILINE)]
     assert steps == [1, 2, 3, 4, 5]
     last = skill.split("\n5. ")[1].split("\n## ")[0]
-    assert "one-line summary" in last and "report.html" in last
+    assert "one-line summary" in last and "code-manifest-report.html" in last
     commands = set(re.findall(r"`code-manifest ([a-z-]+)", skill))
     assert commands == {"launch", "save", "usage", "finish"}
     for gone in ("reader", "--continue", "--round"):

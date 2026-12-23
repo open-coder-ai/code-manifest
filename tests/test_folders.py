@@ -492,7 +492,7 @@ def test_two_folders_give_the_same_report_as_the_git_range(both):
 
 def test_the_page_shows_the_names_and_no_made_up_id_or_path(both, capsys):
     _, in_folders, _, _, ids, (_, work, v1, v2) = both
-    page = (work / ".code-manifest" / "run" / "report.html").read_text(encoding="utf-8")
+    page = (work / ".code-manifest" / "run" / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "r101 &lt;b&gt;..r102" in page and "r101 <b>" not in page
     assert "Two folders compared: 16 files read in r101 &lt;b&gt;, 16 in r102." in page
     assert not [sha for sha in ids if sha[:7] in page]

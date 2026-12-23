@@ -12,7 +12,7 @@ from code_manifest.render import moved_labels
 
 
 def footer(path):
-    page = (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
     return page[page.index("Explainer use:") :].split("<")[0]
 
 

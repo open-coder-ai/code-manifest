@@ -72,7 +72,7 @@ Keep it short. `N` is the number of notes; take what changed and what was not ta
 - Notes, but the report did not change: "Checked against the code by another agent: N notes. Your report is as
   it was." Then say why in one line: no note was taken, or the fix did not pass the save check.
 
-Then give the path of `REPO/.code-manifest/run/report.html`. Say nothing more about how good the report is.
+Then give the path of `REPO/.code-manifest/run/code-manifest-report.html`. Say nothing more about how good the report is.
 
 ## Limits
 

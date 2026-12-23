@@ -127,7 +127,7 @@ def test_a_split_page_lists_its_own_entries_and_the_way_back():
         soup = BeautifulSoup(page, "html.parser")
         inside = [a["href"] for a in soup.select(".toc a") if a["href"].startswith("#")]
         assert all(soup.find(id=href[1:]) for href in inside), name
-        assert bool(soup.select(".toc .back")) is (name != "report.html")
+        assert bool(soup.select(".toc .back")) is (name != "code-manifest-report.html")
 
 
 def test_a_repeated_condition_is_matched_one_for_one():

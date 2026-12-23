@@ -329,7 +329,7 @@ def test_the_footer_adds_the_turns_up(tmp_path):
     for tokens, uses, ms in ((100, 21, 9000), (50, 2, 1000), (25, 4, 2000)):
         argv = ["usage", str(run_dir(tmp_path)), "--total-tokens", str(tokens), "--tool-uses", str(uses)]
         assert cli.main([*argv, "--duration-ms", str(ms)]) == 0
-    page = (run_dir(tmp_path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "Explainer use: 175 tokens, 27 tool calls, 12 s (explainer, 3 turns)" in page
 
 

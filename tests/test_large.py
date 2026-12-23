@@ -120,13 +120,13 @@ def big(n, files=3):
 
 def test_at_the_limit_the_page_stays_whole_and_above_it_splits():
     """150 functions are one page; 151 are an index plus a page per file."""
-    assert list(render_pages(big(SPLIT_ABOVE))) == ["report.html"]
+    assert list(render_pages(big(SPLIT_ABOVE))) == ["code-manifest-report.html"]
     pages = render_pages(big(SPLIT_ABOVE + 1))
     assert list(pages) == [
-        "report.html",
-        "report-pkg-f0-py.html",
-        "report-pkg-f1-py.html",
-        "report-pkg-f2-py.html",
+        "code-manifest-report.html",
+        "code-manifest-report-pkg-f0-py.html",
+        "code-manifest-report-pkg-f1-py.html",
+        "code-manifest-report-pkg-f2-py.html",
     ]
 
 
@@ -134,7 +134,7 @@ def test_split_index_lists_behaviour_changes_and_links_every_file():
     """The index shows the behaviour changes and a table of files; every link lands on a page and anchor."""
     report = big(SPLIT_ABOVE + 1)
     pages = render_pages(report)
-    index = soup(pages["report.html"])
+    index = soup(pages["code-manifest-report.html"])
     assert not index.select("section.entry")
     changed = [r for r in report["rules"] if r.get("behaviour") == "changed"]
     heading = [h.text for h in index.select("h2.th")]
@@ -154,12 +154,12 @@ def test_split_index_lists_behaviour_changes_and_links_every_file():
 def test_split_file_page_holds_only_its_file_and_links_back():
     """A file page has that file's functions, its fold, and a link to the index."""
     report = big(SPLIT_ABOVE + 1)
-    page = soup(render_pages(report)["report-pkg-f1-py.html"])
+    page = soup(render_pages(report)["code-manifest-report-pkg-f1-py.html"])
     titles = entries(page)
     assert titles and all("pkg/f1.py" in t for t in titles)
     assert len(titles) == sum(1 for r in report["rules"] if "pkg/f1.py" in r["entry_point"])
-    assert page.select("details.fold") and page.select_one("header a")["href"] == "report.html"
-    assert page.select_one(".toc .back a")["href"] == "report.html"
+    assert page.select("details.fold") and page.select_one("header a")["href"] == "code-manifest-report.html"
+    assert page.select_one(".toc .back a")["href"] == "code-manifest-report.html"
 
 
 def test_page_names_stay_unique():
@@ -192,27 +192,27 @@ def test_schema_accepts_behaviour_and_usage_and_nothing_else():
 
 
 def test_save_writes_the_page_itself(repo, capsys):
-    """After save alone, report.html exists, matches the render, and show still gives the same page."""
+    """After save alone, the page exists, matches the render, and show still gives the same page."""
     path, base, head = repo
     guard = guard_rule(base, head)
     guard["behaviour"] = "changed"
     assert save(path, make_draft(guard, audit_rule(head)), base, head) == 0
-    page = (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    page = (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
     report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
     assert page == render(report) and "guard" in page
-    (run_dir(path) / "report.html").unlink()
+    (run_dir(path) / "code-manifest-report.html").unlink()
     assert cli.main(["show", str(run_dir(path))]) == 0
-    assert (run_dir(path) / "report.html").read_text(encoding="utf-8") == page
+    assert (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8") == page
     assert "Explainer use: unmeasured" in page
 
 
 def test_a_refused_draft_writes_no_page(repo):
-    """A draft that fails a check leaves no report.html."""
+    """A draft that fails a check leaves no page."""
     path, base, head = repo
     bad = guard_rule(base, head)
     bad["explanation"]["text"] = "This is a bug."
     assert save(path, make_draft(bad), base, head) == 1
-    assert not (run_dir(path) / "report.html").exists()
+    assert not (run_dir(path) / "code-manifest-report.html").exists()
 
 
 def test_save_writes_every_page_of_a_large_report(tmp_path):
@@ -252,8 +252,9 @@ def test_save_writes_every_page_of_a_large_report(tmp_path):
             }
         )
     assert save(tmp_path, make_draft(*rules), base, head) == 0
-    names = sorted(p.name for p in run_dir(tmp_path).glob("report*.html"))
-    assert names == ["report-m0-py.html", "report-m1-py.html", "report.html"]
+    names = sorted(p.name for p in run_dir(tmp_path).glob("*.html"))
+    stems = ["report-m0-py", "report-m1-py", "report"]
+    assert names == [f"code-manifest-{stem}.html" for stem in stems]
 
 
 def test_usage_command_records_what_was_measured_and_shows_it(repo):
@@ -267,9 +268,8 @@ def test_usage_command_records_what_was_measured_and_shows_it(repo):
     )
     report = json.loads((run_dir(path) / "report.json").read_text(encoding="utf-8"))
     assert report["run"]["usage"] == {"total_tokens": 123456, "tool_uses": 7, "duration_ms": 480000}
-    assert "Explainer use: 123,456 tokens, 7 tool calls, 480 s" in (run_dir(path) / "report.html").read_text(
-        encoding="utf-8"
-    )
+    page = (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
+    assert "Explainer use: 123,456 tokens, 7 tool calls, 480 s" in page
     jsonschema.validate(report, SCHEMA)
 
 
@@ -295,22 +295,28 @@ def test_a_very_long_file_name_gives_a_short_page_name():
 
 
 def test_show_removes_file_pages_left_by_an_earlier_larger_run(tmp_path):
-    """After a smaller report is shown, report-*.html from the larger one are gone; other files stay."""
+    """After a smaller report is shown, the file pages of the larger one are gone; other files stay.
+
+    A report.html or report-*.html lying there may be another tool's: show neither deletes nor writes it.
+    """
     out = tmp_path
     (out / "report.json").write_text(json.dumps(big(SPLIT_ABOVE + 1)))
-    (out / "notes.html").write_text("keep")
+    kept = ("notes.html", "report.html", "report-pkg-f0-py.html")
+    for name in kept:
+        (out / name).write_text("keep")
     assert cli.main(["show", str(out)]) == 0
-    assert (out / "report-pkg-f0-py.html").exists()
+    assert (out / "code-manifest-report-pkg-f0-py.html").exists()
     (out / "report.json").write_text(json.dumps(big(3)))
     assert cli.main(["show", str(out)]) == 0
-    assert sorted(p.name for p in out.glob("*.html")) == ["notes.html", "report.html"]
+    assert sorted(p.name for p in out.glob("*.html")) == sorted(["code-manifest-report.html", *kept])
+    assert all((out / name).read_text() == "keep" for name in kept)
 
 
 def test_split_report_lists_skips_once_on_the_index():
     report = report_of(*(rule(i) for i in range(SPLIT_ABOVE + 1)))
     report["run"] = {"id": "sample", "skipped": [{"file": "deps.lock", "reason": "matches *.lock"}]}
     pages = render_pages(report)
-    assert "deps.lock" in pages.pop("report.html")
+    assert "deps.lock" in pages.pop("code-manifest-report.html")
     assert pages and all("Not explained" not in page for page in pages.values())
 
 
@@ -328,7 +334,7 @@ def test_the_split_index_names_each_function_by_its_title_with_the_code_name_und
     ]
     rules[1]["title"] = "save_1"
     pages = render_pages({"project": "p", "summary": "s", "rules": rules, "sections": []})
-    soup = BeautifulSoup(pages["report.html"], "html.parser")
+    soup = BeautifulSoup(pages["code-manifest-report.html"], "html.parser")
     cells = [row.td for row in soup.select("tbody tr") if row.td.a["href"].endswith(("#R0", "#R1"))]
     assert [(c.a.get_text(), [s.get_text() for s in c.select("span.ccode")]) for c in cells[:2]] == [
         ("Store <the> order", ["save_0"]),

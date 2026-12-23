@@ -62,11 +62,11 @@ This prints the commit IDs, Python functions, changed regions in other text file
 
 1. Open a feature branch in your agent. Replace `main` below with your base branch if it differs.
 2. Run the Code manifest skill as shown in the table. The skill hands the comparison to a fresh agent context.
-3. Open `.code-manifest/run/report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For a change to one Python function and one Go region, `save` prints the following lines.
+3. Open `.code-manifest/run/code-manifest-report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For a change to one Python function and one Go region, `save` prints the following lines.
 
 ```text
 2 entries explained
-report.html written
+code-manifest-report.html written
 ```
 
 For two Python functions alone, the first line reads `2 functions explained`.
@@ -99,7 +99,7 @@ For Python `.py` files the tool matches changed lines to functions and warns if 
 
 The tool checks the revision, file, line range and quoted conditions in structured citations. For Python it checks that the lines are inside the named function. Elsewhere it accepts lines up to 30 lines from a change on the cited side. This is weaker than function containment. Only a citation that overlaps changed lines counts toward region coverage. Missing coverage triggers a warning and the report can still save.
 
-The **Not explained** list at the end of `report.html` names each skipped file and gives the reason. The commands also print a warning for each one. The tool skips binary files. For text files other than `.py`, it skips files over 1 MiB at either commit and files matching [configured patterns](plugins/code-manifest/code_manifest/data/skip_files.json) for lock files, minified assets, vendored code and generated files.
+The **Not explained** list at the end of `code-manifest-report.html` names each skipped file and gives the reason. The commands also print a warning for each one. The tool skips binary files. For text files other than `.py`, it skips files over 1 MiB at either commit and files matching [configured patterns](plugins/code-manifest/code_manifest/data/skip_files.json) for lock files, minified assets, vendored code and generated files.
 
 ## What it does not promise
 

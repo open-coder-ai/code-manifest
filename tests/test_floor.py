@@ -300,7 +300,7 @@ def test_save_writes_a_valid_report_that_renders_without_a_verdict(repo, capsys)
         and all(re.fullmatch(r"[0-9a-f]{12}", r["id"]) for r in report["rules"])
     )
     assert cli.main(["show", str(run_dir(path))]) == 0
-    html = (run_dir(path) / "report.html").read_text(encoding="utf-8")
+    html = (run_dir(path) / "code-manifest-report.html").read_text(encoding="utf-8")
     assert "guard now tests user.is_anonymous" in html and "vtag" not in html and "Added" in html
     assert render_page(report) == html
     assert "functions explained" in capsys.readouterr().out
