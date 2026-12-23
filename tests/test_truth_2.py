@@ -328,9 +328,7 @@ def test_the_explainer_is_asked_to_follow_old_code():
 
 
 def test_the_explainer_is_asked_to_quote_a_text_as_it_stands():
-    said = (
-        "Quote a text of the program as the code writes it, in backticks; never count in words what it holds."
-    )
+    said = "A text in the code, such as a test's input: copy it in backticks, in titles too; never describe what is in it."
     for name in (
         "code_manifest/prompt_templates/explainer.md",
         "agents/explainer.md",
