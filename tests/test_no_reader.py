@@ -14,10 +14,11 @@ from code_manifest.render import render
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "code-manifest"
 SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
-# The second agent by any name a host file or a page of ours used; "a busy reader" is the person.
+# The second agent by any name a host file or a page of ours used. "The reader" and "a busy reader"
+# alone are the person, so neither is matched.
 SECOND = re.compile(
     r"reader[- ](?:prompt|agent|check|notes|rounds?)|code-manifest[:-]reader|"
-    r"(?:the|a|fresh|named|last|You are the) reader\b|second (?:agent|reader)",
+    r"(?:fresh|named|last) reader\b|you are the reader\b|start the reader\b|second (?:agent|reader)",
     re.IGNORECASE,
 )
 OLD_AGENT = "agents/code-manifest-reader.md"
