@@ -1,0 +1,17 @@
+name: What the plugin adds to the context
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  context-report:
+    name: Hooks are in order and skills stay short
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      # Reads the plugin and runs nothing of it.
+      - uses: open-coder-ai/context-report@bfb76df24144caa3823e487f9b986f26d09ca550  # v0.5.0
+        with:
+          max-skill: '4200'
