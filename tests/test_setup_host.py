@@ -316,7 +316,14 @@ def test_every_reference_is_read_before_a_step_and_names_no_other(skill):
     for name, data in found.items():
         assert re.search(rf"[Bb]efore [^.:]*[,:][^.:]*read `references/{name}`", said), name
         assert b"references/" not in data and len(data) <= 12_000, name
+        assert not [other for other in found if other.encode() in data], name
+        # Claude Code fills these in only in SKILL.md, never in a file opened later.
+        assert b"CLAUDE_SKILL_DIR" not in data and b"CLAUDE_PLUGIN_ROOT" not in data, name
     assert len(text.encode("utf-8")) <= 12_000
+
+
+def test_the_layout_tests_see_every_skill():
+    assert {p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")} == set(SKILL_NAMES)
 
 
 @pytest.mark.parametrize("skill", SKILL_NAMES)
@@ -343,6 +350,8 @@ def test_the_texts_are_those_of_every_other_host(host):
     skill = (PLUGIN / "skills/code-manifest/SKILL.md").read_bytes()
     assert written["skills/code-manifest/SKILL.md"] == skill
     assert (PLUGIN / "code_manifest/host_files/SKILL.md").read_bytes() == skill, "copy SKILL.md over it"
+    check = (PLUGIN / "skills/check-report/SKILL.md").read_bytes()
+    assert (PLUGIN / "code_manifest/host_files/CHECK_REPORT.md").read_bytes() == check, "copy it over"
     head, body = split(written["agents/code-manifest-explainer.md"])
     claude_head, claude_body = split((PLUGIN / "agents/explainer.md").read_bytes())
     assert body == claude_body.replace("__PLAIN_WORDS__", plain_words_text())
