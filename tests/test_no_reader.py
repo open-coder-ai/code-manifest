@@ -98,7 +98,7 @@ def test_setup_takes_away_the_agent_an_earlier_version_wrote(tmp_path, capsys, h
     if edited:
         old.write_bytes(b"mine now\n")
     capsys.readouterr()
-    assert setup_host.install(host, base, root) == (1 if edited else 0)
+    assert setup_host.install(host, base, root) == 0  # the update itself worked
     said = capsys.readouterr().out
     assert str(old) in said
     assert old.is_file() is edited

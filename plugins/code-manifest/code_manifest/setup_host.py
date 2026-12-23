@@ -204,22 +204,19 @@ def _foreign(root: Path, host: str, files: dict[str, bytes], wrote: dict[str, li
     return sorted(set(found))
 
 
-def _retire(root: Path, wrote: dict[str, list[str]]) -> bool:
-    """Take away the retired files still as setup wrote them; True when a changed one stays."""
-    kept = False
+def _retire(root: Path, wrote: dict[str, list[str]]) -> None:
+    """Take away the retired files still as setup wrote them; a changed one stays and is named."""
     for name in RETIRED:
         path = root / name
         if name not in wrote:
             continue
         if path.is_file() and not _as_written(path, wrote[name]):
-            kept = True
             print(f"no longer used, left alone, you changed it: {path}")
             continue
         if path.is_file():
             path.unlink()
             print(f"removed, no longer used: {path}")
         del wrote[name]
-    return kept
 
 
 def install(host: str, base: Path, root: Path) -> int:
@@ -230,7 +227,7 @@ def install(host: str, base: Path, root: Path) -> int:
     if foreign := _foreign(root, host, files, wrote):
         listed = "".join(f"\n  {path}" for path in foreign)
         raise SetupError(f"setup did not write these files and changes nothing:{listed}\nMove them first.")
-    kept = _retire(root, wrote)
+    _retire(root, wrote)
     changed = [
         n for n in wrote if n in files and (root / n).is_file() and not _as_written(root / n, wrote[n])
     ]
@@ -256,7 +253,7 @@ def install(host: str, base: Path, root: Path) -> int:
     print(f"record of these files: {root / RECORD}")
     if changed:
         print("Move the changed files away and run this again to get the current ones.", file=sys.stderr)
-    return 1 if changed or kept else 0
+    return 1 if changed else 0
 
 
 def remove(host: str, base: Path, root: Path) -> int:
