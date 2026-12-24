@@ -116,6 +116,36 @@ def test_single_marks_around_words_are_markup(text, shown):
     assert first_paragraph(text) == shown
 
 
+@pytest.mark.parametrize(
+    "before",
+    [
+        "",
+        '<p align="center"><img src="x.png"></p>\n',
+        '<p>\n  <a href="c"><img alt="build" src="b.svg"></a>\n  <a href="d">Chat</a>\n</p>\n',
+        '<p><a href="d">Docs</a> | <a href="c">Chat</a></p>\n',
+        "<!-- <p>Hidden orders for the reader of this.</p> -->\n",
+        "<div>Words of a division.</div>\n\n<h1>Words of a heading</h1>\n",
+        "```\n<p>Words of an example.</p>\n```\n",
+        "Code:\n:\n\n    <p>Words of indented code.</p>\n",
+    ],
+)
+def test_an_html_paragraph_counts_and_its_tags_are_taken_off(before):
+    block = '<p align="center">\n    A tool that <b>sorts</b> the shelves<br/>of a <a href="x">small library</a>.\n</p>\n'
+    assert (
+        first_paragraph(f"{before}\n{block}\nLater words.\n")
+        == "A tool that sorts the shelves of a small library."
+    )
+
+
+def test_an_html_paragraph_inside_a_division_counts():
+    assert first_paragraph(f"<div align=center>\n    <p>{SAID}</p>\n</div>\n") == SAID
+
+
+def test_an_html_paragraph_that_never_closes_stays_html():
+    assert first_paragraph(f"<p>Never closed.\n\n{SAID}\n") == SAID
+    assert first_paragraph("<p>Never closed.\n") == ""
+
+
 def test_a_long_paragraph_is_cut_at_a_word():
     found = first_paragraph("word " * 500)
     assert found.endswith("word …") and len(found) <= QUOTE_CHARS + 2
@@ -123,7 +153,28 @@ def test_a_long_paragraph_is_cut_at_a_word():
 
 
 @pytest.mark.parametrize(
-    "unit", ["<!--", "<script", "[", "![a](", "<a", "`a ", "|a", "- ", "> ", "*a ", "_a ", "(", "*(x)*\n\n"]
+    "unit",
+    [
+        "<!--",
+        "<script",
+        "[",
+        "![a](",
+        "<a",
+        "`a ",
+        "|a",
+        "- ",
+        "> ",
+        "*a ",
+        "_a ",
+        "(",
+        "*(x)*\n\n",
+        "<p>",
+        "<p>\n",
+        "<p></p>\n",
+        "<p",
+        "<p><a>",
+        "    <p>x</p>\n",
+    ],
 )
 def test_a_hostile_readme_is_read_at_once(unit):
     assert isinstance(first_paragraph(unit * 300_000), str)

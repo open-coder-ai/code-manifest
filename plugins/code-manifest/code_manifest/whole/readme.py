@@ -41,6 +41,10 @@ _EMPHASIS = [
     re.compile(rf"(?<![\w{mark}]){mark}(?=[^\s{mark}])([^{mark}\n]*?[^\s{mark}]){mark}(?![\w{mark}])")
     for mark in (r"\*", "_")
 ]
+# A <p> that opens a line; one indented like code after an empty line is code.
+_P_OPEN = re.compile(r"^(?:(?<!\n\n) {4,}| {0,3})<p(?=[\s/>])[^<>]*>", re.IGNORECASE | re.MULTILINE)
+_ANCHOR = re.compile(r"<a\b[^<>]*>[^<]*(?:<(?!/a>)[^<]*)*</a>", re.IGNORECASE)
+_BREAK = re.compile(r"<br\b[^<>]*>", re.IGNORECASE)
 # The whole of a paragraph in emphasis or in brackets.
 _WRAPPED = re.compile(
     r"(?:(\*{1,3}|_{1,3})(?:(?!\1).)+\1|\([^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\[\]]*\]|（[^（）]*）)\Z"
@@ -58,6 +62,33 @@ def _without(text: str, opening: str, closing: str) -> str:
             return "".join(out)
         at = end + len(closing)
         out.append("\n" * text.count("\n", start, at))
+    out.append(text[at:])
+    return "".join(out)
+
+
+def _paragraph_tags(text: str) -> str:
+    """Each closed <p> as a paragraph of its own words, on one line; one of links and pictures only says none.
+
+    One that is never closed stays a piece of HTML.
+    """
+    low = text.lower()
+    out, at = [], 0
+    for found in _P_OPEN.finditer(text):
+        if found.start() < at:
+            continue
+        end = low.find("</p>", found.end())
+        if end < 0:
+            break
+        inner = " ".join(_IMAGE.sub("", _BREAK.sub(" ", text[found.end() : end])).split("\n"))
+        rest = _TAG.sub("", _ANCHOR.sub("", inner))
+        # A row of links keeps its bars, so that it reads as a row; links alone say nothing.
+        words = (
+            _TAG.sub("", inner).strip()
+            if any(c.isalnum() for c in rest) or "|" in rest or "·" in rest
+            else ""
+        )
+        out += (text[at : found.start()], "\n\n", words, "\n\n")
+        at = end + len("</p>")
     out.append(text[at:])
     return "".join(out)
 
@@ -140,6 +171,7 @@ def first_paragraph(text: str) -> str:
     text = text[:_LOOKED_AT].replace("\r\n", "\n").replace("\r", "\n")
     for opening, closing in (("<!--", "-->"), ("<script", "</script>"), ("<style", "</style>")):
         text = _without(text, opening, closing)
+    text = _paragraph_tags(text)
     paragraphs = (said for block in _blocks(text) if (said := _prose(block))[0])
     found = _chosen(list(islice(paragraphs, _PARAGRAPHS)))
     if len(found) <= QUOTE_CHARS:
