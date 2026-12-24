@@ -474,16 +474,18 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
         if (door, "new", file) in kept:
             del kept[door, move, file]
+    most = _LIMITS["kept"]
     lines = [
         {
             "door": door,
             "move": move,
             "citation": {"file": file, "start_line": line, "end_line": line, "commit": commit},
         }
-        for door, move, file, line, commit in kept.values()
+        for door, move, file, line, commit in list(kept.values())[:most]
     ]
     return {
         "found": lines,
+        "more": max(len(kept) - most, 0),
         "lines_only": sorted(set(by_lines)),
         "too_large": too_large,
     }

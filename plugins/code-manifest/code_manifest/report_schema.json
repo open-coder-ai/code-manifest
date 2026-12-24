@@ -322,6 +322,10 @@
   "flow": {
    "$ref": "#/$defs/flow"
   },
+  "doors": {
+   "type": "object",
+   "description": "Set by save only: what the change opens or closes, read from the diff."
+  },
   "flow_omitted": {
    "type": "boolean",
    "description": "Set by save only: the flow failed its checks and was left out."
