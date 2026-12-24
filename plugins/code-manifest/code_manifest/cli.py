@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, check, folders, setup_host
+from . import __version__, check, folders, setup_host, whole
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -703,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("finish", help="remove the copy of two compared folders")
     p.add_argument("--repo", required=True)
     setup_host.add_parser(sub)
+    whole.add_parser(sub)
     try:
         return _dispatch(ap.parse_args(argv))
     except (InspectionError, folders.FolderError, GitMissing, check.CheckError) as exc:
@@ -821,6 +822,8 @@ def _dispatch(a: argparse.Namespace) -> int:
     if alert and not a.other_version_ok:
         print(alert, file=sys.stderr)
         return 1
+    if a.cmd == "whole":
+        return whole.run(a)
     if a.cmd in ("changed", "diff"):
         return _inspect(a)
     elif a.cmd == "source":

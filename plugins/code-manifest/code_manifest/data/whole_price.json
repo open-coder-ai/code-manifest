@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "measured_on": "two Python repositories of ours (1,066 functions), the smallest model tried, one-shot calls without tools, eight at once, with a trial prompt; other languages, other writers and this prompt are unmeasured; the front page is not in it",
+  "writers": {
+    "small": {"usd_per_function": 0.00022, "helper_seconds_per_function": 1.0, "at_once": 8, "languages": ["python"]}
+  }
+}

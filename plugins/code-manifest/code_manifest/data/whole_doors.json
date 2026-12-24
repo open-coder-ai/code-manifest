@@ -1,0 +1,34 @@
+{
+  "note": "A stand-in with few signals, until the shared door signals can be used over whole files.",
+  "line_chars": 2000,
+  "python_calls": {
+    "outside-in": ["input", "sys.stdin.read", "sys.stdin.readline", "sys.stdin.buffer.read", "parse_args", "os.getenv", "os.environ.get"],
+    "net-out": ["urllib.request.urlopen", "urllib.request.urlretrieve", "requests.get", "requests.post", "requests.put", "requests.request", "socket.socket", "socket.create_connection", "http.client.HTTPConnection", "http.client.HTTPSConnection"],
+    "runs-program": ["subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_call", "subprocess.check_output", "os.system", "os.popen", "os.execv", "os.execve", "os.execvp"],
+    "runs-text": ["eval", "exec"],
+    "writes-files": ["write_text", "write_bytes", "unlink", "mkdir", "makedirs", "rmdir", "rmtree", "os.remove", "os.replace", "os.rename", "shutil.move", "shutil.copy", "shutil.copyfile", "shutil.copytree"],
+    "access-wider": ["chmod", "os.chmod", "os.chown"]
+  },
+  "patterns": {
+    "javascript": [
+      ["outside-in", "\\bprocess\\.(argv|env|stdin)\\b"],
+      ["net-out", "\\bfetch\\(|\\bXMLHttpRequest\\b|\\bnew WebSocket\\("],
+      ["runs-program", "\\b(execSync|execFile|spawnSync|spawn)\\("],
+      ["runs-text", "\\beval\\(|\\bnew Function\\("],
+      ["writes-files", "\\b(writeFile|appendFile|unlink|mkdir|rm)(Sync)?\\("]
+    ],
+    "shell": [
+      ["outside-in", "^\\s*read\\s"],
+      ["net-out", "\\b(curl|wget)\\b"],
+      ["runs-text", "\\beval\\s"],
+      ["writes-files", "^\\s*(rm|mv|cp|mkdir|tee)\\s"],
+      ["access-wider", "^\\s*(chmod|chown|sudo)\\s"]
+    ],
+    "go": [
+      ["outside-in", "\\bos\\.(Args|Getenv|Stdin)\\b"],
+      ["net-out", "\\b(http\\.(Get|Post|NewRequest)|net\\.Dial)\\("],
+      ["runs-program", "\\bexec\\.Command(Context)?\\("],
+      ["writes-files", "\\bos\\.(WriteFile|Create|Remove|RemoveAll|Mkdir|MkdirAll|Rename)\\("]
+    ]
+  }
+}

@@ -1,0 +1,295 @@
+"""The commands `whole plan`, `next`, `take` and `state`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections import Counter
+from pathlib import Path
+
+from ..gitexe import GitMissing
+from ..ids import resolve
+from .batch import batches, items, prompt, take
+from .keep import Store, check_writer
+from .parts import label, parts
+from .scan import Scan, run_git, scan
+from .settings import PRICE, RULES, WholeError, message, printable
+
+_STATES = ("explained", "waiting", "not explained")
+
+
+def add_parser(sub: argparse._SubParsersAction) -> None:
+    """The `whole` group of commands."""
+    group = sub.add_parser("whole", help="explain a whole repository: plan, next, take, state")
+    commands = group.add_subparsers(dest="whole_cmd", required=True)
+    helps = {
+        "plan": "what would be explained, and what it would cost; writes nothing",
+        "next": "print the next batch's prompt",
+        "take": "check an answer and keep its good sentences",
+        "state": "what is explained, waiting and not explained",
+    }
+    for name, said in helps.items():
+        p = commands.add_parser(name, help=said)
+        p.add_argument("repo")
+        if name == "take":
+            p.add_argument("answer", help="a file holding the answer, or - to read it from standard input")
+        else:
+            p.add_argument("--at", default="HEAD", help="the commit to read (default HEAD)")
+            p.add_argument("--writer", default=RULES["writer"], help="who writes the sentences")
+        if name in ("next", "take"):
+            p.add_argument("--batch", type=int, help="the batch, for helpers that work side by side")
+        p.add_argument("--json", action="store_true")
+
+
+def run(a: argparse.Namespace) -> int:
+    """Run one command of the group."""
+    try:
+        return _COMMANDS[a.whole_cmd](a)
+    except (WholeError, GitMissing, OSError) as exc:
+        print(printable(str(exc)), file=sys.stderr)
+        return 1
+
+
+def _top(repo: str) -> str:
+    """The work folder of the repository that holds repo."""
+    try:
+        top = run_git(repo, "find the repository", "rev-parse", "--show-toplevel")
+    except (WholeError, OSError) as exc:
+        raise WholeError(message("not_git", repo=repo)) from exc
+    return top.decode("utf-8", "surrogateescape").rstrip("\r\n")
+
+
+class _Read:
+    """One commit of a repository, read and matched with what is kept."""
+
+    def __init__(self, repo: str, rev: str, writer: str):
+        self.repo = _top(repo)
+        self.writer = check_writer(writer)
+        commit = None if rev.startswith("-") else resolve(self.repo, rev)
+        if not commit:
+            raise WholeError(message("no_commit", rev=rev))
+        self.store = Store(self.repo)
+        self.scan: Scan = scan(self.repo, commit)
+        self.parts = parts(self.scan.code())
+        self.items = items(self.repo, self.scan, self.parts, self.store, self.writer)
+        self.batches = batches(self.items)
+
+    def waiting(self, batch: list) -> list:
+        """The functions of a batch that still need a sentence."""
+        return [x for x in batch if x.state == "waiting"]
+
+
+def _counts(read: _Read) -> dict:
+    """How many functions are in each state, and why some are not explained."""
+    found = Counter(x.state for x in read.items)
+    reasons = Counter(x.why for x in read.items if x.state == "not explained")
+    return {
+        "functions": len(read.items),
+        **{state.replace(" ", "_"): found[state] for state in _STATES},
+        "not_explained_why": dict(sorted(reasons.items())),
+    }
+
+
+def _files(found: Scan) -> dict:
+    """The five lists of files; every file the commit keeps is in exactly one."""
+    return {
+        "explained": [f.name for f in found.explained],
+        "set_aside": [{"file": name, "why": why, "functions": n} for name, why, n in found.set_aside],
+        "no_function": [f.name for f in found.no_function],
+        "language_not_known": found.unknown,
+        "unreadable": [{"file": name, "why": why} for name, why in found.unreadable],
+    }
+
+
+def _price(read: _Read, to_ask: int) -> dict | None:
+    """What asking would cost by the measured table; None where nothing was measured."""
+    measured = PRICE["writers"].get(read.writer)
+    languages = {f.language for f in read.scan.explained}
+    if not measured or not languages <= set(measured["languages"]):
+        return None
+    seconds = to_ask * measured["helper_seconds_per_function"] / measured["at_once"]
+    return {
+        "usd": round(to_ask * measured["usd_per_function"], 2),
+        "minutes": math.ceil(seconds / 60),
+        "date": PRICE["date"],
+        "measured_on": PRICE["measured_on"],
+    }
+
+
+def _described(read: _Read) -> dict:
+    """Everything `plan` says, as data."""
+    by_name = {f.name: f for f in read.scan.code()}
+    described = []
+    for n, names in enumerate(read.parts, 1):
+        described.append(
+            {
+                "part": n,
+                "label": label(names),
+                "files": names,
+                "functions": sum(len(by_name[name].functions) for name in names),
+                "lines": sum(by_name[name].lines for name in names),
+            }
+        )
+    to_ask = sum(len(read.waiting(b)) for b in read.batches)
+    return {
+        "commit": read.scan.commit,
+        "writer": read.writer,
+        "parts": described,
+        **_counts(read),
+        "to_ask": to_ask,
+        "batches": sum(bool(read.waiting(b)) for b in read.batches),
+        "files": _files(read.scan),
+        "doors": [
+            {"id": door, "file": f.name, "line": line} for f in read.scan.code() for door, line in f.doors
+        ],
+        "doors_note": "a stand-in with few signals",
+        "price": _price(read, to_ask),
+    }
+
+
+def _named(names: list[str]) -> str:
+    """A few names, and how many more there are."""
+    most = RULES["limits"]["names_shown"]
+    more = f" and {len(names) - most} more" if len(names) > most else ""
+    return ", ".join(printable(n) for n in names[:most]) + more
+
+
+def _file_lines(files: dict) -> list[str]:
+    """The five lists as counted and named lines."""
+    total = sum(len(v) for v in files.values())
+    out = [
+        f"files git keeps: {total}",
+        f"  explained (they hold functions to explain): {len(files['explained'])}",
+    ]
+    aside = Counter(row["why"] for row in files["set_aside"])
+    seen: Counter = Counter()
+    for row in files["set_aside"]:
+        seen[row["why"]] += row["functions"]
+    out.append(f"  set aside: {len(files['set_aside'])}")
+    out += [f"    {why}: {aside[why]} files, {seen[why]} functions" for why in sorted(aside)]
+    for title, key in (("no function found", "no_function"), ("language not known", "language_not_known")):
+        out.append(f"  {title}: {len(files[key])}" + (f" ({_named(files[key])})" if files[key] else ""))
+    unread = [f"{row['file']}: {row['why']}" for row in files["unreadable"]]
+    out.append(f"  unreadable: {len(unread)}" + (f" ({_named(unread)})" if unread else ""))
+    return out
+
+
+def _function_line(counts: dict) -> str:
+    """The functions by state in one line."""
+    return (
+        f"functions: {counts['functions']} (explained {counts['explained']}, waiting {counts['waiting']}, "
+        f"not explained {counts['not_explained']})"
+    )
+
+
+def _plan(a: argparse.Namespace) -> int:
+    """Print the plan; nothing is written."""
+    found = _described(_Read(a.repo, a.at, a.writer))
+    if a.json:
+        print(json.dumps(found))
+        return 0
+    out = [f"code-manifest whole: plan for commit {found['commit'][:12]}", f"parts: {len(found['parts'])}"]
+    out += [
+        f"  {p['part']}. {printable(p['label'])}: {len(p['files'])} files, {p['functions']} functions"
+        for p in found["parts"]
+    ]
+    out.append(_function_line(found))
+    out += _file_lines(found["files"])
+    doors = Counter(d["id"] for d in found["doors"])
+    listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
+    out.append(f"doors ({found['doors_note']}): {listed}")
+    out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
+    price = found["price"]
+    if price:
+        out.append(f"cost: about ${price['usd']:.2f}; minutes: about {price['minutes']}")
+        out.append(f"  measured {price['date']} on {price['measured_on']}")
+    else:
+        out.append("cost: unmeasured")
+    print("\n".join(out))
+    return 0
+
+
+def _next(a: argparse.Namespace) -> int:
+    """Print the prompt of a batch and note what it asks."""
+    read = _Read(a.repo, a.at, a.writer)
+    of = len(read.batches)
+    number = a.batch
+    if number is None:
+        number = next((i for i, b in enumerate(read.batches, 1) if read.waiting(b)), None)
+    elif not 1 <= number <= of:
+        raise WholeError(message("no_batch", n=number, of=of))
+    asked = read.waiting(read.batches[number - 1]) if number else []
+    if not asked:
+        print(message("nothing_waiting"), file=sys.stderr)
+        if a.json:
+            print(json.dumps({"batch": None, "of": of}))
+        return 0
+    text = prompt(read.repo, asked, read.scan)
+    records = [
+        {"id": i, "key": x.key, "line": x.function.line, "end": x.function.end, "holes": x.function.holes}
+        for i, x in enumerate(asked, 1)
+    ]
+    read.store.write("asked", str(number), {"functions": records})
+    if a.json:
+        print(json.dumps({"batch": number, "of": of, "functions": len(asked), "prompt": text}))
+    else:
+        print(f"batch {number} of {of}: {len(asked)} functions", file=sys.stderr)
+        print(text, end="")
+    return 0
+
+
+def _answer(path: str) -> str:
+    """The answer's text, read up to the limit; a larger one reads as unreadable."""
+    limit = RULES["limits"]["answer_bytes"]
+    try:
+        if path == "-":
+            data = sys.stdin.buffer.read(limit + 1)
+        else:
+            with Path(path).open("rb") as handle:
+                data = handle.read(limit + 1)
+    except OSError as exc:
+        raise WholeError(message("answer_unread", path=path)) from exc
+    return data.decode("utf-8", "replace") if len(data) <= limit else ""
+
+
+def _take(a: argparse.Namespace) -> int:
+    """Check an answer to an asked batch."""
+    store = Store(_top(a.repo))
+    waiting = store.asked()
+    number = a.batch
+    if number is None and len(waiting) > 1:
+        raise WholeError(message("which_batch", batches=", ".join(map(str, waiting))))
+    number = number if number is not None else next(iter(waiting), 0)
+    asked = store.read("asked", str(number))
+    if not asked:
+        raise WholeError(message("not_asked", n=number))
+    result = take(store, asked, _answer(a.answer))
+    store.drop("asked", str(number))
+    if a.json:
+        print(json.dumps({"batch": number, **result}))
+        return 0
+    print(f"batch {number}: kept {result['kept']} of {len(asked['functions'])}")
+    if result["unreadable"]:
+        print("the answer holds no JSON with a list of functions")
+    for title, key in (("asked once more", "again"), ("not explained", "not_explained")):
+        for row in result[key]:
+            print(f"  {title}: id {row['id']}: {row['why']}")
+    return 0
+
+
+def _state(a: argparse.Namespace) -> int:
+    """Print what is explained, waiting and not explained."""
+    read = _Read(a.repo, a.at, a.writer)
+    counts, files = _counts(read), _files(read.scan)
+    if a.json:
+        print(json.dumps({"commit": read.scan.commit, "writer": read.writer, **counts, "files": files}))
+        return 0
+    out = [f"code-manifest whole: state at commit {read.scan.commit[:12]}", _function_line(counts)]
+    out += [f"  not explained, {printable(why)}: {n}" for why, n in counts["not_explained_why"].items()]
+    print("\n".join(out + _file_lines(files)))
+    return 0
+
+
+_COMMANDS = {"plan": _plan, "next": _next, "take": _take, "state": _state}

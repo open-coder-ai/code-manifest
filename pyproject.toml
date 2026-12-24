@@ -17,7 +17,7 @@ dev = ["pytest", "ruff", "jsonschema", "beautifulsoup4"]
 code-manifest = "code_manifest.cli:main"
 
 [tool.setuptools]
-packages = ["code_manifest"]
+packages = ["code_manifest", "code_manifest.whole"]
 package-dir = {"" = "plugins/code-manifest"}
 
 [tool.setuptools.package-data]

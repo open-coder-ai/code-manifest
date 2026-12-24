@@ -1,0 +1,69 @@
+{
+  "writer": "small",
+  "parts": {"at_most": 12, "never_under": 3, "smallest": 12, "functions_per_smallest": 25, "cap_floor": 40},
+  "batch": {"functions": 40, "lines": 700, "line_chars": 500},
+  "limits": {
+    "files": 200000,
+    "file_bytes": 1048576,
+    "braced_lines": 8000,
+    "braced_line_chars": 1000,
+    "braced_work": 20000000,
+    "unclosed_comments": 200,
+    "unclosed_strings": 16,
+    "answer_bytes": 1048576,
+    "writer_chars": 80,
+    "names_shown": 20
+  },
+  "aside_folders": {
+    "tests": "tests",
+    "test": "tests",
+    "__tests__": "tests",
+    "testdata": "tests",
+    "fixtures": "fixtures",
+    "eval": "measuring",
+    "bench": "measuring",
+    "benchmarks": "measuring",
+    "docs": "docs",
+    "examples": "examples",
+    "paper": "paper"
+  },
+  "aside_files": {
+    "conftest.py": "tests",
+    "*_test.go": "tests",
+    "*.test.js": "tests",
+    "*.test.ts": "tests",
+    "*.test.tsx": "tests",
+    "*.spec.js": "tests",
+    "*.spec.ts": "tests"
+  },
+  "dot_folder": "tool folders",
+  "not_code": ["yaml", "markdown", "dockerfile"],
+  "suffix": {"python": ".py", "shell": ".sh"},
+  "shebangs": [["\\bpython[0-9.]*\\b", "python"], ["\\b(ba|da|z)?sh\\b", "shell"]],
+  "answer": {
+    "min_words": 3,
+    "max_words": 30,
+    "max_chars": 220,
+    "max_asks": 2,
+    "leans": [
+      "^(does|do|is|works?) (just |exactly )?the same\\b",
+      "^(the )?same (as|thing|way)\\b",
+      "^(also|likewise|similarly|ditto|as above|as before|and )\\b",
+      "\\b(as above|see above|the (previous|preceding|last) (one|function|sentence)|the (one|function) (above|before it))\\b"
+    ]
+  },
+  "messages": {
+    "not_git": "code-manifest whole: __REPO__ is not a git repository with a work folder.",
+    "no_commit": "code-manifest whole: __REV__ names no commit here.",
+    "git_failed": "code-manifest whole: git could not __WHAT__.",
+    "too_many": "code-manifest whole: more than __MOST__ files; this is not read.",
+    "tracked_store": "code-manifest whole: git keeps files under .code-manifest/whole, so what stands there is the project's and not this tool's. Nothing was read from it or written.",
+    "link": "code-manifest whole: __PATH__ is a link; nothing is read or written through it.",
+    "writer": "code-manifest whole: the writer name must be plain text of at most __MOST__ characters.",
+    "no_batch": "code-manifest whole: no batch __N__; there are __OF__.",
+    "nothing_waiting": "code-manifest whole: no function waits for a sentence.",
+    "not_asked": "code-manifest whole: no prompt of batch __N__ waits for an answer; run whole next first.",
+    "which_batch": "code-manifest whole: name the batch with --batch (waiting for an answer: __BATCHES__).",
+    "answer_unread": "code-manifest whole: the answer cannot be read: __PATH__"
+  }
+}
