@@ -6,18 +6,19 @@ import argparse
 import json
 import math
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
 from ..doors import HELD
 from ..gitexe import GitMissing
 from ..ids import resolve
-from . import front, page
+from . import front, page, writers
 from .batch import batches, items, prompt, take
 from .keep import Store, check_writer
 from .parts import label, parts
 from .scan import Scan, run_git, scan
-from .settings import PAGE, PRICE, RULES, WholeError, message, printable
+from .settings import CLIENT, PAGE, PRICE, RULES, WholeError, message, printable
 
 _STATES = ("explained", "waiting", "not explained")
 
@@ -33,6 +34,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         "state": "what is explained, waiting and not explained",
         "front": "print the front page's prompt",
         "page": "draw the page of the whole repository",
+        "write": "have helpers write the waiting sentences and the front page",
     }
     for name, said in helps.items():
         p = commands.add_parser(name, help=said)
@@ -47,6 +49,9 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
             p.add_argument("--writer", default=RULES["writer"], help="who writes the sentences")
         if name in ("next", "take"):
             p.add_argument("--batch", type=int, help="the batch, for helpers that work side by side")
+        if name == "write":
+            p.add_argument("--at-once", type=int, default=CLIENT["at_once"], help="helpers side by side")
+            p.add_argument("--max-usd", type=float, help="start no new helper once this much is used")
         if name == "page":
             p.add_argument("--out", help="write the page here instead of .code-manifest/whole")
         p.add_argument("--json", action="store_true")
@@ -403,4 +408,75 @@ def _page(a: argparse.Namespace) -> int:
     return 0
 
 
-_COMMANDS = {"plan": _plan, "next": _next, "take": _take, "state": _state, "front": _front, "page": _page}
+def _write(a: argparse.Namespace) -> int:
+    """Have helpers write the waiting sentences, then the front page."""
+    read = _Read(a.repo, a.at, a.writer)
+    client = writers.find_client(read.repo)
+    if not client:
+        raise writers.no_client()
+    model = CLIENT["models"].get(read.writer, read.writer)
+    at_once = max(1, min(a.at_once, CLIENT["at_once"]))
+    total = sum(len(read.waiting(b)) for b in read.batches)
+    said = {"kept": 0}
+
+    def progress(round_: int, asked: int, result: dict) -> None:
+        said["kept"] += result["kept"]
+        again = f", {len(result['again'])} asked once more" if result["again"] else ""
+        print(
+            f"helper done: kept {result['kept']} of {asked}{again}; {said['kept']} of {total}",
+            file=sys.stderr,
+        )
+
+    print(f"writing {total} sentences, at most {at_once} helpers side by side", file=sys.stderr)
+    spent, failures = writers.write(read, client, model, at_once, a.max_usd, progress)
+    front_said = _write_front(a, client, at_once, spent, failures)
+    now = _counts(_Read(a.repo, a.at, a.writer))
+    out = {**now, "front": front_said, "used": spent.said(), "helpers_failed": failures[:5]}
+    if a.json:
+        print(json.dumps(out))
+    else:
+        print(_function_line(now))
+        print(f"front page: {front_said}")
+        used = out["used"]
+        price = f"${used['usd']:.2f} at list price" if not used["calls_without_price"] else "price unmeasured"
+        print(
+            f"used: {used['calls']} helpers, {price}, {used['tokens_in']:,} tokens in, {used['tokens_out']:,} out"
+        )
+        for why in failures[:3]:
+            print(f"  a helper gave no answer: {printable(why)}")
+    return 1 if now["waiting"] else 0
+
+
+def _write_front(a: argparse.Namespace, client: str, at_once: int, spent, failures: list) -> str:
+    """The front page by one helper on the middle model, asked once more when nothing of it holds."""
+    read = _Read(a.repo, a.at, a.writer)
+    if any(x.state == "waiting" for x in read.items):
+        return "not written: sentences are still waiting"
+    if front.load(read):
+        return "kept from before"
+    if a.max_usd is not None and spent.usd >= a.max_usd:
+        return "not written: the money limit is reached"
+    with tempfile.TemporaryDirectory() as empty:
+        for _ in range(2):
+            try:
+                reply = writers.ask(client, CLIENT["models"]["middle"], front.prompt(read), empty)
+            except writers.HelperFailed as exc:
+                failures.append(str(exc))
+                continue
+            spent.add(reply)
+            result = front.take(read, reply["result"])
+            if result["kept"]:
+                left = len(result["left_out"])
+                return "written" + (f", {left} of its claims left out by the program" if left else "")
+    return "not written"
+
+
+_COMMANDS = {
+    "plan": _plan,
+    "next": _next,
+    "take": _take,
+    "state": _state,
+    "front": _front,
+    "page": _page,
+    "write": _write,
+}

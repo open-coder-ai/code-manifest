@@ -72,6 +72,7 @@
     "nothing_waiting": "code-manifest whole: no function waits for a sentence.",
     "not_asked": "code-manifest whole: no prompt of batch __N__ waits for an answer; run whole next first.",
     "which_batch": "code-manifest whole: name the batch with --batch (waiting for an answer: __BATCHES__).",
+    "no_client": "code-manifest whole: no __PROGRAM__ command to start helpers with. Answer the batches one after the other with whole next and whole take.",
     "answer_unread": "code-manifest whole: the answer cannot be read: __PATH__"
   }
 }
