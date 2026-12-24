@@ -2,6 +2,7 @@
 
 The helper is the client's own command, started in an empty folder with the prompt on its standard input.
 Having no tools, it can write a wrong sentence because of what it read, and can do nothing else.
+The program starts it, not the client's agents: an agent limited to one folder read a file outside it.
 """
 
 from __future__ import annotations

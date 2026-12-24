@@ -16,6 +16,7 @@ from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
 from . import front as fronts
 from .batch import sentence
+from .needs import needed as needed_by
 from .scan import Blobs, decoded, tree
 from .settings import PAGE, PROMPT, RULES, printable
 
@@ -132,11 +133,11 @@ class _Page:
                 rows.append((title, _plural(places, "place")))
             else:
                 unseen.append("programs started" if kind == "starts" else "files written or removed")
-        packages = {name for _, name, _ in self.scan.packages}
-        if packages:
-            rows.append(("Uses " + _plural(len(packages), "package"), "named in its files"))
+        needed = needed_by(self.scan.needs)
+        if needed:
+            rows.append(("It needs " + _plural(len(needed), "package"), self.other_packages(needed)))
         else:
-            unseen.append("packages")
+            unseen.append("packages it needs")
         rights: dict[str, set] = {}
         for file, _, what in self.scan.rights:
             rights.setdefault(what, set()).add(file)
@@ -159,6 +160,9 @@ class _Page:
         notes = [PAGE["held_line"]]
         if unseen:
             notes.append(PAGE["not_seen"].replace("__WHAT__", ", ".join(unseen)))
+        if self.scan.needs_not_read:
+            kinds = ", ".join(sorted({posixpath.basename(f) for f in self.scan.needs_not_read}))
+            notes.append(f"{PAGE['needs_not_read']}: {kinds}.")
         if self.scan.acts_not_read:
             languages = ", ".join(sorted({language for _, language in self.scan.acts_not_read}))
             notes.append(f"{PAGE['acts_not_read']}: {languages}.")
@@ -175,6 +179,11 @@ class _Page:
             if found:
                 return max(found, key=lambda n: (out[n], -n))
         return 0
+
+    def other_packages(self, needed: set) -> str:
+        """How many names stand in the files beside the needed ones."""
+        other = len({name for _, name, _ in self.scan.packages} - needed)
+        return f"{other:,} more named for tools, tests or pinned lists" if other else "named in its manifests"
 
     def diagram(self) -> str:
         """The parts as boxes; an arrow only where one part uses at least half of the others."""
@@ -364,6 +373,15 @@ class _Page:
         }
 
     def packages(self) -> str:
+        """The packages needed, then every place a package is named."""
+        needed = sorted(needed_by(self.scan.needs))
+        first = _sec(
+            f"It needs {_plural(len(needed), 'package')}",
+            _folded([f"<code>{_name(n)}</code>" for n in needed], "Names"),
+        )
+        return (first if needed else "") + self.named_packages()
+
+    def named_packages(self) -> str:
         by: dict[str, list[tuple[str, int]]] = {}
         for file, name, line in self.scan.packages:
             by.setdefault(file, []).append((name, line))
@@ -378,7 +396,7 @@ class _Page:
             )
             for file, found in by.items()
         )
-        return _sec(f"Uses {_plural(total, 'package')}", folds)
+        return _sec(f"Every place a package is named ({_plural(total, 'name')})", folds)
 
     # ---- parts
 

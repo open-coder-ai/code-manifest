@@ -17,6 +17,7 @@ from ..ids import git_command
 from .acts import acts
 from .chain import too_chained
 from .doors import doors, too_long
+from .needs import manifest, needs, read_by_us
 from .settings import RULES, WholeError, message
 from .special import braced_cases, special_cases
 
@@ -85,6 +86,10 @@ class Scan:
     rights: list[tuple[str, int, str]] = field(default_factory=list)
     # (file, package, line) for every package a file names.
     packages: list[tuple[str, str, int]] = field(default_factory=list)
+
+    # By manifest, the packages the program needs; and the manifests of kinds that are not read.
+    needs: dict[str, list[str]] = field(default_factory=dict)
+    needs_not_read: list[str] = field(default_factory=list)
 
     def code(self) -> list[File]:
         """The files that are grouped into parts."""
@@ -344,6 +349,12 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     if data is None or b"\0" in data:
         return
     text = decoded(data)
+    # A tool folder's manifest is the tool's, not the program's.
+    if not why and manifest(name):
+        if read_by_us(name):
+            result.needs[name] = needs(text, name)
+        else:
+            result.needs_not_read.append(name)
     if too_long(text, name):
         result.doors_not_read.append(name)
         return

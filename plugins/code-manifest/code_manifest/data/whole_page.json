@@ -13,6 +13,7 @@
   },
   "act_titles": {"starts": "Where it starts other programs", "writes": "Where it writes or removes files"},
   "acts_not_read": "Not read for programs started and files written",
+  "needs_not_read": "Not read for the packages needed",
   "held_line": "Sending to an address: not looked at yet.",
   "rights": {
     "files open to all": ["One file opens files to everyone", "__N__ files open files to everyone"],

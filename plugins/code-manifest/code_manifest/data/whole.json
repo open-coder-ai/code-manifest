@@ -20,6 +20,10 @@
     "partial_over": 60,
     "partial_share": 0.5
   },
+  "manifests": {
+    "read": ["pyproject.toml", "package.json", "go.mod", "Cargo.toml", "Gemfile", "requirements.txt"],
+    "not_read": ["setup.py", "setup.cfg", "pom.xml", "build.gradle", "build.gradle.kts", "composer.json", "Package.swift"]
+  },
   "aside_folders": {
     "tests": "tests",
     "test": "tests",
@@ -73,6 +77,8 @@
     "not_asked": "code-manifest whole: no prompt of batch __N__ waits for an answer; run whole next first.",
     "which_batch": "code-manifest whole: name the batch with --batch (waiting for an answer: __BATCHES__).",
     "no_models": "code-manifest whole: name the client's two models: --small for the sentences and --middle for the front page (plain names, no spaces).",
+    "no_helpers": "This machine has no `claude` command, so there are no separate helpers: the session would write the sentences itself, one batch after the other, and what that costs is unmeasured.",
+    "helpers_how": "Helpers are started with the `claude` command on this machine, on the account it is signed in to.",
     "no_client": "code-manifest whole: no __PROGRAM__ command to start helpers with. Answer the batches one after the other with whole next and whole take.",
     "answer_unread": "code-manifest whole: the answer cannot be read: __PATH__"
   }

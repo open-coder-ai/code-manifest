@@ -10,7 +10,8 @@ the person to update it, and stop.
 
 1. `code-manifest whole plan REPO` writes nothing. Tell the person in plain words what it says: the parts, the
    functions, what is set aside, what cannot be read, how many helpers, and the price and minutes (or
-   "unmeasured"). Then ask for a yes. Start nothing without it.
+   "unmeasured"). If it says this machine has no `claude` command, tell the person that sentence first, before
+   anything about price. Then ask for a yes. Start nothing without it.
 2. After the yes: `code-manifest whole write REPO --small NAME --middle NAME`, with the short names your
    client takes for its smallest model and for a middle one (pick them yourself; do not ask). It starts one
    fresh helper without tools for each batch,

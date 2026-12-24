@@ -203,6 +203,7 @@ def _price(read: _Read, to_ask: int) -> dict | None:
 
 def _described(read: _Read) -> dict:
     """Everything `plan` says, as data."""
+    helpers = writers.find_client(read.repo) is not None
     by_name = {f.name: f for f in read.scan.code()}
     described = []
     for n, names in enumerate(read.parts, 1):
@@ -225,14 +226,14 @@ def _described(read: _Read) -> dict:
         "coverage": _coverage(read.scan),
         "to_ask": to_ask,
         "at_once": CLIENT["at_once"],
-        "helpers": writers.find_client(read.repo) is not None,
+        "helpers": helpers,
         "batches": sum(bool(read.waiting(b)) for b in read.batches),
         "files": _files(read.scan),
         "doors": [{"id": door, "file": name, "line": line} for name, door, line in read.scan.doors],
         "doors_more": read.scan.doors_more,
         "doors_held": sorted(HELD),
         "doors_not_read": read.scan.doors_not_read,
-        "price": _price(read, to_ask),
+        "price": _price(read, to_ask) if helpers else None,
     }
 
 
@@ -272,11 +273,11 @@ def _function_line(counts: dict) -> str:
 
 
 def _helper_lines(found: dict) -> list[str]:
-    """Who would write the sentences, and how many side by side."""
+    """Who would write the sentences, said before any price."""
     if not found["helpers"]:
-        return ["helpers: none found on this machine; this session answers the batches one after the other"]
+        return [message("no_helpers")]
     batch = f"helpers: one for each batch, at most {found['at_once']} side by side, on the {found['writer']} model"
-    return [batch + "; then one for the front page on the middle model"]
+    return [batch + "; then one for the front page on the middle model", message("helpers_how")]
 
 
 def _plan(a: argparse.Namespace) -> int:
