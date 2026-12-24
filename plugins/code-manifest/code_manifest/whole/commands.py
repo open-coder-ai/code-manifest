@@ -184,8 +184,11 @@ def _price(read: _Read, to_ask: int) -> dict | None:
     if not measured or not languages <= set(measured["languages"]):
         return None
     seconds = to_ask * measured["helper_seconds_per_function"] / measured["at_once"]
+    # The front page is written again when any sentence changes.
+    front_page = PRICE["front"] if to_ask else {"usd": 0, "seconds": 0}
+    seconds += front_page["seconds"]
     return {
-        "usd": round(to_ask * measured["usd_per_function"], 2),
+        "usd": round(to_ask * measured["usd_per_function"] + front_page["usd"], 2),
         "minutes": math.ceil(seconds / 60),
         "date": PRICE["date"],
         "measured_on": PRICE["measured_on"],
@@ -215,6 +218,8 @@ def _described(read: _Read) -> dict:
         "function_list": _function_list(read),
         "coverage": _coverage(read.scan),
         "to_ask": to_ask,
+        "at_once": CLIENT["at_once"],
+        "helpers": writers.find_client(read.repo) is not None,
         "batches": sum(bool(read.waiting(b)) for b in read.batches),
         "files": _files(read.scan),
         "doors": [{"id": door, "file": name, "line": line} for name, door, line in read.scan.doors],
@@ -260,6 +265,16 @@ def _function_line(counts: dict) -> str:
     )
 
 
+def _helper_lines(found: dict) -> list[str]:
+    """Who would write the sentences, and how many side by side."""
+    if not found["helpers"]:
+        return ["helpers: none found on this machine; this session answers the batches one after the other"]
+    return [
+        f"helpers: one for each batch, at most {found['at_once']} side by side, on the {found['writer']} model; "
+        "then one for the front page on the middle model"
+    ]
+
+
 def _plan(a: argparse.Namespace) -> int:
     """Print the plan; nothing is written."""
     found = _described(_Read(a.repo, a.at, a.writer))
@@ -282,6 +297,7 @@ def _plan(a: argparse.Namespace) -> int:
     if unread := found["doors_not_read"]:
         out.append(f"doors not read, too long: {len(unread)} ({_named(unread)})")
     out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
+    out += _helper_lines(found)
     price = found["price"]
     if price:
         out.append(f"cost: about ${price['usd']:.2f}; minutes: about {price['minutes']}")
