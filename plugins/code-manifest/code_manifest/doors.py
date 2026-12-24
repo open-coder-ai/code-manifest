@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -427,6 +428,10 @@ def _true(node: ast.expr) -> bool:
 
 def python_hits(text: str) -> list[Hit] | None:
     """What the syntax tree of a Python file holds; None when it cannot be read as one."""
+    # Before 3.11 a very long chain of operators ends the whole program inside ast.parse: it is not asked.
+    chained = sum(map(text.count, ".+-*/%|&^~<>([")) + text.count("not ")
+    if sys.version_info < (3, 11) and chained > _LIMITS["old_python_chain"]:
+        return None
     try:
         return _Python(ast.parse(text)).hits()
     except (SyntaxError, ValueError, RecursionError, MemoryError):

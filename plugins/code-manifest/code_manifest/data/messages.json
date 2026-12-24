@@ -21,7 +21,7 @@
   "doors_some": "What it opens or closes: __NEW__ new, __GONE__ gone. See the report.",
   "doors_empty": "The program saw nothing of this kind; it does not look for everything.",
   "doors_more": "__COUNT__ more are not listed.",
-  "doors_lines_only": "Did not parse as Python, so read by their lines only: __FILES__.",
+  "doors_lines_only": "Read by their lines only, as they could not be read as Python here: __FILES__.",
   "doors_too_large": "Too large to be read for this box: __FILES__.",
   "doors_skipped": "Files not looked at: __COUNT__. See Not explained.",
   "warn_uncovered": "No rule names the __CHANGE__ function __NAME__ (__FILE__).",
