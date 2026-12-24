@@ -188,7 +188,7 @@ def test_the_checker_is_told_a_command_of_this_program(repo, capsys):
     path, base, head = repo
     saved(path, base, head)
     capsys.readouterr()
-    assert cli.main(["check", "--repo", str(path)]) == 0
+    assert cli.main(["check", "--repo", str(path), "--print"]) == 0
     said = capsys.readouterr().out
     assert f'`code-manifest diff "{path.resolve()}" "{base}..{head}"`' in said
     assert "git -C" not in said

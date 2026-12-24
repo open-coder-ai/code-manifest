@@ -33,8 +33,12 @@
       "starts": ["\\bnew\\s+ProcessBuilder\\b", "\\bgetRuntime\\s*\\(\\s*\\)\\s*\\.\\s*exec\\s*\\("],
       "writes": [
         "\\bFiles\\.(?:write\\w*|delete\\w*|move|copy|newOutputStream|newBufferedWriter|createFile|createTempFile)\\s*\\(",
-        "\\bnew\\s+(?:FileWriter|FileOutputStream|RandomAccessFile|PrintWriter)\\s*\\("
-      ]
+        "\\bnew\\s+(?:FileWriter|FileOutputStream|RandomAccessFile|PrintWriter)\\s*\\(",
+        "\\bnew\\s+File\\s*\\((?:[^();]|\\([^();]*\\))*\\)\\s*\\.\\s*delete(?:OnExit)?\\s*\\(",
+        "(?:\\btoFile|\\bgetParentFile|\\bgetAbsoluteFile|\\bgetCanonicalFile)\\s*\\(\\s*\\)\\s*\\.\\s*delete(?:OnExit)?\\s*\\(",
+        "\\bdeleteOnExit\\s*\\(\\s*\\)"
+      ],
+      "typed_writes": {"type": "File", "calls": "delete|deleteOnExit"}
     },
     "go": {
       "needs": {},

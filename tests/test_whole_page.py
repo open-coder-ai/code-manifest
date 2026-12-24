@@ -248,8 +248,7 @@ def test_the_box_names_what_was_seen_and_puts_the_rest_in_one_line(tmp_path, run
     page = page_of(run, repo)
     assert "It starts other programs" in page and "files written or removed" in page
     assert (
-        "anything sent to an address" in page
-        and "Not read for programs started and files written: rust" in page
+        "any use of the network" in page and "Not read for programs started and files written: rust" in page
     )
 
 

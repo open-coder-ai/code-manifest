@@ -11,5 +11,5 @@ Start a fresh, write-capable agent:
 - OpenCode: use the `code-manifest-explainer` subagent and wait for its report.
 - Antigravity: start `code-manifest-explainer` with `invoke_subagent` and wait for its report.
 
-The general-purpose type, when the named one fails to start: Cursor `generalPurpose`, OpenCode `general`,
+The general-purpose type, only when the named one is not installed: Cursor `generalPurpose`, OpenCode `general`,
 Antigravity `self`.

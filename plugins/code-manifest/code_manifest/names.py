@@ -12,6 +12,7 @@ _AMBIGUOUS = re.compile(r"<(?=[0-9a-f]{2}>)")
 _BAD_BYTE = re.compile("[\udc80-\udcff]")
 # A longer name is not handed to git as an argument: Windows takes 32767 characters for a whole command.
 LONGEST_ARGUMENT = 4000
+_WINDOWS = os.name == "nt"
 
 
 def decode(raw: bytes) -> str:
@@ -42,9 +43,10 @@ def argument(name: str) -> str | bytes | None:
     raw = name.encode("utf-8", "surrogateescape")
     if len(raw) > LONGEST_ARGUMENT:
         return None
-    if os.name != "nt":
+    if not _WINDOWS:
         return raw
-    return None if _BAD_BYTE.search(name) else name
+    # git on Windows takes a "\" in an argument for a "/", and would look for another file.
+    return None if _BAD_BYTE.search(name) or "\\" in name else name
 
 
 def hidden(char: str) -> bool:
