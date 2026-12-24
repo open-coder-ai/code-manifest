@@ -19,6 +19,9 @@ _LIMITS = _DATA["limits"]
 _SIGNALS = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["signals"]]
 _HIDDEN = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["hidden"]]
 _LOCAL = re.compile(_DATA["local_address"])
+_ADDRESS = re.compile(_DATA["address"])
+_HOME = re.compile(next(s["home"] for s in _DATA["python"] if "home" in s))
+_LOOPBACK = re.compile(r"^(?:localhost$|127\.|::1$)")
 _INSTALL = re.compile(_DATA["installs"]["pattern"])
 _UNUSUAL = re.compile(_DATA["package_keys"]["unusual"])
 _PATHS = {s["name"]: re.compile(s["pattern"]) for s in _DATA["python"] if "pattern" in s}
@@ -285,6 +288,7 @@ class _Python:
                 self._environ(node.slice, node, out)
             elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
                 self._joined(node, out)
+        self._addresses(out)
         piped = {h.line for h in out if h.door == "download-run"}
         return [h for h in out if not (h.door == "net-out" and h.line in piped)]
 
@@ -293,14 +297,30 @@ class _Python:
         if _PATHS["a key from the environment"].search(name):
             out.append(Hit("keys-read", ("a key from the environment", name), node.lineno))
 
-    def _joined(self, node: ast.expr, out: list[Hit]) -> None:
-        parts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    def _addresses(self, out: list[Hit]) -> None:
+        """The outside hosts a file that can talk to a network names, however the call gets them."""
+        modules = _DATA["network_modules"]
+        if not any(name == m or name.startswith(m + ".") for name in self.names.values() for m in modules):
+            return
+        for node in self.nodes:
+            text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+            if " " not in text and (found := _ADDRESS.match(text)) and not _LOCAL.search(text):
+                out.append(Hit("net-out", ("an address", found[0]), node.lineno))
+
+    def _joined(self, node: ast.expr, out: list[Hit], reads: bool = False) -> None:
+        """A key file that is opened, or a path to one from a home folder; any other mention is silent."""
         # ast.walk goes by depth: the parts are put back in the order they are written.
-        ordered = sorted(
+        written = sorted(
             (n for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)),
             key=lambda n: (n.lineno, n.col_offset),
         )
-        text = "/".join(n.value.strip("/") for n in ordered) if parts else ""
+        text = "/".join(n.value.strip("/") for n in written)
+        home = any(
+            isinstance(n, ast.Call) and self.dotted(n.func).endswith((".home", ".expanduser"))
+            for n in ast.walk(node)
+        )
+        if not (reads or home or _HOME.search(text)):
+            return
         if found := _PATHS["a key file"].search("/" + text + "/" * text.endswith((".ssh", ".gnupg"))):
             out.append(Hit("keys-read", ("a key file", found[0]), node.lineno))
 
@@ -335,7 +355,8 @@ class _Python:
             key = None
             if kind == "call" and known:
                 texts = [a.value for a in node.args[:2] if isinstance(a, ast.Constant)]
-                if not (door == "net-out" and any(isinstance(t, str) and _LOCAL.search(t) for t in texts)):
+                local = door == "net-out" and any(isinstance(t, str) and _LOCAL.search(t) for t in texts)
+                if not (local or (door == "outside-in" and _loopback(node))):
                     key = (rule["name"], name.rsplit(".", 1)[-1], ast.dump(first) if first else "")
             elif kind == "eval" and known and first is not None and not fixed:
                 key = (rule["name"], name)
@@ -363,7 +384,7 @@ class _Python:
                     ):
                         out.append(Hit(door, (rule["name"], name, k.arg), k.value.lineno))
             elif kind == "paths" and known:
-                self._joined(node, out)
+                self._joined(node, out, name in rule["reads"])
             elif kind == "mode" and (known or (name.endswith(".chmod") and "chmod" in name)):
                 numbers = [a.value for a in node.args if isinstance(a, ast.Constant) and type(a.value) is int]
                 if numbers and numbers[-1] & 0o022:
@@ -388,6 +409,16 @@ class _Python:
                 words.append("$X")
         for hit in line_hits(" ".join(words).replace("\n", " "), "command"):
             out.append(Hit(hit.door, hit.key, node.lineno))
+
+
+def _loopback(node: ast.Call) -> bool:
+    """True when a server is given this computer's own address."""
+    given = [*node.args[:2], *(k.value for k in node.keywords if k.arg == "host")]
+    return any(
+        isinstance(n, ast.Constant) and isinstance(n.value, str) and _LOOPBACK.match(n.value)
+        for part in given
+        for n in ast.walk(part)
+    )
 
 
 def _true(node: ast.expr) -> bool:

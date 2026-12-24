@@ -1422,10 +1422,8 @@ def start_view(report: dict, repo: dict, *, gold: str, doors: str, coverage: str
     """Start here: what to look at, what is not explained, notes and the text and table sections."""
     note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
     left_out = report.get("flow") is None and report.get("flow_omitted") is True
-    body = "".join(
+    rest = "".join(
         (
-            gold,
-            doors,
             coverage,
             note,
             fill("flow_omitted.html") if left_out else "",
@@ -1433,13 +1431,13 @@ def start_view(report: dict, repo: dict, *, gold: str, doors: str, coverage: str
             "".join(panel_html(p, repo) for p in report.get("rail") or []),
         )
     )
-    if not body and others:
-        body = fill(
+    if not (gold or rest) and others:
+        rest = fill(
             "note.html",
             text="Choose an entry from the list, or use Next to go through them in order.",
         )
     heading = fill("view_title.html", **{"class": "sr", "n": "1", "text": "Start here"})
-    return View("start", "Start here", "start", heading + body)
+    return View("start", "Start here", "start", heading + gold + doors + rest)
 
 
 def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:

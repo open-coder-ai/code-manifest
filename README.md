@@ -66,6 +66,7 @@ This prints the commit IDs, Python functions, changed regions in other text file
 
 ```text
 2 entries explained
+What it opens or closes: nothing the program looks for was seen.
 code-manifest-report.html written
 ```
 

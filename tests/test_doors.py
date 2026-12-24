@@ -200,3 +200,36 @@ def test_the_box_never_grades():
     for text in texts:
         for word in ("safe ", "vulnerable", "malicious"):
             assert word not in text.lower(), text
+
+
+@pytest.mark.parametrize(
+    ("file", "before", "after"),
+    [
+        ("a.go", 'http.ListenAndServe(":8080", mux)\n', 'http.ListenAndServe(":8080", wrap(mux))\n'),
+        ("a.js", "fetch(url)\n", 'fetch(url, { cache: "no-store" })\n'),
+        ("a.py", "x = 1\n", 'import os\nx = os.path.join(account, ".git-credentials")\n'),
+        ("a.py", "x = 1\n", 'import http.server\nhttp.server.HTTPServer(("127.0.0.1", 80), H)\n'),
+        ("skills/a/SKILL.md", "Say this.\n", "Say this.\n"),
+    ],
+    ids=["a wrapped handler", "another option", "a path only named", "this computer only", "nothing"],
+)
+def test_what_is_silent(tmp_path, file, before, after):
+    assert moves(tmp_path, {file: before, "b.txt": "1\n"}, {file: after, "b.txt": "2\n"}) == []
+
+
+def test_a_command_named_in_an_instruction_file_adds_no_package(tmp_path):
+    before, after = "Say this.\n", "Say this.\nUpdate it: pip install stand-in-helper\n"
+    assert moves(tmp_path, {"SKILL.md": before}, {"SKILL.md": after}) == [["agent-rules", "new"]]
+
+
+def test_a_path_from_a_home_folder_is_a_key_read(tmp_path):
+    after = 'from pathlib import Path\nx = Path.home() / ".aws" / "credentials"\n'
+    assert moves(tmp_path, {"a.py": "x = 1\n"}, {"a.py": after}) == [["keys-read", "new"]]
+
+
+def test_the_box_leaves_the_start_view_as_it_was():
+    report = {**minimal(), "sections": [], "rail": [], "note": None}
+    without = soup_of(render(report)).select_one(".view.start")
+    boxed = soup_of(render({**report, "doors": {"found": []}})).select_one(".view.start")
+    boxed.select_one("#doors").decompose()
+    assert boxed.get_text(" ", strip=True) == without.get_text(" ", strip=True)
