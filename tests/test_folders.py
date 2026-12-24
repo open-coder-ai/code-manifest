@@ -51,7 +51,7 @@ def case(tmp_path, monkeypatch):
 
 
 def launch(work, *args):
-    return cli.main(["launch", "--repo", str(work), *[str(a) for a in args]])
+    return cli.main(["launch", "--repo", str(work), "--print", *[str(a) for a in args]])
 
 
 def compare(work, v1, v2, *args):

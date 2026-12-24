@@ -44,6 +44,14 @@ def record(*keys: str) -> Ours:
 report = record("schema_version", "kind")
 
 
+def order(data: bytes) -> bool:
+    """The instructions this program wrote for a helper."""
+    # The checker's first line is about its reply; who it is comes right after.
+    return (
+        data.startswith(b"Explain this change. Repository: ") or b"You check one saved report " in data[:200]
+    )
+
+
 def any_content(_: bytes) -> bool:
     """For a file whose owner the caller has established itself; it says how where it passes this."""
     return True

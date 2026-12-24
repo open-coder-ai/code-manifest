@@ -395,7 +395,7 @@ def test_save_reads_a_draft_only_from_the_run_folder(repo, tmp_path_factory):
 
 def launch(path, range_):
     """Run the launch command and return its exit code."""
-    return cli.main(["launch", "--repo", str(path), "--range", range_])
+    return cli.main(["launch", "--repo", str(path), "--range", range_, "--print"])
 
 
 def test_launch_refuses_bad_inputs_and_prints_only_the_two_inputs(repo, tmp_path_factory, capsys):

@@ -61,14 +61,21 @@ The `references/` files named below lie in this skill's folder, beside this file
    there is not the Claude Code one.
    - Claude Code: Agent tool, `subagent_type` `code-manifest:explainer`.
 
-   If the named subagent fails to start, start the host's fresh general-purpose subagent with the same
+   `launch` prints two lines that send the explainer to its instructions in the run folder. Only for a helper
+   that cannot read a file, use `launch --print`, which prints the instructions themselves.
+   Add nothing to those two lines, and name nothing of the change in the call's name or description.
+   Only when the named subagent is not installed, start the host's fresh general-purpose subagent with the same
    `launch` output as its only prompt. A subagent in the background has only started when the call
    returns: wait for its report.
 
-   If the host has no fresh subagent with write and shell access, print the entire prompt and ask the person
+   If a hook or a permission rule refuses the call, or a step the helper takes: stop. Tell the person the
+   hook's own words and that nothing was sent another way; they can ask whoever keeps the rule to allow this
+   plugin's helpers by name. Reword nothing, split nothing, and use no other helper or tool for the same thing.
+
+   If the host has no fresh subagent with write and shell access, print `launch`'s output as it is and ask the person
    to paste it into a new session in `REPO`. Ask them to return with the result before continuing.
    If there is no new
-   `REPO/.code-manifest/run/report.json` after the explainer returns, it failed, whatever it says: read no
+   `REPO/.code-manifest/run/report.json` after the explainer returns and nothing was refused, it failed, whatever it says: read no
    other report. Run `launch --again` and start one new explainer with that output; if that also saves
    nothing, tell the person what it said.
 4. Once `code-manifest save` has written the new report, read `summary` from
