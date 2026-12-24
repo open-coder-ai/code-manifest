@@ -7,6 +7,8 @@
     "files that describe the package": ["package.json", "pyproject.toml", "Cargo.toml", "go.mod", "pom.xml", "plugin.json"]
   },
   "door_words": {
+    "net-out": "sends something to an address",
+    "keys-read": "reads keys or passwords",
     "access-wider": "asks for wide rights",
     "runs-at-install": "runs at install or start",
     "download-run": "downloads and runs",

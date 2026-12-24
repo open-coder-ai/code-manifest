@@ -302,7 +302,7 @@ def _plan(a: argparse.Namespace) -> int:
     if unread := found["doors_not_read"]:
         out.append(f"doors not read, too long: {len(unread)} ({_named(unread)})")
     out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
-    out += _helper_lines(found)
+    out += [message("sent"), *_helper_lines(found)]
     price = found["price"]
     if price:
         out.append(f"cost: about ${price['usd']:.2f}; minutes: about {price['minutes']}")
@@ -376,7 +376,7 @@ def _take(a: argparse.Namespace) -> int:
     asked = store.read("asked", str(number))
     if not asked:
         raise WholeError(message("not_asked", n=number))
-    result = take(store, asked, _answer(a.answer))
+    result = take(store, asked, _answer(a.answer), session=True)
     store.drop("asked", str(number))
     if a.json:
         print(json.dumps({"batch": number, **result}))

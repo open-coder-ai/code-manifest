@@ -94,7 +94,7 @@ How to ask: `/code-manifest:check-report` in Claude Code and Devin, `/skill:code
 
 ## The whole repository
 
-Run the skill with no range and it asks: the change on this branch, or the whole repository? For the whole repository it first says how much there is and what it will roughly cost, and waits for your yes. You get one page: what the program is for, two or three ways through it, what it touches, its parts, and every function in one sentence with its line. It is a **trial**: a model writes the sentences and they can be wrong, and how often is not yet measured.
+Run the skill with no range and it asks: the change on this branch, or the whole repository? For the whole repository it first says how much there is and what it will roughly cost, and waits for your yes. You get one page: what the program is for, two or three ways through it, what it touches, its parts, and every function in one sentence with its line. A model writes the sentences and they can be wrong: of 60 drawn by lot from two of our Python projects, checked by hand on 2026-12-24, 58 were right and 2 were wrong. Other languages are not measured. The code of the functions is sent to the model your client uses.
 
 <img src="docs/assets/whole-project.png" width="100%" alt="The page of a whole repository, on a desktop and on a phone: a heading that says what the program is for, the contents on the left, a box that lists what the program touches, and the first sentences of the front page.">
 

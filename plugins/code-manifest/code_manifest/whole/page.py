@@ -15,7 +15,7 @@ from .. import flow as flows
 from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
 from . import front as fronts
-from .batch import sentence
+from .batch import by_session, sentence
 from .needs import needed as needed_by
 from .scan import Blobs, decoded, tree
 from .settings import PAGE, PROMPT, RULES, printable
@@ -47,8 +47,8 @@ def _p(text: str, cls: str = "say") -> str:
     return fill("whole_p.html", text=text, **{"class": cls})
 
 
-def _fold(name: str, meta: str, body: str) -> str:
-    return fill("whole_fold.html", name=name, meta=meta, body=body)
+def _fold(name: str, meta: str, body: str, shown: bool = False) -> str:
+    return fill("whole_fold_open.html" if shown else "whole_fold.html", name=name, meta=meta, body=body)
 
 
 def _list(items: list[str], cls: str = "plain") -> str:
@@ -106,6 +106,17 @@ class _Page:
     def part_link(self, n: int) -> str:
         return fill("link.html", href=f"#p{n}", text=_name(self.part_name(n)))
 
+    def measured(self) -> str:
+        """The measured share, only for the prompt, writer and language it was measured on."""
+        found = PAGE["measured"]
+        same = found["prompt_version"] == PROMPT["version"] and found["writer"] == self.read.writer
+        if not same or by_session(self.read):
+            return PAGE["not_measured"]
+        explained = Counter(self.files[x.function.file].language for x in self.read.items if self.kept[id(x)])
+        if 2 * explained[found["language"]] <= sum(explained.values()):
+            return PAGE["not_measured_language"]
+        return f"{found['text']} ({found['date']}, prompt version {found['prompt_version']})"
+
     # ---- the front page
 
     def claims(self, key: str) -> str:
@@ -157,7 +168,7 @@ class _Page:
         items = "".join(
             fill("whole_gold_item.html", title=esc(title), meta=esc(meta)) for title, meta in rows
         )
-        notes = [PAGE["held_line"]]
+        notes = []
         if unseen:
             notes.append(PAGE["not_seen"].replace("__WHAT__", ", ".join(unseen)))
         if self.scan.needs_not_read:
@@ -434,9 +445,15 @@ class _Page:
         body = fill("whole_title.html", text=_name(self.part_name(n)))
         body += _p(_e(said["does"])) if said else ""
         body += fill("facts.html", items="".join(fill("fact.html", label=k, text=v) for k, v in facts))
+        every = len(items) <= PAGE["open_up_to"]
         folds = "".join(
-            _fold(_name(file), _plural(len(found), "function"), _list(list(map(self.function, found)), "fns"))
-            for file, found in by.items()
+            _fold(
+                _name(file),
+                _plural(len(found), "function"),
+                _list(list(map(self.function, found)), "fns"),
+                every or i == 0,
+            )
+            for i, (file, found) in enumerate(by.items())
         )
         return body + _sec(
             f"Every function ({len(items):,})", folds or _p("No function was found in these files.")
@@ -526,21 +543,14 @@ def _views(page: _Page) -> list[tuple[str, str, str, str]]:
 
 
 def _foot(page: _Page, today: str) -> str:
-    measured = PAGE["measured"]
-    if measured:
-        share = (
-            f"Measured {measured['date']} on {measured['on']}: of {measured['of']} sentences drawn by lot, "
-            f"{measured['false']} were false in the usual case."
-        )
-    else:
-        share = "How often they are wrong is not yet measured."
     made = (
         f"Code read at commit {page.scan.commit[:10]}. Made {today} by code-manifest {__version__}, "
         f"prompt version {PROMPT['version']}, writer: {page.read.writer} model."
     )
     lines = [
-        "Trial. The sentences are written by a model and can be wrong: check the line each one cites.",
-        share,
+        "The sentences are written by a model and can be wrong: check the line each one cites.",
+        page.measured(),
+        PAGE["trust"],
         made,
         "No judgement on quality or safety.",
     ]
@@ -597,7 +607,7 @@ def render(read, today: str | None = None) -> str:
         meta_description="",
         css=css,
         aria_label="The whole project explained",
-        word="whole project · trial",
+        word="whole project",
         header_link="",
         hero=hero,
         panel=fill("panel_nav.html", label="Contents", here=here, items="".join(nav)),

@@ -66,6 +66,11 @@ def sentence(store: Store, item: Item) -> tuple[str, int] | None:
     return text, own[offset]
 
 
+def by_session(read) -> bool:
+    """True when any kept sentence was written by a session and not by a helper."""
+    return any((read.store.read("kept", x.key) or {}).get("by") == "session" for x in read.items)
+
+
 def batches(every: list[Item]) -> list[list[Item]]:
     """All functions that fit a batch, cut the same way whatever is kept; one per kept name."""
     out: list[list[Item]] = []
@@ -205,7 +210,7 @@ def _checked(entries: list, record: dict) -> tuple[str, str, int]:
     return "", text.strip(), max(i for i, n in enumerate(own) if n <= line)
 
 
-def take(store: Store, asked: dict, answer: str) -> dict:
+def take(store: Store, asked: dict, answer: str, session: bool = False) -> dict:
     """Keep the good sentences of an answer; count one failed ask for each other asked function."""
     entries = _entries(answer)
     by_id: dict[int, list] = {}
@@ -218,7 +223,9 @@ def take(store: Store, asked: dict, answer: str) -> dict:
     for record in asked["functions"]:
         why, text, offset = _checked(by_id.get(record["id"], []), record)
         if not why:
-            store.write("kept", record["key"], {"text": text, "offset": offset})
+            kept = {"text": text, "offset": offset}
+            # What the session wrote itself is not what was measured.
+            store.write("kept", record["key"], kept | ({"by": "session"} if session else {}))
             store.drop("tries", record["key"])
             result["kept"] += 1
             continue

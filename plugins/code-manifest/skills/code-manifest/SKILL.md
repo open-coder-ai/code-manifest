@@ -1,6 +1,6 @@
 ---
 name: code-manifest
-description: Explain what a change does, in plain English, per changed function and text-file region, with citations; or a whole repository, every function in one sentence. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, when asked what a diff does, or what a repository does.
+description: Explain what a change does, in plain English, per changed function and text-file region, with citations; or a whole repository. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
 ---
 
 # /code-manifest

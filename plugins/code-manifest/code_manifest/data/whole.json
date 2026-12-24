@@ -79,6 +79,7 @@
     "no_models": "code-manifest whole: name the client's two models: --small for the sentences and --middle for the front page (plain names, no spaces).",
     "no_helpers": "This machine has no `claude` command, so there are no separate helpers: the session would write the sentences itself, one batch after the other, and what that costs is unmeasured.",
     "helpers_how": "Helpers are started with the `claude` command on this machine, on the account it is signed in to.",
+    "sent": "The code of these functions is sent to the model your client uses.",
     "no_client": "code-manifest whole: no __PROGRAM__ command to start helpers with. Answer the batches one after the other with whole next and whole take.",
     "answer_unread": "code-manifest whole: the answer cannot be read: __PATH__"
   }

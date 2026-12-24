@@ -131,7 +131,11 @@ def test_the_page_keeps_only_claims_and_steps_the_program_can_find(tmp_path, run
     assert "It invents." not in page and "There is one part." not in page
     assert "asks for a number" in page and "calls what it does not" not in page
     assert "1 step left out" in page and "The only part" in page
-    assert "Trial." in page and "not yet measured" in page
+    assert (
+        "58 were right and 2 were wrong" in page
+        and "for an exact number" in page
+        and "trial" not in page.lower()
+    )
 
 
 def test_a_helper_that_gives_no_answer_counts_against_no_function(tmp_path, run, helpers):
@@ -243,7 +247,10 @@ def test_the_box_names_what_was_seen_and_puts_the_rest_in_one_line(tmp_path, run
     write(run, repo)
     page = page_of(run, repo)
     assert "It starts other programs" in page and "files written or removed" in page
-    assert "not looked at yet" in page and "Not read for programs started and files written: rust" in page
+    assert (
+        "anything sent to an address" in page
+        and "Not read for programs started and files written: rust" in page
+    )
 
 
 def test_only_the_packages_the_program_needs_are_counted(tmp_path, run, helpers):
@@ -285,3 +292,26 @@ def test_without_the_client_the_plan_says_so_before_any_price_and_the_pages_stil
     assert code == 0 and out.index("no `claude` command") < out.index("cost: unmeasured")
     assert told(run, "state", repo)["waiting"] == 3
     assert "no sentence was written yet" in page_of(run, repo)
+
+
+def test_the_measured_share_holds_only_for_what_was_measured(tmp_path, run, helpers, monkeypatch):
+    other = commit(tmp_path / "js", {"a.js": "function f(a) {\n  return a;\n}\n"})
+    helpers()
+    write(run, other)
+    assert "not measured for this language yet" in page_of(run, other)
+    repo = commit(tmp_path / "repo", CODE)
+    found = told(run, "next", repo)
+    listed = re.findall(r"^(\d+) \| .* \| .* \| (\d+)-\d+$", found["prompt"], re.MULTILINE)
+    answer = tmp_path / "answer.json"
+    entries = [{"id": int(i), "line": int(n), "text": "Gives back a number."} for i, n in listed]
+    answer.write_text(json.dumps({"functions": entries}), encoding="utf-8")
+    told(run, "take", repo, answer)
+    assert "not yet measured" in page_of(run, repo)
+
+
+def test_a_part_shows_its_sentences_and_the_plan_says_where_code_goes(tmp_path, run, helpers):
+    repo = commit(tmp_path / "repo", CODE | {"more.py": functions("g", 2)})
+    helpers()
+    assert run("plan", repo)[1].count("is sent to the model your client uses") == 1
+    write(run, repo)
+    assert page_of(run, repo).count('<details class="fold" open>') >= 2
