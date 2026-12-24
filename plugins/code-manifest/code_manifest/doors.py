@@ -534,12 +534,16 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
                 seen[side].append((hit, file, near))
     found = []
     counts = [Counter((h.door, h.key) for h, _, _ in side) for side in seen]
+    by_file = [Counter((h.door, h.key, file) for h, file, _ in side) for side in seen]
     for side, move, commit in ((1, "new", head), (0, "gone", base)):
+        # All files together say how many are new; only a file that itself gained one may be cited for it.
         more = counts[side] - counts[1 - side]
+        own = by_file[side] - by_file[1 - side]
         # The changed lines are asked first, so the citation is the line the change wrote or took.
         for hit, file, _ in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
-            if more[hit.door, hit.key] > 0:
+            if more[hit.door, hit.key] > 0 and own[hit.door, hit.key, file] > 0:
                 more[hit.door, hit.key] -= 1
+                own[hit.door, hit.key, file] -= 1
                 told = (bool(hit.about), said(hit, file))
                 found.append((hit.door, move, file, hit.line, commit, told))
     order = list(SENTENCES)

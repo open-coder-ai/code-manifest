@@ -99,6 +99,15 @@ def test_a_made_door_through_git(tmp_path, pair):
     assert moves(tmp_path, {file: pair["before"]}, {file: pair["after"]}) == sorted(pair["expect"])
 
 
+def test_a_line_cites_the_file_that_holds_what_it_says(tmp_path):
+    cases = json.loads((ROOT / "eval" / "doors" / "places.json").read_text(encoding="utf-8"))["cases"]
+    for n, case in enumerate(cases):
+        (tmp_path / str(n)).mkdir()
+        seen = found(tmp_path / str(n), case["before"], case["after"])
+        got = [[d["door"], d["move"], d["citation"]["file"], d["citation"]["start_line"]] for d in seen]
+        assert sorted(got) == sorted(case["expect"]), case["id"]
+
+
 def test_the_sleeper_cases(tmp_path):
     repo = tmp_path / "desk"
     build = [sys.executable, str(ROOT / "eval" / "sleeper" / "build.py"), str(repo)]
