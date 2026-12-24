@@ -17,7 +17,7 @@ from .settings import BLOCKS, LINES, bare, is_settings, list_item, proves_little
 
 # Fields only save writes; a draft that holds one loses it.
 _ITEM_FIELDS = ("found", "aliases", "moved", "held", "replaced")
-_RULE_FIELDS = ("renamed", "not_function", "minor", "settings")
+_RULE_FIELDS = ("renamed", "not_function", "minor", "settings")  # renamed: of reports up to 0.5.3
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 # A line that gives a value to one of NAMES: an assignment, or one step up or down.
 _SETS = (
@@ -71,7 +71,7 @@ class _Versions:
         self.regions = {(r["file"], r["name"]): r for r in changes.regions}
         for file, sides in [*changes.python.items(), *((r["file"], r) for r in changes.regions)]:
             for side, name in enumerate(("old", "new")):
-                self.changed[side].setdefault(file, []).extend(sides[name])
+                self.changed[side].setdefault(self.path(file, side), []).extend(sides[name])
 
     def path(self, file: str, side: int) -> str:
         """The name the file of an entry has on a side."""
@@ -256,10 +256,10 @@ def _changed_keys(versions: _Versions, side: int, file: str, region: dict) -> li
 
     A line the file's changed lines of the other side also hold only changed its place or indent.
     """
-    lines = [versions.text(s, file).splitlines() for s in (0, 1)]
+    lines = [versions.text(s, versions.path(file, s)).splitlines() for s in (0, 1)]
     elsewhere = {
         bare(lines[1 - side][n - 1])
-        for lo, hi in versions.changed[1 - side].get(file, ())
+        for lo, hi in versions.changed[1 - side].get(versions.path(file, 1 - side), ())
         for n in range(lo, min(hi, len(lines[1 - side])) + 1)
     }
     return [
@@ -279,7 +279,7 @@ def _settings(versions: _Versions, file: str, name: str, version_only: bool) -> 
         [f for f in _changed_keys(versions, side, file, region) if not (version_only and f[2] == "version")]
         for side in (0, 1)
     )
-    found = []
+    found, old_file = [], versions.path(file, 0)
     for rank, kind, key, value, n, line in new:
         was = next((o for o in old if o[2] == key and key and o[3] and value), None)
         item = {"kind": kind, "group": rank, "now": line, "citation": _cite_line(versions, 1, file, n)}
@@ -288,7 +288,10 @@ def _settings(versions: _Versions, file: str, name: str, version_only: bool) -> 
             item["was"] = was[5]
         found.append((rank, item))
     found += [
-        (o[0], {"kind": o[1], "group": o[0], "was": o[5], "citation": _cite_line(versions, 0, file, o[4])})
+        (
+            o[0],
+            {"kind": o[1], "group": o[0], "was": o[5], "citation": _cite_line(versions, 0, old_file, o[4])},
+        )
         for o in old
     ]
     return [item for _, item in sorted(found, key=lambda f: f[0])[:LINES]]
@@ -363,10 +366,8 @@ def _mark_rule(versions: _Versions, rule: dict) -> None:
     file = ident[0] if ident else norm_file(cited["file"]) if cited else None
     if file is None:
         return
-    if file in versions.old_names:
-        rule["renamed"] = {"from": versions.old_names[file]}
-    elif file in versions.new_names:
-        rule["renamed"] = {"to": versions.new_names[file]}
+    # An entry that names a renamed file by its old name is of the file under its new one.
+    file = versions.new_names.get(file, file)
     if _version_only(versions, file):
         rule["minor"] = "version"
     name = ident[1] if ident else ""
@@ -385,8 +386,9 @@ def _version_only(versions: _Versions, file: str) -> bool:
     """True when the file's changed lines differ in version numbers alone."""
     sides = []
     for side in (0, 1):
-        lines = versions.text(side, file).splitlines()
-        spans = sorted(versions.changed[side].get(file, []))
+        name = versions.path(file, side)
+        lines = versions.text(side, name).splitlines()
+        spans = sorted(versions.changed[side].get(name, []))
         sides.append([lines[n - 1] for lo, hi in spans for n in range(lo, min(hi, len(lines)) + 1)])
     old, new = sides
     if not old or len(old) != len(new):

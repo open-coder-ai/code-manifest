@@ -48,7 +48,11 @@
     {"doors": ["agent-rules"], "title": "It tells AI agents what to do", "unseen": "instructions for AI agents"},
     {"doors": ["hidden-text"], "title": "It holds characters a person cannot see", "unseen": ""}
   ],
-  "not_seen": "Not seen: __WHAT__. The scan does not look for everything.",
+  "not_seen": "Not seen in the files scanned: __WHAT__. The scan does not look for everything.",
+  "unscanned": "Not scanned: __WHAT__.",
+  "unscanned_aside": {"one": "1 file set aside as tests, documentation and the like", "many": "__N__ files set aside as tests, documentation and the like"},
+  "unscanned_other": {"one": "1 file that is binary, too large, a link or a submodule", "many": "__N__ files that are binary, too large, links or submodules"},
+  "unscanned_kinds": "Of these, only characters that cannot be seen were looked for: __KINDS__.",
   "door_titles": {
     "net-out": "Uses the network",
     "keys-read": "Reads a place where keys or passwords are kept",

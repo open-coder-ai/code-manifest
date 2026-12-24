@@ -274,18 +274,15 @@ def test_a_renamed_file_says_so(tmp_path, capsys):
     git(tmp_path, "commit", "-qm", "rename")
     base, head = head, git(tmp_path, "rev-parse", "HEAD")
     regions = json.loads(floor("changed", tmp_path, base, head, capsys).out)["regions"]
-    assert {(r["file"], r.get("renamed_from"), r.get("renamed_to")) for r in regions} == {
-        ("new.Dockerfile", "old.Dockerfile", None),
-        ("old.Dockerfile", None, "new.Dockerfile"),
-    }
-    rules = [
-        rule("FROM b (new.Dockerfile)", status="new", status_label="Added"),
-        rule("FROM a (old.Dockerfile)", status="missing", status_label="Removed"),
+    # The file is listed once, under its new name; its one edited line is the only change.
+    assert [(r["file"], r["renamed_from"], r["name"], r["change"]) for r in regions] == [
+        ("new.Dockerfile", "old.Dockerfile", "FROM b", "added")
     ]
-    report = saved(tmp_path, draft(*rules), base, head)
-    tags = [t.get_text() for t in page_of(report).select("section.entry .tg")]
-    assert sorted(tags) == ["Renamed from old.Dockerfile", "Renamed to new.Dockerfile"]
-    assert report["counts"] == [{"label": "Renamed", "value": 2}]
+    report = saved(tmp_path, draft(rule("FROM b (new.Dockerfile)", status="new")), base, head)
+    page = page_of(report)
+    assert [t.get_text() for t in page.select("section.entry .tg")] == ["New"]
+    assert report["counts"] == [{"label": "Added", "value": 1}]
+    assert page.get_text().count("old.Dockerfile → new.Dockerfile") == 1
     assert "removed" not in front(report).lower()
 
 
@@ -440,7 +437,7 @@ def test_the_package_takes_the_plugins_number():
 
     number = json.loads((PLUGIN / "kimi.plugin.json").read_text(encoding="utf-8"))["version"]
     assert f'\nversion = "{number}"\n' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert number == "0.5.3"
+    assert number == "0.5.4"
 
 
 # 7, from the last three runs. A place where the change only inserts, and a run whose program is not written

@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from fnmatch import fnmatchcase
-from itertools import accumulate, groupby
+from itertools import accumulate, chain, groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -53,8 +53,14 @@ class Changes:
     line_endings_only: list[str] = field(default_factory=list)
     # The new name of each renamed file, to its old one.
     renamed: dict[str, str] = field(default_factory=dict)
+    # The new names of the renamed files whose content differs from the old one's.
+    edited: set[str] = field(default_factory=set)
     # Files whose definitions are not read, each with the reason.
     unread: list[dict] = field(default_factory=list)
+
+    def path(self, file: str, side: int) -> str:
+        """The name a file listed here has at base (side 0) or head (side 1)."""
+        return self.renamed.get(file, file) if side == 0 else file
 
     def not_explained(self) -> list[dict]:
         """The page's rows: the files left out, and those whose functions are not listed.
@@ -85,7 +91,8 @@ def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
 
     Near counts from the place too where the change only inserts or only removes, so that side has no line.
     """
-    if citation["file"] != region["file"] and norm_file(citation["file"]) != region["file"]:
+    file = region.get("renamed_from", region["file"]) if side == "old" else region["file"]
+    if citation["file"] != file and norm_file(citation["file"]) != file:
         return False
     lo = citation["start_line"]
     hi = citation.get("end_line", lo)
@@ -152,24 +159,44 @@ def _mode_change(old: tuple[str, str], new: tuple[str, str]) -> str | None:
     return "mode_runnable" if new_mode == "100755" else "mode_not_runnable"
 
 
-def _select(
-    repo: str, diff: tuple[str, ...], result: Changes
-) -> tuple[dict[str, str], list[tuple[str, str]]]:
-    """The files to diff, and every changed file in the order of a whole diff, each with its status.
-
-    The raw records give blob ids, then numstat gives binary flags in the same path order.
-    """
-    stats = git_names(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--")
-    if stats is None:
-        raise InspectionError("git diff could not list changed files.")
+def _records(stats: str) -> tuple[list[tuple], deque]:
+    """git's raw records as (old name, new name, old id, new id, status, old mode, new mode), and the rest."""
     records = deque(stats.split("\0")[:-1])
-    blobs = {}
-    objects = set()
+    found = []
     while records and records[0].startswith(":"):
         old_mode, new_mode, old, new, status = records.popleft()[1:].split()
-        file = records.popleft()
-        blobs[file] = old, new, status, old_mode, new_mode
-        if file == ".gitattributes" or file.endswith("/.gitattributes"):
+        name = records.popleft()
+        now = records.popleft() if status.startswith("R") else name
+        found.append((name, now, old, new, status[0], old_mode, new_mode))
+    return found, records
+
+
+def _take(files: dict, pairs: dict, file: str, status: str, old: str, new: str) -> None:
+    """Put one changed file among those to diff: a renamed one by its two contents, where they differ."""
+    if status != "R":
+        files[file] = status
+    elif old != new:
+        pairs[file] = old, new
+
+
+def _select(
+    repo: str, diff: tuple[str, ...], result: Changes
+) -> tuple[dict[str, str], list[tuple[str, str]], dict[str, tuple[str, str]]]:
+    """The files to diff, every changed file in the order of a whole diff, each with its status, and by new
+    name the two blob ids of each renamed file that is to be diffed.
+
+    The raw records give blob ids, then numstat gives binary flags in the same order. A file git takes to
+    be renamed is one record: it is diffed with itself under its old name.
+    """
+    stats = git_names(repo, *diff, "-M", "--raw", "--no-abbrev", "--numstat", "-z", "--")
+    if stats is None:
+        raise InspectionError("git diff could not list changed files.")
+    found, records = _records(stats)
+    blobs = {}
+    objects = set()
+    for name, file, old, new, status, old_mode, new_mode in found:
+        blobs[file] = name, old, new, status, old_mode, new_mode
+        if any(n == ".gitattributes" or n.endswith("/.gitattributes") for n in (name, file)):
             result.attributes_changed = True
         if not file.endswith(".py"):
             for mode, oid in ((old_mode, old), (new_mode, new)):
@@ -177,11 +204,19 @@ def _select(
                 if mode not in ("000000", "160000"):
                     objects.add(oid)
     sizes = _sizes(repo, objects)
-    files, listed = {}, []
-    for row in records:
-        added, _, file = row.split("\t", 2)
-        old, new, status, old_mode, new_mode = blobs[file]
+    files, listed, pairs = {}, [], {}
+    while records:
+        added, _, file = records.popleft().split("\t", 2)
+        if not file:  # a rename: the two names follow
+            records.popleft()
+            file = records.popleft()
+        name, old, new, status, old_mode, new_mode = blobs[file]
+        renamed = status == "R"
         listed.append((file, status))
+        if renamed:
+            result.renamed[shown(file)] = shown(name)
+            if old != new:
+                result.edited.add(shown(file))
 
         def skip(reason: str, name: str = shown(file), **kind: str) -> None:
             result.skipped.append({"file": name, "reason": reason, **kind})
@@ -193,14 +228,18 @@ def _select(
         if mode := _mode_change((old_mode, old), (new_mode, new)):
             skip(say(mode), kind="mode")
             if old == new:
-                files[file] = status  # nothing but the mode: the patch still shows it
+                _take(files, pairs, file, status, old, new)  # nothing but the mode: the patch shows it
                 continue
         if added == "-":
-            if not (mode and old == new):
+            if old != new:
                 skip(_binary_skip_reason(repo, old, new))
             continue
+        if renamed and old == new:
+            continue
+        if "120000" == new_mode and old_mode == "000000":
+            skip(say("new_link"), kind="mode")
         if file.endswith(".py"):
-            files[file] = status
+            _take(files, pairs, file, status, old, new)
             continue
         pattern = next(
             (p for p in _SKIP["patterns"] if fnmatchcase(file, p) or fnmatchcase(file, "*/" + p)), None
@@ -210,8 +249,17 @@ def _select(
         elif max(sizes.get(old, 0), sizes.get(new, 0)) > _SKIP["max_bytes"]:
             skip(f"over {_SKIP['max_bytes']} bytes")
         else:
-            files[file] = status
-    return files, listed
+            _take(files, pairs, file, status, old, new)
+    if result.renamed:
+        plain = git_names(repo, *diff, "--name-status", "-z", "--")
+        if plain is None:
+            raise InspectionError("git diff could not list changed files.")
+        parts = deque(plain.split("\0")[:-1])
+        listed = []
+        while parts:
+            status = parts.popleft()
+            listed.append((parts.popleft(), status[0]))
+    return files, listed, pairs
 
 
 def _batches(files: dict[str, str], filtered: bool) -> Iterator[tuple[list[str], list[str | bytes]]]:
@@ -274,22 +322,22 @@ def _patches(
         yield patch if len(parts) == len(batch) else "".join("diff --git " + s for _, s in parts), parts
 
 
-def renamed_files(repo: str, sides: tuple[str, ...]) -> dict[str, str]:
-    """By new name, the old name of each file git takes to be renamed."""
-    found = git_names(
-        repo, "diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", *sides, "--"
-    )
-    if found is None:
-        raise InspectionError("git diff could not list renamed files.")
-    parts = deque(found.split("\0")[:-1])
-    out = {}
-    while parts:
-        status, name = parts.popleft(), shown(parts.popleft())
-        if status.startswith(("R", "C")):
-            new = shown(parts.popleft())
-            if status.startswith("R"):
-                out[new] = name
-    return out
+def _renamed_patches(
+    repo: str, diff: tuple[str, ...], context: str, pairs: dict[str, tuple[str, str]], renamed: dict[str, str]
+) -> Iterator[tuple[str, list[tuple[str, str]]]]:
+    """The patch of each renamed file against what it held under its old name, as _patches gives them."""
+    # The two blobs are compared, so the sides of the diff are left out of the command.
+    plain = diff[: diff.index("--no-ext-diff")] + ("--no-ext-diff", "--no-textconv")
+    for file, (old, new) in pairs.items():
+        patch = git(repo, *plain, context, old, new, "--")
+        if patch is None:
+            raise InspectionError(f"git diff returned no patch for {printable(shown(file))}.")
+        was, now = renamed[shown(file)], shown(file)
+        at = patch.find("\n@@ ")
+        hunks = patch[at + 1 :] if at >= 0 else ""
+        section = f"a/{was} b/{now}\nrename from {was}\nrename to {now}\n"
+        section += f"--- a/{was}\n+++ b/{now}\n{hunks}"
+        yield "diff --git " + section, [(file, section)]
 
 
 def _spans(patch: str, side: int) -> list[tuple[int, int] | None]:
@@ -412,9 +460,7 @@ def lines_name(sides: dict) -> str:
     return f"line {lo}" if lo == hi else f"lines {lo} to {hi}"
 
 
-def _collect(
-    result: Changes, file: str, patch: str, read: Callable[[int, str], str], old_names: dict[str, str]
-) -> None:
+def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], str]) -> None:
     """Group the hunks of one file by the definition that names them, else by where they are."""
     language = next((d for p, d in _DRIVERS.items() if fnmatchcase(file, p)), None)
     every = zip(_spans(patch, 0), _spans(patch, 1), _places(patch, 0), _places(patch, 1), strict=True)
@@ -422,7 +468,8 @@ def _collect(
     hunks = [h[:2] for h in found_hunks]
     if hunks and (why := next((w for side in (0, 1) if (w := unread(read(side, file), file))), None)):
         result.unread.append({"file": file, "reason": why})
-    if file.endswith(".py"):
+    was = result.path(file, 0)
+    if file.endswith(".py") and was.endswith(".py"):
         ranges = result.python.setdefault(file, {"old": [], "new": []})
         for hunk in hunks:
             for side, span in zip(("old", "new"), hunk, strict=True):
@@ -431,13 +478,8 @@ def _collect(
         return
     if not hunks:
         return
-    found = tuple(definitions(read(side, file), file) for side in (0, 1))
-    # A renamed file's names are those it had, and has, under either of its two names.
-    other = result.renamed.get(file, file), old_names.get(file, file)
-    names = [
-        {d.name for d in (found[side] if path == file else definitions(read(side, path), path))}
-        for side, path in enumerate(other)
-    ]
+    found = tuple(definitions(read(side, file), result.path(file, side)) for side in (0, 1))
+    names = [{d.name for d in side} for side in found]
     sides_found = _Side(found[0]), _Side(found[1])
     groups: dict = {}
     loose: list[tuple] = []
@@ -492,30 +534,26 @@ def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -
             "--no-textconv",
             *sides,
         )
-        files, listed = _select(repo, diff, result)
-        result.renamed = renamed_files(repo, sides) if not show_diff else {}
-        old_names = {old: new for new, old in result.renamed.items()}
+        files, listed, pairs = _select(repo, diff, result)
 
         def read(side: int, file: str) -> str:
-            return read_source(repo, (base, head)[side], file) or ""
+            return read_source(repo, (base, head)[side], result.path(file, side)) or ""
 
-        for patch, parts in _patches(repo, diff, "-U5" if show_diff else "-U0", files, listed):
+        context = "-U5" if show_diff else "-U0"
+        plain = _patches(repo, diff, context, files, listed)
+        for patch, parts in chain(plain, _renamed_patches(repo, diff, context, pairs, result.renamed)):
             if show_diff:
                 result.patch += patch
                 continue
             for file, section in parts:
-                _collect(result, shown(file), section, read, old_names)
+                _collect(result, shown(file), section, read)
     if isinstance(repo, Store):
         record = info(repo)
         result.skipped += left_out_rows(record)
         result.line_endings_only = record["line_endings_only"]
-    old_names = {old: new for new, old in result.renamed.items()}
     for region in result.regions:
-        file = region["file"]
-        if old := result.renamed.get(file):
+        if old := result.renamed.get(region["file"]):
             region["renamed_from"] = old
-        elif new := old_names.get(file):
-            region["renamed_to"] = new
     result.regions.sort(
         key=lambda r: (r["file"], min(lines[0][0] for lines in (r["old"], r["new"]) if lines))
     )

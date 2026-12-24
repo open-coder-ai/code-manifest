@@ -53,7 +53,7 @@ def soup_of(html: str) -> BeautifulSoup:
 
 def test_version():
     """Version."""
-    assert __version__ == "0.5.3"
+    assert __version__ == "0.5.4"
 
 
 def masked(page: str) -> str:

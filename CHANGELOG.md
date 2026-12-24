@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.4
+
+**What a change is counted from**
+
+- `main..feature` is counted from where `feature` left `main`, so what `main` got since is not shown as the branch's
+  work. The page says from which commit it counts. With no common commit it says so and compares the two.
+- The page says when files held changes that were not committed, and why when it explains nothing.
+
+**Renamed files**
+
+- A renamed file is listed once. Lines that stand unchanged in it are not "New" or "Gone", a function changed in it
+  is "Changed", and no entry is asked for a file whose content is the same.
+
+**What was not read**
+
+- `Jenkinsfile`, and scripts without an ending that start with `#!`, are now searched for what they open or close.
+- For other kinds of file, such as `.tf`, `.sql` and notebooks, the page names the kind and says that only
+  characters that cannot be seen were looked for. It does not say "not seen" about a file it did not search.
+- `await fetch(u)` and `fetch(u).then(...)` in JavaScript and TypeScript count as a use of the network.
+- A new link is said to be a link.
+- `whole` in a folder that is no git repository says how to make it one.
+
 ## 0.5.3
 
 **The page of a whole repository**

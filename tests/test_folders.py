@@ -534,7 +534,8 @@ def test_the_git_path_gives_the_same_bytes_as_before(tmp_path):
             assert data.count(added) == 1
             data = data.replace(added, b"")
             opened = (
-                b'\n "doors": {\n  "found": [],\n  "more": 0,\n  "lines_only": [],\n  "too_large": []\n },'
+                b'\n "doors": {\n  "found": [],\n  "more": 0,\n  "lines_only": [],\n  "too_large": [],'
+                b'\n  "unscanned": [\n   ".txt"\n  ]\n },'
             )
             assert data.count(opened) == 1  # what the change opens or closes is newer too: here nothing
             data = data.replace(opened, b"")

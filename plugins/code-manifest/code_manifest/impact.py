@@ -26,10 +26,13 @@ def changed_functions(repo: str, range_: str, changes: Changes | None = None) ->
     if parts is None:
         return []
     base, head = parts
+    changes = changes or inspect_range(repo, base, head)
     found: dict[tuple[str, str], dict] = {}
-    for file, sides in (changes or inspect_range(repo, base, head)).python.items():
-        for rev, ranges, side in ((base, sides["old"], "base"), (head, sides["new"], "head")):
-            for fn in parse_functions(read_source(repo, rev, file) or "", file):
+    for file, sides in changes.python.items():
+        for at, (rev, ranges, side) in enumerate(
+            ((base, sides["old"], "base"), (head, sides["new"], "head"))
+        ):
+            for fn in parse_functions(read_source(repo, rev, changes.path(file, at)) or "", file):
                 if any(lo <= fn["end"] and hi >= fn["line"] for lo, hi in ranges):
                     found.setdefault((file, fn["name"]), {"name": fn["name"], "file": file})[side] = fn[
                         "line"
@@ -37,6 +40,8 @@ def changed_functions(repo: str, range_: str, changes: Changes | None = None) ->
     out = []
     for item in found.values():
         change = "changed" if "base" in item and "head" in item else "added" if "head" in item else "removed"
+        if old := changes.renamed.get(item["file"]):
+            item["renamed_from"] = old
         out.append({**item, "change": change})
     return sorted(out, key=lambda i: (i["file"], i["name"]))
 
@@ -87,7 +92,8 @@ def uncovered(report: dict, changed: list[dict], regions: list[dict] | None = No
             side = "old" if before else "new"
             citations.setdefault(norm_file(cite["file"]), []).append((cite, side))
     for region in regions:
-        if any(overlaps(region, c, side) for c, side in citations.get(region["file"], [])):
+        names = {region["file"], region.get("renamed_from", region["file"])}
+        if any(overlaps(region, c, side) for name in names for c, side in citations.get(name, [])):
             continue
         lines = ", ".join(
             f"{label} {lo}-{hi}"
@@ -113,9 +119,10 @@ def unparsed_warnings(repo: str, range_: str, changes: Changes | None = None) ->
         return []
     base, head = parts
     out = []
-    for file in sorted((changes or inspect_range(repo, base, head)).python):
-        for rev, side in ((base, "base"), (head, "head")):
-            text = read_source(repo, rev, file)
+    changes = changes or inspect_range(repo, base, head)
+    for file in sorted(changes.python):
+        for at, (rev, side) in enumerate(((base, "base"), (head, "head"))):
+            text = read_source(repo, rev, changes.path(file, at))
             if text is None:
                 continue  # the file is absent at this commit
             try:

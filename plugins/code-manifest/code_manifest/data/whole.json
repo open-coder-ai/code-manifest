@@ -65,7 +65,7 @@
     ]
   },
   "messages": {
-    "not_git": "code-manifest whole: __REPO__ is not a git repository with a work folder.",
+    "not_git": "code-manifest whole: __REPO__ is not a git repository with a work folder. To read it, make it one: run `git init` there, commit the files to be read, then ask again.",
     "no_commit": "code-manifest whole: __REV__ names no commit here.",
     "git_failed": "code-manifest whole: git could not __WHAT__.",
     "too_many": "code-manifest whole: more than __MOST__ files; this is not read.",

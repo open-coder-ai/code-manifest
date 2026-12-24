@@ -156,7 +156,6 @@ class _Found:
         for rule in report.get("rules") or []:
             for _, c, _, before in rule_citations(rule):
                 self.cited.setdefault((norm_file(c["file"]), 0 if before else 1), []).append(c)
-        self.new_names = {old: new for new, old in changes.renamed.items()}
 
     def covered(self, file: str, side: int, lo: int, hi: int) -> bool:
         return any(
@@ -172,7 +171,10 @@ class _Found:
         """Changed functions no entry names, and changed lines outside every function no entry cites."""
         functions, lines = [], []
         for file, sides in sorted(self.changes.python.items()):
-            texts = [read_source(self.repo, c, file) or "" for c in self.commits]
+            texts = [
+                read_source(self.repo, c, self.changes.path(file, at)) or ""
+                for at, c in enumerate(self.commits)
+            ]
             found = [_functions(t) for t in texts]
             spans = [_changed(sides[s]) for s in ("old", "new")]
             functions += self._unnamed_functions(file, found, spans)
@@ -186,14 +188,13 @@ class _Found:
             there = [name in found[0], name in found[1]]
             if (file, name) in self.named:
                 continue
-            if not there[1] and (self.new_names.get(file), name) in self.named:
-                continue
             dumps = [sorted(d for _, _, d in found[s].get(name, [])) for s in (0, 1)]
             if dumps[0] == dumps[1]:
                 continue
             side = 1 if there[1] else 0
             change = "changed" if all(there) else "added" if there[1] else "removed"
-            at = [self.cite(file, side, lo, hi, name) for lo, hi, _ in found[side][name]]
+            where = self.changes.path(file, side)
+            at = [self.cite(where, side, lo, hi, name) for lo, hi, _ in found[side][name]]
             out.append({"file": file, "name": name, "change": change, "at": at, "dump": dumps[side]})
         return out
 
@@ -220,7 +221,7 @@ class _Found:
                     for n in sorted(spans[side] - inside)
                     if n <= len(rows[side])
                     and (_code(rows[side][n - 1]) if new is None else n in new)
-                    and not self.covered(file, side, n, n)
+                    and not self.covered(self.changes.path(file, side), side, n, n)
                 ]
             )
         listed = [set(out[0]), set(out[1])]
@@ -241,13 +242,16 @@ class _Found:
                 moved[side][text] -= 1
                 continue
             kept.setdefault((file, side), []).append(n)
-        rows = {(f, s): (read_source(self.repo, self.commits[s], f) or "").split("\n") for f, s in kept}
+        where = {(f, s): self.changes.path(f, s) for f, s in kept}
+        rows = {k: (read_source(self.repo, self.commits[k[1]], where[k]) or "").split("\n") for k in kept}
         return [
             {
                 "file": file,
                 "name": "",
                 "change": "added" if side else "removed",
-                "at": [self.cite(file, side, lo, hi) for lo, hi in _runs(numbers, rows[file, side])],
+                "at": [
+                    self.cite(where[file, side], side, lo, hi) for lo, hi in _runs(numbers, rows[file, side])
+                ],
             }
             for (file, side), numbers in sorted(kept.items())
         ]
@@ -259,7 +263,8 @@ class _Found:
         def block(region: dict, side: int) -> str:
             key = region["file"], side
             if key not in texts:
-                texts[key] = (read_source(self.repo, self.commits[side], region["file"]) or "").split("\n")
+                name = self.changes.path(region["file"], side)
+                texts[key] = (read_source(self.repo, self.commits[side], name) or "").split("\n")
             rows = [texts[key][n - 1] for lo, hi in region[("old", "new")[side]] for n in range(lo, hi + 1)]
             return textwrap.dedent("\n".join(rows)).strip("\n")
 
@@ -269,7 +274,7 @@ class _Found:
             if any(
                 overlaps(region, c, ("old", "new")[side])
                 for side in (0, 1)
-                for c in self.cited.get((file, side), [])
+                for c in self.cited.get((self.changes.path(file, side), side), [])
             ):
                 continue
             blocks = [block(region, side) for side in (0, 1)]
@@ -282,7 +287,10 @@ class _Found:
                     "file": file,
                     "name": "" if name.startswith(("line ", "lines ")) else name,
                     "change": region["change"],
-                    "at": [self.cite(file, side, lo, hi) for lo, hi in region[("old", "new")[side]]],
+                    "at": [
+                        self.cite(self.changes.path(file, side), side, lo, hi)
+                        for lo, hi in region[("old", "new")[side]]
+                    ],
                     "dump": [blocks[side]],
                 }
             )

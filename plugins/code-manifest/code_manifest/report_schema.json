@@ -55,6 +55,33 @@
       "additionalProperties": false
      }
     },
+    "counted": {
+     "type": "string",
+     "description": "Set by save: from which commit the change is counted, when that is not the base named."
+    },
+    "renamed": {
+     "type": "array",
+     "description": "Set by save: the renamed files.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "from": {"type": "string"},
+       "to": {"type": "string"},
+       "changed": {"type": "boolean"}
+      },
+      "required": ["from", "to", "changed"],
+      "additionalProperties": false
+     }
+    },
+    "uncommitted": {
+     "type": "integer",
+     "description": "Set by save: files with uncommitted changes when the report was saved."
+    },
+    "uncommitted_said": {"type": "string"},
+    "none_explained": {
+     "type": "string",
+     "description": "Set by save when there is no entry: why."
+    },
     "version": {
      "type": "string",
      "description": "Set by save: the version of Code manifest that saved the report."

@@ -159,7 +159,8 @@ def check_report(
                     if regions is None:
                         regions = inspect_range(repo, base, head).regions
                     for region in regions:
-                        regions_by_file[region["file"]].append(region)
+                        for name in {region["file"], region.get("renamed_from", region["file"])}:
+                            regions_by_file[name].append(region)
                 side = "old" if before else "new"
                 if not any(
                     overlaps(region, c, side, _CONTEXT_LINES) for region in regions_by_file.get(file, ())
@@ -284,8 +285,8 @@ def _changed_lines(changes: Changes) -> dict[str, dict[str, list[tuple[int, int]
     found: dict = defaultdict(lambda: {"old": [], "new": []})
     hunks = [*changes.python.items(), *((r["file"], r) for r in changes.regions)]
     for file, sides in hunks:
-        for side in ("old", "new"):
-            found[norm_file(file)][side] += sides[side]
+        for at, side in enumerate(("old", "new")):
+            found[norm_file(changes.path(file, at))][side] += sides[side]
     return found
 
 
@@ -317,9 +318,10 @@ def step_codes(flow: dict, repo: str, loose: bool = True) -> tuple[list, list]:
     return tuple([_step_code(step, repo, loose) for step in flow[side]] for side in ("before", "after"))
 
 
-def _still_held(step: dict, code: tuple[str, ...], repo: str, head: str) -> bool:
+def _still_held(step: dict, code: tuple[str, ...], repo: str, head: str, new_names: dict) -> bool:
     """True when the new file's function of the step's caller, or else the file, holds the step's code."""
     file = norm_file(step["citation"]["file"])
+    file = new_names.get(file, file)
     text = read_source(repo, head, file)
     if text is None or not code:
         return False
@@ -329,11 +331,14 @@ def _still_held(step: dict, code: tuple[str, ...], repo: str, head: str) -> bool
     return bool(places(lines, list(code)))
 
 
-def flow_marks(flow: dict, repo: str, head: str) -> tuple[list[str], list[str]]:
-    """The marks of both sides, the cited code read."""
+def flow_marks(
+    flow: dict, repo: str, head: str, renamed: dict[str, str] | None = None
+) -> tuple[list[str], list[str]]:
+    """The marks of both sides, the cited code read. renamed gives a renamed file's old name by its new."""
+    new_names = {old: new for new, old in (renamed or {}).items()}
     cited = step_codes(flow, repo)
     stays = frozenset(
-        i for i, step in enumerate(flow["before"]) if _still_held(step, cited[0][i], repo, head)
+        i for i, step in enumerate(flow["before"]) if _still_held(step, cited[0][i], repo, head, new_names)
     )
     return marks(flow["before"], flow["after"], cited, stays, step_codes(flow, repo, loose=False))
 
@@ -347,7 +352,9 @@ def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Change
     """
     lines = _changed_lines(changes)
     skipped = {norm_file(item["file"]) for item in changes.skipped}
-    old, new = flow_marks(flow, repo, head)
+    old, new = flow_marks(flow, repo, head, changes.renamed)
+    new_names = {was: now for now, was in changes.renamed.items()}
+    old_names = changes.renamed
     found: dict[str, list[int]] = {}
     for side, side_marks, hunk_side, want, other in (
         ("before", old, "old", base, head),
@@ -361,7 +368,8 @@ def unchanged_steps(flow: dict, repo: str, base: str, head: str, changes: Change
             lo, hi = int(c["start_line"]), int(c.get("end_line", c["start_line"]))
             if any(start <= hi and end >= lo for start, end in lines.get(file, {}).get(hunk_side, ())):
                 continue
-            text = read_source(repo, other, file)
+            names = new_names if side == "before" else old_names
+            text = read_source(repo, other, names.get(file, file))
             caller = step["from"]
             if text is None or (
                 caller not in _FLOW["outside_lanes"] and not _has_function(text, file, caller)
@@ -583,7 +591,9 @@ def flow_notes(
     """
     notes = {}
     unchanged = unchanged_steps(flow, repo, base, head, changes) if changes else {}
-    settled = dict(zip(("before", "after"), flow_marks(flow, repo, head), strict=True))
+    settled = dict(
+        zip(("before", "after"), flow_marks(flow, repo, head, changes and changes.renamed), strict=True)
+    )
     for side, want in (("before", base), ("after", head)):
         steps = flow[side]
         names = dict.fromkeys(name for step in steps for name in (step["from"], step["to"]))

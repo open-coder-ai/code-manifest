@@ -12,6 +12,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from ..defs import defines, definitions, language_of
+from ..doors import kind_name, kind_of
 from ..folders import shown
 from ..ids import git_command
 from ..pyparse import parse, too_chained
@@ -74,6 +75,11 @@ class Scan:
     doors: list[tuple[str, str, int]] = field(default_factory=list)
     doors_more: int = 0
     doors_not_read: list[str] = field(default_factory=list)
+    # The files not searched for what they touch: set aside as tests, docs and the like; binary, too large,
+    # a link or a submodule; and the kinds that no rule reads.
+    unscanned_aside: int = 0
+    unscanned_other: int = 0
+    unscanned_kinds: set[str] = field(default_factory=set)
     # (file, "starts" or "writes", line), and the (file, language) pairs not read for that.
     acts: list[tuple[str, str, int]] = field(default_factory=list)
     acts_not_read: list[tuple[str, str]] = field(default_factory=list)
@@ -274,6 +280,8 @@ def scan(repo: str, commit: str) -> Scan:
             _sort(result, blobs, mode, oid, size, raw)
             if mode.startswith("100") and size <= LIMITS["file_bytes"]:
                 _doors(result, blobs, oid, shown(raw))
+            else:
+                result.unscanned_other += 1
     return result
 
 
@@ -281,11 +289,15 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     """Add the doors of one file, unless it is set aside as tests, docs or the like."""
     why = aside_reason(name)
     if why and why not in RULES["doors_also_read"]:
+        result.unscanned_aside += 1
         return
     data = blobs.read(oid)
     if data is None or b"\0" in data:
+        result.unscanned_other += 1
         return
     text = decoded(data)
+    if not (kind_of(name, text) or name.endswith("setup.cfg")):
+        result.unscanned_kinds.add(kind_name(name))
     # A tool folder's manifest is the tool's, not the program's.
     if not why and manifest(name):
         if read_by_us(name):
