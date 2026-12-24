@@ -1,0 +1,155 @@
+{
+ "note": "The 30 pull requests merged last in the public repositories, listed before the first run.",
+ "pulls": [
+  {
+   "merged_at": "2026-12-23T23:56:53Z",
+   "pull": 143,
+   "repo": "session-verdict"
+  },
+  {
+   "merged_at": "2026-12-23T23:45:45Z",
+   "pull": 420,
+   "repo": "chock-catalog"
+  },
+  {
+   "merged_at": "2026-12-23T23:20:31Z",
+   "pull": 279,
+   "repo": "agentseam"
+  },
+  {
+   "merged_at": "2026-12-23T23:13:48Z",
+   "pull": 415,
+   "repo": "chock-catalog"
+  },
+  {
+   "merged_at": "2026-12-23T22:55:38Z",
+   "pull": 142,
+   "repo": "session-verdict"
+  },
+  {
+   "merged_at": "2026-12-23T22:43:19Z",
+   "pull": 451,
+   "repo": "chock"
+  },
+  {
+   "merged_at": "2026-12-23T22:40:41Z",
+   "pull": 36,
+   "repo": "code-manifest"
+  },
+  {
+   "merged_at": "2026-12-23T22:15:13Z",
+   "pull": 138,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T22:02:05Z",
+   "pull": 137,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T21:52:01Z",
+   "pull": 450,
+   "repo": "chock"
+  },
+  {
+   "merged_at": "2026-12-23T21:43:36Z",
+   "pull": 136,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T20:45:44Z",
+   "pull": 419,
+   "repo": "chock-catalog"
+  },
+  {
+   "merged_at": "2026-12-23T20:22:29Z",
+   "pull": 135,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T20:15:55Z",
+   "pull": 140,
+   "repo": "session-verdict"
+  },
+  {
+   "merged_at": "2026-12-23T20:15:07Z",
+   "pull": 743,
+   "repo": "engineering-loop"
+  },
+  {
+   "merged_at": "2026-12-23T20:08:21Z",
+   "pull": 35,
+   "repo": "code-manifest"
+  },
+  {
+   "merged_at": "2026-12-23T19:34:56Z",
+   "pull": 742,
+   "repo": "engineering-loop"
+  },
+  {
+   "merged_at": "2026-12-23T19:12:54Z",
+   "pull": 34,
+   "repo": "code-manifest"
+  },
+  {
+   "merged_at": "2026-12-23T18:52:16Z",
+   "pull": 418,
+   "repo": "chock-catalog"
+  },
+  {
+   "merged_at": "2026-12-23T18:30:47Z",
+   "pull": 141,
+   "repo": "session-verdict"
+  },
+  {
+   "merged_at": "2026-12-23T18:30:43Z",
+   "pull": 33,
+   "repo": "code-manifest"
+  },
+  {
+   "merged_at": "2026-12-23T17:30:47Z",
+   "pull": 741,
+   "repo": "engineering-loop"
+  },
+  {
+   "merged_at": "2026-12-23T15:00:07Z",
+   "pull": 417,
+   "repo": "chock-catalog"
+  },
+  {
+   "merged_at": "2026-12-23T14:38:24Z",
+   "pull": 740,
+   "repo": "engineering-loop"
+  },
+  {
+   "merged_at": "2026-12-23T14:11:55Z",
+   "pull": 131,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T14:01:49Z",
+   "pull": 133,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T13:58:36Z",
+   "pull": 132,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T13:58:29Z",
+   "pull": 130,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T13:52:40Z",
+   "pull": 129,
+   "repo": "context-report"
+  },
+  {
+   "merged_at": "2026-12-23T06:27:48Z",
+   "pull": 739,
+   "repo": "engineering-loop"
+  }
+ ]
+}
