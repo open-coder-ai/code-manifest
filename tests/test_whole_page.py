@@ -315,3 +315,10 @@ def test_a_part_shows_its_sentences_and_the_plan_says_where_code_goes(tmp_path, 
     assert run("plan", repo)[1].count("is sent to the model your client uses") == 1
     write(run, repo)
     assert page_of(run, repo).count('<details class="fold" open>') >= 2
+
+
+def test_with_the_client_the_plan_gives_a_price(tmp_path, run, helpers):
+    repo = commit(tmp_path / "repo", CODE)
+    helpers()
+    out = run("plan", repo)[1]
+    assert "cost: about $" in out and "no `claude` command" not in out
