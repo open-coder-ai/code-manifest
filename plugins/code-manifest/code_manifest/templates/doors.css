@@ -1,0 +1,6 @@
+.doors{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:18px}
+.dh{font:bold 13px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+.doors .dl{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.dm{font:bold 12px/1.5 var(--mono);text-transform:uppercase;border:1px solid var(--line);border-radius:6px;padding:0 6px}
+.dn,.dlist,.dmore{font-size:14px;margin-top:8px}
+.toc .opens a{display:block;color:var(--accent);font-weight:bold;text-decoration:underline}

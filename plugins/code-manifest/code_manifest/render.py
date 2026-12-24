@@ -32,8 +32,12 @@ _MODE_WORDS = json.loads((Path(__file__).parent / "data" / "mode_words.json").re
 # "Look at this first": the order of its kinds of line, and how many stand open.
 _FRONT = json.loads((Path(__file__).parent / "data" / "front.json").read_text(encoding="utf-8"))
 GOLD_SHOWN = _FRONT["shown"]
+_DOORS = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
+DOOR_SENTENCES = _DOORS["sentences"]
+DOORS_HELD = frozenset(_DOORS["held"]["kinds"])
+DOORS_SHOWN = _DOORS["limits"]["shown"]
 # Ids the page gives itself; a rule may not take one.
-RESERVED_IDS = ("all", "start", "flow", "summary")
+RESERVED_IDS = ("all", "start", "flow", "summary", "doors")
 _TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
 SKIPPED_SHOWN = 5
 
@@ -1070,6 +1074,56 @@ def gold_html(entries: list[tuple[bool, str, str, str]], said: str = "") -> str:
     return fill("gold.html", notice=said, items=fill("gold_list.html", items="".join(shown)), more=more)
 
 
+# ---------------------------------------------------------------- what the change opens or closes
+
+
+def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
+    """The box of what the change opens or closes, as save read it; nothing for a report without one."""
+    if not isinstance(found, dict):
+        return ""
+    items = [
+        fill(
+            "doors_item.html",
+            move="new" if d.get("move") == "new" else "gone",
+            sentence=esc(d.get("says") or DOOR_SENTENCES[d["door"]]),
+            cite=cite(d["citation"], repo),
+        )
+        for d in found.get("found") or []
+        if d.get("door") in DOOR_SENTENCES
+    ]
+    body = fill("doors_note.html", text=esc(say("doors_empty")))
+    if items:
+        body = fill("doors_list.html", items="".join(items[:DOORS_SHOWN]))
+        if rest := items[DOORS_SHOWN:]:
+            listed = fill("doors_list.html", items="".join(rest))
+            body += fill("doors_more.html", label=esc(f"{len(rest)} more"), list=listed)
+    notes = []
+    if more := found.get("more"):
+        notes.append(say("doors_more", count=more))
+    if names := found.get("lines_only"):
+        notes.append(say("doors_lines_only", files=_named(names)))
+    if names := found.get("too_large"):
+        notes.append(say("doors_too_large", files=_named(names)))
+    if skipped:
+        notes.append(say("doors_skipped", count=skipped))
+    return fill(
+        "doors.html",
+        body=body,
+        notes="".join(fill("doors_note.html", text=esc(n)) for n in notes),
+        looked="".join(
+            fill("doors_looked.html", text=esc(s))
+            for door, s in DOOR_SENTENCES.items()
+            if door not in DOORS_HELD
+        ),
+    )
+
+
+def _named(names: list) -> str:
+    """The first few file names, and how many more."""
+    more = len(names) - SKIPPED_SHOWN
+    return ", ".join(map(str, names[:SKIPPED_SHOWN])) + (f" and {more} more" if more > 0 else "")
+
+
 # ---------------------------------------------------------------- flow
 
 
@@ -1369,13 +1423,12 @@ def file_labels(names: list[str]) -> dict[str, str]:
     return labels
 
 
-def start_view(report: dict, repo: dict, *, gold: str, coverage: str, others: bool) -> View:
+def start_view(report: dict, repo: dict, *, gold: str, doors: str, coverage: str, others: bool) -> View:
     """Start here: what to look at, what is not explained, notes and the text and table sections."""
     note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
     left_out = report.get("flow") is None and report.get("flow_omitted") is True
-    body = "".join(
+    rest = "".join(
         (
-            gold,
             coverage,
             note,
             fill("flow_omitted.html") if left_out else "",
@@ -1383,13 +1436,13 @@ def start_view(report: dict, repo: dict, *, gold: str, coverage: str, others: bo
             "".join(panel_html(p, repo) for p in report.get("rail") or []),
         )
     )
-    if not body and others:
-        body = fill(
+    if not (gold or rest) and others:
+        rest = fill(
             "note.html",
             text="Choose an entry from the list, or use Next to go through them in order.",
         )
     heading = fill("view_title.html", **{"class": "sr", "n": "1", "text": "Start here"})
-    return View("start", "Start here", "start", heading + body)
+    return View("start", "Start here", "start", heading + gold + doors + rest)
 
 
 def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
@@ -1447,12 +1500,17 @@ def toc_link(n: int, view: View, template: str = "toc_link.html") -> str:
     )
 
 
-def panel_nav(views: list[View], files: list, label: object, back: tuple[str, str] | None) -> str:
+def panel_nav(
+    views: list[View], files: list, label: object, back: tuple[str, str] | None, doors: bool = False
+) -> str:
     """The left panel: the views in reading order, grouped by file, and a link that shows them all."""
     items = []
     if back:
         items.append(fill("toc_extra.html", **{"class": "back", "href": esc(back[0]), "text": esc(back[1])}))
     items += [toc_link(n, view) for n, view in enumerate(views, 1) if view.kind != "entry"]
+    if doors:
+        text = "What this change opens or closes"
+        items.append(fill("toc_extra.html", **{"class": "opens", "href": "#doors", "text": text}))
     names = file_labels([area for area, *_ in files])
     for area, meta, fold, shown, quiet in files:
         short = names[area]
@@ -1636,6 +1694,8 @@ def render_one(
     flow = report.get("flow")
     rules, files = rule_views(report, repo, 2 if flow is None else 3)
     flowing = [] if flow is None else [View("flow", "How it runs", "flow", flow_view(report, 2))]
+    skipped = ((report.get("run") or {}).get("skipped") or []) if show_skipped else []
+    doors = doors_html(report.get("doors"), repo, len(skipped))
     start = start_view(
         report,
         repo,
@@ -1643,11 +1703,13 @@ def render_one(
             look_first(report.get("rules") or [], repo, report.get("summary")) if first is None else first,
             notice(report.get("sections") or []),
         ),
-        coverage=coverage_html(((report.get("run") or {}).get("skipped") or []) if show_skipped else []),
+        doors=doors,
+        coverage=coverage_html(skipped),
         others=bool(flowing or rules),
     )
     views = [start, *flowing, *rules]
     css = _template("styles.css") + (_template("flow.css") if flow is not None else "")
+    css += _template("doors.css") if doors else ""
     css += current_css(len(views))
     lines = [rich(x, repo) for x in report.get("footer") or []]
     lines.append(esc(usage_text(report.get("run") or {})))
@@ -1673,7 +1735,9 @@ def render_one(
         header_link=header_link,
         aria_label=esc(page.get("aria_label") or "What this change does"),
         hero=hero,
-        panel=panel_nav(views, files, (_heading(functions[0]) if functions else None) or "Report", back),
+        panel=panel_nav(
+            views, files, (_heading(functions[0]) if functions else None) or "Report", back, bool(doors)
+        ),
         views=views_html(views),
         foot=foot,
     )
@@ -1718,6 +1782,7 @@ def file_page(report: dict, name: str, rules: list[dict]) -> dict:
         ],
         "flow": None,
         "flow_notes": None,
+        "doors": None,
         "flow_omitted": False,
         "rules": rules,
         "sections": [{"type": "functions", "heading": name}],
