@@ -14,7 +14,8 @@ from pathlib import Path
 from ..defs import code_only, defines, definitions, language_of
 from ..folders import shown
 from ..ids import git_command
-from .doors import doors
+from .chain import too_chained
+from .doors import doors, too_long
 from .settings import RULES, WholeError, message
 from .special import braced_cases, special_cases
 
@@ -56,7 +57,6 @@ class File:
     lines: int = 0
     functions: list[Function] = field(default_factory=list)
     imports: list[str] = field(default_factory=list)
-    doors: list[tuple[str, int]] = field(default_factory=list)
     # By a function's (first, last) line; None where special cases are not counted.
     special: dict | None = None
     code_lines: int = 0
@@ -73,6 +73,10 @@ class Scan:
     set_aside: list[tuple[str, str, int]] = field(default_factory=list)  # (file, why, functions seen)
     unknown: list[str] = field(default_factory=list)
     unreadable: list[tuple[str, str]] = field(default_factory=list)
+    # (file, id, line) over every file read for doors, and how many more were seen than are listed.
+    doors: list[tuple[str, str, int]] = field(default_factory=list)
+    doors_more: int = 0
+    doors_not_read: list[str] = field(default_factory=list)
 
     def code(self) -> list[File]:
         """The files that are grouped into parts."""
@@ -238,6 +242,8 @@ def _braces_pair(code: str) -> bool:
 def read_functions(text: str, name: str, language: str) -> tuple[list[Function], str | None, str]:
     """The functions of a text, why it cannot be read when it cannot, and its code without strings."""
     code = ""
+    if language == "python" and too_chained(text):
+        return [], "it chains too many operators to be read", ""
     if language != "python":
         code, why = _braced_code(text, language)
         if why:
@@ -316,7 +322,27 @@ def scan(repo: str, commit: str) -> Scan:
     with Blobs(repo) as blobs:
         for mode, oid, size, raw in entries:
             _sort(result, blobs, mode, oid, size, raw)
+            if mode.startswith("100") and size <= LIMITS["file_bytes"]:
+                _doors(result, blobs, oid, shown(raw))
     return result
+
+
+def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
+    """Add the doors of one file, unless it is set aside as tests, docs or the like."""
+    why = aside_reason(name)
+    if why and why not in RULES["doors_also_read"]:
+        return
+    data = blobs.read(oid)
+    if data is None or b"\0" in data:
+        return
+    text = decoded(data)
+    if too_long(text, name):
+        result.doors_not_read.append(name)
+        return
+    found = doors(text, name)
+    most = LIMITS["doors_per_file"]
+    result.doors += [(name, door, line) for door, line in found[:most]]
+    result.doors_more += max(len(found) - most, 0)
 
 
 def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) -> None:
@@ -364,7 +390,6 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
         result.unreadable.append((name, unread))
         return
     found = File(name, oid, language, len(text.removesuffix("\n").split("\n")), functions)
-    found.doors = doors(text, language)
     found.code_lines, found.outside = coverage(text, code, language, functions)
     if language == "python":
         found.imports = python_imports(text, name)

@@ -19,7 +19,6 @@ def _load(name: str) -> dict:
 RULES = _load("whole.json")
 PROMPT = _load("whole_prompt.json")
 PRICE = _load("whole_price.json")
-DOORS = _load("whole_doors.json")
 
 
 class WholeError(RuntimeError):

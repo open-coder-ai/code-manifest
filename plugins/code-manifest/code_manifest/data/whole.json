@@ -8,6 +8,9 @@
     "braced_line_chars": 1000,
     "braced_work": 120000000,
     "long_line_slashes": 200,
+    "chain": 10000,
+    "doors_per_file": 100,
+    "doors_json_lines": 10000,
     "unclosed_comments": 200,
     "unclosed_strings": 16,
     "answer_bytes": 1048576,
@@ -40,6 +43,7 @@
     "*.spec.ts": "tests"
   },
   "dot_folder": "tool folders",
+  "doors_also_read": ["tool folders"],
   "not_code": ["yaml", "markdown", "dockerfile"],
   "settings_text": ["package.json", "LICENSE", "LICENSE.*", "*.txt", "*.toml", "*.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"],
   "suffix": {"python": ".py", "shell": ".sh"},

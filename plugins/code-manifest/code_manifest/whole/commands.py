@@ -9,6 +9,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from ..doors import HELD
 from ..gitexe import GitMissing
 from ..ids import resolve
 from .batch import batches, items, prompt, take
@@ -203,10 +204,10 @@ def _described(read: _Read) -> dict:
         "to_ask": to_ask,
         "batches": sum(bool(read.waiting(b)) for b in read.batches),
         "files": _files(read.scan),
-        "doors": [
-            {"id": door, "file": f.name, "line": line} for f in read.scan.code() for door, line in f.doors
-        ],
-        "doors_note": "a stand-in with few signals",
+        "doors": [{"id": door, "file": name, "line": line} for name, door, line in read.scan.doors],
+        "doors_more": read.scan.doors_more,
+        "doors_held": sorted(HELD),
+        "doors_not_read": read.scan.doors_not_read,
         "price": _price(read, to_ask),
     }
 
@@ -263,7 +264,10 @@ def _plan(a: argparse.Namespace) -> int:
     out += _file_lines(found["files"])
     doors = Counter(d["id"] for d in found["doors"])
     listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
-    out.append(f"doors ({found['doors_note']}): {listed}")
+    more = f" and {found['doors_more']} more" if found["doors_more"] else ""
+    out.append(f"doors: {listed}{more} (not counted, held back: {', '.join(found['doors_held'])})")
+    if unread := found["doors_not_read"]:
+        out.append(f"doors not read, too long: {len(unread)} ({_named(unread)})")
     out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
     price = found["price"]
     if price:

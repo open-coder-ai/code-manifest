@@ -1,73 +1,23 @@
-"""The doors of one whole file: (id, line) pairs seen by the program.
-
-A stand-in with few signals. The shared door signals replace `doors` behind the same interface.
-"""
+"""The doors of one whole file, read by the signals a change report uses, by the file's name."""
 
 from __future__ import annotations
 
-import ast
-import re
-
-from .settings import DOORS
-
-_CALLS = {name: door for door, names in DOORS["python_calls"].items() for name in names}
-_PATTERNS = {
-    language: [(door, re.compile(pattern)) for door, pattern in found]
-    for language, found in DOORS["patterns"].items()
-}
-_PATTERNS["typescript"] = _PATTERNS["javascript"]
+from ..doors import HELD, hits, kind_of
+from .settings import RULES
 
 
-def doors(text: str, language: str) -> list[tuple[str, int]]:
-    """Every door of a text, in line order."""
-    found = _python(text) if language == "python" else _lines(text, _PATTERNS.get(language, []))
+def too_long(text: str, file: str) -> bool:
+    """True for a package.json so long that the reader, which searches it once per package, takes minutes."""
+    return kind_of(file) == "package-json" and text.count("\n") > RULES["limits"]["doors_json_lines"]
+
+
+def doors(text: str, file: str) -> list[tuple[str, int]]:
+    """Every (id, line) of a file, in line order, without the kinds that are held back.
+
+    A change report shows one line for an instruction file that says something new; so does this.
+    """
+    found = {(hit.door, hit.line) for hit in hits(text, file)[0] if hit.door not in HELD}
+    rules = [line for door, line in found if door == "agent-rules"]
+    if rules:
+        found = {pair for pair in found if pair[0] != "agent-rules"} | {("agent-rules", min(rules))}
     return sorted(found, key=lambda pair: (pair[1], pair[0]))
-
-
-def _lines(text: str, patterns: list) -> set[tuple[str, int]]:
-    """Signals read line by line; a very long line is read only at its start."""
-    limit = DOORS["line_chars"]
-    return {
-        (door, n)
-        for n, line in enumerate(text.split("\n"), 1)
-        for door, pattern in patterns
-        if pattern.search(line[:limit])
-    }
-
-
-def _dotted(node: ast.expr) -> str:
-    """The name a call is written with, as far as it is a plain chain of names."""
-    parts = []
-    while isinstance(node, ast.Attribute):
-        parts.append(node.attr)
-        node = node.value
-    parts.append(node.id if isinstance(node, ast.Name) else "?")
-    return ".".join(reversed(parts))
-
-
-def _writes(node: ast.Call) -> bool:
-    """True when a call of open names a mode that writes."""
-    given = [*node.args[1:2], *(k.value for k in node.keywords if k.arg == "mode")]
-    return any(
-        isinstance(a, ast.Constant) and isinstance(a.value, str) and set("wax+") & set(a.value) for a in given
-    )
-
-
-def _python(text: str) -> set[tuple[str, int]]:
-    """Signals of a Python file by its syntax tree; none when it cannot be read."""
-    try:
-        nodes = list(ast.walk(ast.parse(text)))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return set()
-    found = set()
-    for node in nodes:
-        if not isinstance(node, ast.Call):
-            continue
-        name = _dotted(node.func)
-        last = name.rsplit(".", 1)[-1]
-        door = _CALLS.get(name) or (_CALLS.get(last) if "." in name else None)
-        if last == "open" and _writes(node):
-            door = "writes-files"
-        if door:
-            found.add((door, node.lineno))
-    return found
