@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.5.0
+
+**A whole repository**
+
+- New: explain a whole repository. Ask the skill without a range, or run `code-manifest whole`.
+- The page shows what the program is for, ways through it, what it touches, its parts and every function in one
+  sentence with its line and its special cases, and names everything it did not explain.
+- `whole write` starts one helper without tools for each batch and one for the front page; `whole page` draws
+  the page; `whole front` prints the front page's prompt.
+- Sentences can be wrong. Of 60 drawn by lot from two Python projects, 58 were right and 2 were wrong
+  (2026-12-24, prompt version 1). Other languages are not measured.
+
+**What a change opens or closes**
+
+- An outside address called and a key being read are shown again. A new place input comes in stays held back.
+- **New** is a thing that stands nowhere in the project before the change, **gone** one that stands nowhere
+  after it.
+- Measured by a second reader on changes the author had not seen; the bar is at most one line in ten wrong or
+  of no use. First count, 44 changes: 28 of 59 wrong, missed. Second, 40 changes: 21 of 53 wrong, missed.
+  Third, 48 changes in six projects: 1 of 2 lines wrong, too few to give a share; that line was repaired
+  afterwards and not counted again.
+
+Earlier versions have no notes here; see the pull requests.

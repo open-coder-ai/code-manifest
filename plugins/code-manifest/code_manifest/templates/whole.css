@@ -1,0 +1,16 @@
+.parts{padding-left:0;list-style:decimal inside;display:flex;flex-direction:column;gap:10px;margin:0}
+.parts .say{display:block}
+.fns,.hits,.plain{list-style:none;padding:0;margin:0}
+.fn{padding:9px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px;align-items:flex-start;content-visibility:auto;contain-intrinsic-size:auto 90px}
+.ft2{font:12px/1.5 var(--mono);color:var(--muted)}
+.sp{font-size:13px;color:var(--chg-ink)}
+.hits li,.plain li{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cite{white-space:nowrap}
+.map{display:block;width:100%;height:auto;font:15px var(--sans)}
+.map rect{fill:var(--code);stroke:var(--line);stroke-width:1.5}
+.map text{text-anchor:middle;fill:var(--ink);font-weight:bold}
+.map rect.group{fill:none;stroke-dasharray:6 5}
+.map path{fill:none;stroke:var(--muted);stroke-width:2}
+.map a:focus-visible rect,.map a:hover rect{stroke:var(--accent);stroke-width:3}
+@media screen and (max-width:600px){.map{display:none}}
+.gold p.ccode{margin-top:8px}

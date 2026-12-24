@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "measured_on": "two Python repositories of ours (602 and 695 functions), the small model, one helper without tools for each batch, eight side by side; other languages and writers are unmeasured",
+  "writers": {
+    "small": {"usd_per_function": 0.00035, "helper_seconds_per_function": 1.1, "at_once": 8, "languages": ["python"]}
+  },
+  "front": {"usd": 0.031, "seconds": 17}
+}

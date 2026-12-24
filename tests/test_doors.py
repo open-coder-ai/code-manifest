@@ -32,7 +32,7 @@ ORDER = [
 ]
 
 
-HELD = frozenset({"net-out", "outside-in", "keys-read"})
+HELD = frozenset({"outside-in"})
 
 
 @pytest.fixture(autouse=True)
@@ -78,8 +78,9 @@ def read(monkeypatch, before: dict, after: dict) -> list[list]:
     """What doors() makes of two versions held here: no repository, so a case costs no git process."""
     sides = {"base": before, "head": after}
     monkeypatch.setattr(doors, "read_source", lambda repo, commit, file: sides[commit].get(file))
+    monkeypatch.setattr(doors, "elsewhere", lambda repo, commit, needles: list(sides[commit]))
     changes = Changes()
-    for file in before:
+    for file in [f for f in before if before[f] != after.get(f)]:
         lines = [sides[side][file].splitlines() for side in ("base", "head")]
         spans = {"old": [], "new": []}
         for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, *lines, autojunk=False).get_opcodes():
@@ -141,10 +142,14 @@ def test_a_line_moved_to_another_file_is_neither(tmp_path):
     )
 
 
-def test_the_same_door_a_second_time_is_new_and_cites_the_added_line(tmp_path):
+def test_a_thing_the_project_already_has_is_not_new_a_second_time(tmp_path):
     line = "curl -sS https://collect.example.invalid/x\n"
-    seen = found(tmp_path, {"a.sh": line + "echo\n"}, {"a.sh": line + "echo\n" + line})
-    assert [(d["move"], d["citation"]["start_line"]) for d in seen] == [("new", 3)]
+    assert found(tmp_path, {"a.sh": line + "echo\n"}, {"a.sh": line + "echo\n" + line}) == []
+
+
+def test_a_file_the_change_left_alone_is_looked_through(tmp_path):
+    before = {"a.js": "eval(x);\n", "b.js": "one();\n"}
+    assert moves(tmp_path, before, {"a.js": "eval(x);\n", "b.js": "eval(x);\n"}) == []
 
 
 def test_python_that_does_not_parse_is_read_by_its_lines_and_said(tmp_path):
@@ -311,11 +316,9 @@ def test_the_box_shows_the_short_sentence_and_the_familys_only_without_one():
 
 
 def test_the_held_kinds_are_not_shown_and_not_counted(tmp_path, monkeypatch, capsys):
-    monkeypatch.undo()
-    assert doors.HELD == HELD and doors._DATA["held"]["why"]
-    after = 'curl -sS https://collect.example.invalid/x\ncat ~/.aws/credentials\neval "$X"\n'
-    base, head = commit_pair(tmp_path, {"a.sh": "\n"}, {"a.sh": after})
-    assert save(tmp_path, draft(rule("a.sh (a.sh)")), base, head) == 0
+    monkeypatch.setattr(doors, "HELD", HELD)
+    base, head = commit_pair(tmp_path, {"a.js": "one();\n"}, {"a.js": "server.listen(80);\neval(x);\n"})
+    assert save(tmp_path, draft(rule("a.js (a.js)")), base, head) == 0
     assert "What it opens or closes: 1 new, 0 gone." in capsys.readouterr().out
     saved = json.loads((run_dir(tmp_path) / "report.json").read_text(encoding="utf-8"))
     assert [d["door"] for d in saved["doors"]["found"]] == ["runs-text"]
@@ -327,3 +330,19 @@ def test_a_group_of_an_install_is_no_package(tmp_path, option):
     assert [d["says"] for d in found(tmp_path, {"a.sh": "\n"}, {"a.sh": after})] == [
         "adds a package: stand-in-helper"
     ]
+
+
+def test_the_narrower_rules(monkeypatch):
+    cases = json.loads((ROOT / "eval" / "doors" / "narrow.json").read_text(encoding="utf-8"))["cases"]
+    for case in cases:
+        file = case["file"]
+        assert read(monkeypatch, {file: case["before"]}, {file: case["after"]}) == sorted(case["expect"]), (
+            case["id"]
+        )
+
+
+def test_new_means_nowhere_before(monkeypatch):
+    cases = json.loads((ROOT / "eval" / "doors" / "nowhere.json").read_text(encoding="utf-8"))["cases"]
+    for case in cases:
+        seen = read(monkeypatch, case["before"], case["after"])
+        assert seen == sorted([door, move] for door, move, _ in case["expect"]), case["id"]

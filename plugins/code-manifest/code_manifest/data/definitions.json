@@ -26,7 +26,7 @@
   "*.Dockerfile": "dockerfile",
   "*.dockerfile": "dockerfile"
  },
- "not_names": ["if", "else", "for", "foreach", "while", "do", "switch", "case", "catch", "try", "finally", "return", "new", "throw", "await", "yield", "lock", "using", "fixed", "when", "synchronized", "typeof", "sizeof", "nameof", "function", "in", "is", "as"],
+ "not_names": ["if", "else", "for", "foreach", "while", "do", "switch", "case", "catch", "try", "finally", "return", "new", "throw", "await", "yield", "lock", "using", "fixed", "when", "synchronized", "typeof", "sizeof", "nameof", "function", "with", "in", "is", "as"],
  "patterns": {
   "go": [
    ["function", "^func\\s+(?:\\(\\s*(?:\\w+\\s+)?\\*?\\s*(?P<of>\\w+)(?:\\[[^\\]]*\\])?\\s*\\)\\s*)?(?P<name>\\w+)\\s*[\\[(]"],
@@ -49,7 +49,11 @@
    ["type", "^(?:export\\s+)?(?:declare\\s+)?type\\s+(?P<name>[\\w$]+)\\s*(?:<[^=]*>)?\\s*="],
    ["function", "^(?:export\\s+)?(?:const|let|var)\\s+(?P<name>[\\w$]+)\\s*(?::[^=]+)?=\\s*(?:async\\s+)?(?:function\\b|(?:<[^()]*>\\s*)?\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)\\s*(?::[^=]+)?=>|[\\w$]+\\s*=>)"],
    ["function", "^(?:module\\.)?exports\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?(?:function\\b|\\(|[\\w$]+\\s*=>)"],
-   ["function", "^(?P<of>[\\w$]+)\\.prototype\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?function\\b"]
+   ["function", "^(?P<of>[\\w$]+)\\.prototype\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?function\\b"],
+   ["function", "^(?:[\\w$.]+\\s*=\\s*){0,3}(?P<of>[\\w$]+(?:\\.[\\w$]+){0,5})\\.(?P<name>[\\w$]+)\\s*=\\s*(?:async\\s+)?(?:function\\b|(?:\\([^()]*\\)|[\\w$]+)\\s*=>\\s*\\{)"],
+   ["function", "^(?!_\\s*:)(?P<name>[\\w$]+)\\s*:\\s*(?:async\\s+)?(?:function\\b|(?:\\([^()]*\\)|[\\w$]+)\\s*=>\\s*\\{)"],
+   ["function", "^(?:(?:async|get|set)\\s+|\\*\\s*)?(?P<name>[\\w$]+)\\s*\\([\\w$\\s,=.:{}\\[\\]]*\\)\\s*\\{$"],
+   ["function", "^[^\\n]{0,200}?[(,]\\s*(?P<here>(?:async\\s+)?function(?:\\s*\\*\\s*|\\s+)(?P<name>[\\w$]+)\\s*\\()"]
   ],
   "rust": [
    ["function", "^(?:pub(?:\\([^)]*\\))?\\s+)?(?:default\\s+)?(?:const\\s+)?(?:async\\s+)?(?:unsafe\\s+)?(?:extern\\s+(?:\"[^\"]*\"\\s+)?)?fn\\s+(?P<name>\\w+)"],

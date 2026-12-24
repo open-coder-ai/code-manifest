@@ -92,6 +92,24 @@ In one test with a smaller model on 2026-12-22, on 28 small changes, it took abo
 
 How to ask: `/code-manifest:check-report` in Claude Code and Devin, `/skill:code-manifest:check-report` in Kimi Code, `/check-report` in Cursor, Factory Droid and GitHub Copilot; in Codex, select the skill; in OpenCode and Google Antigravity, the skill is `code-manifest-check-report` (run `setup` again after an update). The check has not yet been run inside any of these agents, so these forms are untried. It does not check a comparison of two folders. The agent that checks needs a shell for `git diff`: it writes nothing by instruction, not by its tools.
 
+## The whole repository
+
+Run the skill with no range and it asks: the change on this branch, or the whole repository? For the whole repository it first says how much there is and what it will roughly cost, and waits for your yes. You get one page: what the program is for, two or three ways through it, what it touches, its parts, and every function in one sentence with its line. A model writes the sentences and they can be wrong: of 60 drawn by lot from two of our Python projects, checked by hand on 2026-12-24, 58 were right and 2 were wrong. Other languages are not measured. The code of the functions is sent to the model your client uses.
+
+<img src="docs/assets/whole-project.png" width="100%" alt="The page of a whole repository, on a desktop and on a phone. Above, the front page: what the program is for, the contents, a box that lists what the program touches. Below, one part's page: what comes in and goes out, then each function in one sentence with its line.">
+
+The program finds the functions, counts them and lists what it left out: tests and tool folders, files it could not read, languages it does not know. Small helpers without any tool write the sentences; one more writes the front page from those sentences. In two runs on our own Python repositories (602 and 695 functions), on 2026-12-24, each took under two minutes and about $0.25 at list price. Other languages and clients are unmeasured. Helpers are started with the `claude` command; where there is none, the session writes the batches itself, one after the other, and says so.
+
+In a terminal:
+
+```sh
+code-manifest whole plan .
+code-manifest whole write . --small NAME --middle NAME
+code-manifest whole page .
+```
+
+`NAME` is what your client calls its smallest and a middle model. Sentences are kept under `.code-manifest/whole/`, so a later run writes only what changed.
+
 ## What it explains and what it can miss
 
 The agent aims to write one entry per changed Python function and changed region in other text files. It describes conditions, return values and side effects. It never judges whether the code is good or safe.

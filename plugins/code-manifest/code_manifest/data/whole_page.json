@@ -1,0 +1,75 @@
+{
+  "output": "code-manifest-whole.html",
+  "name_chars": 120,
+  "source_chars": 120,
+  "files_folded_over": 40,
+  "open_up_to": 100,
+  "lines_shown": 50,
+  "diagram_wrap": 20,
+  "measured": {
+    "date": "2026-12-24",
+    "prompt_version": "1",
+    "writer": "small",
+    "language": "python",
+    "text": "Checked by hand against the code: of 60 sentences drawn by lot from two Python projects, 58 were right and 2 were wrong."
+  },
+  "not_measured": "How often they are wrong is not yet measured.",
+  "not_measured_language": "How often they are wrong is not measured for this language yet.",
+  "trust": "Trust a sentence for what a function is for; look at the line for an exact number.",
+  "starts_in": ["bin/*", "cli.*", "main.*", "__main__.py", "index.js", "index.ts"],
+  "acts": {
+    "starts": "It starts other programs",
+    "writes": "It writes or removes files"
+  },
+  "act_titles": {"starts": "Where it starts other programs", "writes": "Where it writes or removes files"},
+  "acts_not_read": "Not read for programs started and files written",
+  "needs_not_read": "Not read for the packages needed",
+  "rights": {
+    "files open to all": ["One file opens files to everyone", "__N__ files open files to everyone"],
+    "files open to all from a script": ["One file opens files to everyone", "__N__ files open files to everyone"],
+    "sudo without a password": ["One file allows the administrator without a password", "__N__ files allow the administrator without a password"],
+    "any origin may read": ["One file lets any website read", "__N__ files let any website read"],
+    "a workflow may write": ["One workflow may write to the project", "__N__ workflows may write to the project"],
+    "a skill or agent may run any command": ["One agent file allows any command", "__N__ agent files allow any command"],
+    "settings allow any command": ["One settings file allows any command", "__N__ settings files allow any command"]
+  },
+  "rights_other": ["One file gives wide rights", "__N__ files give wide rights"],
+  "gold": [
+    {"doors": ["net-out"], "title": "It sends something to an address outside", "unseen": "anything sent to an address"},
+    {"doors": ["keys-read"], "title": "It reads keys or passwords", "unseen": "keys or passwords read"},
+    {"doors": ["runs-at-install"], "title": "It runs programs at install or at start", "unseen": "programs run at install"},
+    {"doors": ["download-run"], "title": "It downloads programs and runs them", "unseen": "downloads that are run"},
+    {"doors": ["runs-text"], "title": "It runs text as a program", "unseen": "text run as a program"},
+    {"doors": ["check-off"], "title": "It turns safety checks off", "unseen": "checks turned off"},
+    {"doors": ["agent-rules"], "title": "It tells AI agents what to do", "unseen": "instructions for AI agents"},
+    {"doors": ["hidden-text"], "title": "It holds characters a person cannot see", "unseen": ""}
+  ],
+  "not_seen": "Not seen: __WHAT__. The scan does not look for everything.",
+  "door_titles": {
+    "net-out": "Sends to an address outside",
+    "keys-read": "Reads a place where keys or passwords are kept",
+    "access-wider": "Wide rights",
+    "runs-at-install": "Runs at install or at start",
+    "download-run": "Downloads a program and runs it",
+    "runs-text": "Runs text as a program",
+    "check-off": "Turns a safety check off",
+    "agent-rules": "Instructions and settings for AI agents",
+    "hidden-text": "Characters a person cannot see",
+    "new-package": "Other places that name a package"
+  },
+  "looked": "Found by a program reading the files, not by a model. It shows lines of these kinds and does not look for everything.",
+  "not_shown": "Not shown: where input from outside comes in. The program does not yet find this well enough.",
+  "reasons": {
+    "tests": "Tests",
+    "fixtures": "Test material",
+    "measuring": "Measuring scripts",
+    "docs": "Documentation scripts and pages",
+    "examples": "Examples",
+    "paper": "Paper",
+    "tool folders": "Tool folders",
+    "generated or vendored": "Generated or copied from elsewhere",
+    "settings and text": "Settings and text",
+    "submodule": "Other repositories held inside",
+    "link": "Links"
+  }
+}

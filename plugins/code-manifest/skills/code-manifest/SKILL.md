@@ -1,6 +1,6 @@
 ---
 name: code-manifest
-description: Explain what a change does, in plain English, per changed function and text-file region, with citations. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
+description: Explain what a change does, in plain English, per changed function and text-file region, with citations; or a whole repository. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
 ---
 
 # /code-manifest
@@ -26,7 +26,10 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
-1. Settle two inputs and nothing else:
+1. No range given: ask once, "The change on this branch, or the whole repository?" If there is no change on
+   this branch, say so and offer the whole repository. For the whole repository, before you run anything, read
+   `references/whole.md` and follow it in place of the steps here. For a change, settle two inputs and
+   nothing else:
    - `REPO`: the absolute repository path;
    - `RANGE`: `BASE..HEAD`, the commits the change covers.
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person
@@ -36,12 +39,12 @@ The `references/` files named below lie in this skill's folder, beside this file
    in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
    `--range RANGE`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
    If `launch` prints no prompt, tell the person why and stop.
-2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE --skill-version 0.4.24`.
+2. Build the prompt with the floor: `code-manifest launch --repo REPO --range RANGE --skill-version 0.5.0`.
    This is the first command of a run and it checks that the plugin and the `code-manifest` command are one
    version; give the same options to every later `launch`. Two answers mean they are not, and nothing was
    written. Tell the person, start no explainer, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version`: the command is older than 0.4.24. Before you answer the person, read
+   - it refuses `--skill-version`: the command is older than 0.5.0. Before you answer the person, read
      `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
