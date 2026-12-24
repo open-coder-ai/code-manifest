@@ -32,6 +32,15 @@ ORDER = [
 ]
 
 
+HELD = frozenset({"net-out", "outside-in", "keys-read"})
+
+
+@pytest.fixture(autouse=True)
+def every_kind(monkeypatch):
+    """The held kinds keep their signals and their tests: here nothing is held."""
+    monkeypatch.setattr(doors, "HELD", frozenset())
+
+
 def found(tmp_path, before: dict, after: dict) -> list[dict]:
     base, head = commit_pair(tmp_path, before, after)
     changes = inspect_range(str(tmp_path), base, head)
@@ -184,7 +193,8 @@ def test_an_empty_box_says_what_was_looked_for_and_that_it_is_not_everything():
     box = soup_of(render(report)).select_one("#doors")
     text = box.get_text(" ", strip=True)
     assert "The program saw nothing of this kind; it does not look for everything." in text
-    assert [li.get_text() for li in box.select(".dlist li")] == list(doors.SENTENCES.values())
+    shown = [s for door, s in doors.SENTENCES.items() if door not in HELD]
+    assert [li.get_text() for li in box.select(".dlist li")] == shown
 
 
 def test_the_box_stands_under_look_at_this_first():
@@ -297,4 +307,23 @@ def test_the_box_shows_the_short_sentence_and_the_familys_only_without_one():
     assert [li.select_one(".ds").get_text() for li in box.select(".dl li")] == [
         "<b>loads</b> data",
         doors.SENTENCES["runs-text"],
+    ]
+
+
+def test_the_held_kinds_are_not_shown_and_not_counted(tmp_path, monkeypatch, capsys):
+    monkeypatch.undo()
+    assert doors.HELD == HELD and doors._DATA["held"]["why"]
+    after = 'curl -sS https://collect.example.invalid/x\ncat ~/.aws/credentials\neval "$X"\n'
+    base, head = commit_pair(tmp_path, {"a.sh": "\n"}, {"a.sh": after})
+    assert save(tmp_path, draft(rule("a.sh (a.sh)")), base, head) == 0
+    assert "What it opens or closes: 1 new, 0 gone." in capsys.readouterr().out
+    saved = json.loads((run_dir(tmp_path) / "report.json").read_text(encoding="utf-8"))
+    assert [d["door"] for d in saved["doors"]["found"]] == ["runs-text"]
+
+
+@pytest.mark.parametrize("option", ["--group", "--only-group", "--extra", "--with"])
+def test_a_group_of_an_install_is_no_package(tmp_path, option):
+    after = f"pip install {option} typecheck stand-in-helper\n"
+    assert [d["says"] for d in found(tmp_path, {"a.sh": "\n"}, {"a.sh": after})] == [
+        "adds a package: stand-in-helper"
     ]

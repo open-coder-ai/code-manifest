@@ -13,6 +13,8 @@
   "runs-text": "runs text as a program",
   "outside-in": "a new place where input from outside comes in"
  },
+ "held": {"kinds": ["net-out", "outside-in", "keys-read"],
+  "why": "Held back: on changes the program had not seen, most of their lines were wrong or of no use."},
  "limits": {"file_chars": 1048576, "change_chars": 4194304, "line_chars": 2000, "overlap": 200, "shown": 30, "kept": 300, "old_python_chain": 10000},
  "kinds": [
   ["settings", [".claude/settings*.json", "*/.claude/settings*.json", "hooks.json", "*/hooks.json", ".mcp.json", "*/.mcp.json", ".cursor/*.json", "*/.cursor/*.json", ".codex/*.toml", "*/.codex/*.toml"]],
@@ -209,7 +211,7 @@
  "installs": {
   "kinds": ["shell", "docker", "workflow", "settings", "package-json", "config", "command"],
   "pattern": "\\b(?:pip3?|uv\\s{1,9}pip|pipx|npm|pnpm|yarn|apt-get|apt|apk|brew|gem|cargo|go)\\s{1,9}(?:-[\\w-]{1,30}\\s{1,9}){0,4}(?:install|add)\\b(?P<rest>[^|;&\\n#`]{0,200})",
-  "with_value": ["-r", "--requirement", "-c", "--constraint", "-e", "--editable", "--prefix", "--target", "-t", "--python", "--cache-dir", "--registry", "--index-url", "--extra-index-url", "-i"],
+  "with_value": ["--group", "--only-group", "--extra", "--with", "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "--prefix", "--target", "-t", "--python", "--cache-dir", "--registry", "--index-url", "--extra-index-url", "-i"],
   "sources": ["--registry", "--index-url", "--extra-index-url", "-i"],
   "hit": "pip install stand-in-helper",
   "pass": "pip install -r requirements.txt"

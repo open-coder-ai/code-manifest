@@ -16,6 +16,8 @@ from .ids import read_source
 
 _DATA = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
 SENTENCES: dict[str, str] = _DATA["sentences"]
+# Kinds that are read and tested but not shown; the data says why.
+HELD = frozenset(_DATA["held"]["kinds"])
 _LIMITS = _DATA["limits"]
 _SIGNALS = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["signals"]]
 _HIDDEN = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["hidden"]]
@@ -530,6 +532,8 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             if lines_only:
                 by_lines.append(file)
             for hit in found:
+                if hit.door in HELD:
+                    continue
                 near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
                 seen[side].append((hit, file, near))
     found = []

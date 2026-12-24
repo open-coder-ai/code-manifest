@@ -34,6 +34,7 @@ _FRONT = json.loads((Path(__file__).parent / "data" / "front.json").read_text(en
 GOLD_SHOWN = _FRONT["shown"]
 _DOORS = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
 DOOR_SENTENCES = _DOORS["sentences"]
+DOORS_HELD = frozenset(_DOORS["held"]["kinds"])
 DOORS_SHOWN = _DOORS["limits"]["shown"]
 # Ids the page gives itself; a rule may not take one.
 RESERVED_IDS = ("all", "start", "flow", "summary", "doors")
@@ -1109,7 +1110,11 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         "doors.html",
         body=body,
         notes="".join(fill("doors_note.html", text=esc(n)) for n in notes),
-        looked="".join(fill("doors_looked.html", text=esc(s)) for s in DOOR_SENTENCES.values()),
+        looked="".join(
+            fill("doors_looked.html", text=esc(s))
+            for door, s in DOOR_SENTENCES.items()
+            if door not in DOORS_HELD
+        ),
     )
 
 
