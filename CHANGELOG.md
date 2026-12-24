@@ -32,6 +32,13 @@
 - A change of file mode alone, such as a file that becomes runnable or a link that becomes a file, is on the page.
 - "Files not looked at" counts only the files whose content was not read.
 
+**Helpers are called with less**
+
+- A helper is called with two lines that name it and the file holding its instructions, and replies with one fixed
+  line. Only where a check's helper may only read does its answer hold the notes.
+- A check's notes are kept in the program's own file and are passed on as quoted data.
+- When a hook or a permission rule refuses a step, the skill stops and tells you its words.
+
 **Once, after updating**
 
 - A kept sentence of a whole repository now counts only when it was written on this computer. **Sentences kept by
