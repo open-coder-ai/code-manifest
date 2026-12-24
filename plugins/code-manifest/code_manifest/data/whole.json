@@ -72,6 +72,8 @@
     "tracked_store": "code-manifest whole: git keeps files under .code-manifest/whole, so what stands there is the project's and not this tool's. Nothing was read from it or written.",
     "link": "code-manifest whole: __PATH__ is a link; nothing is read or written through it.",
     "writer": "code-manifest whole: the writer name must be plain text of at most __MOST__ characters.",
+    "earlier_records": "__N__ kept sentences from an earlier version are asked for again, since they carry no mark of this computer.",
+    "no_secret": "code-manifest whole: cannot read or make the file __PATH__, which shows that kept sentences were written on this computer.",
     "no_batch": "code-manifest whole: no batch __N__; there are __OF__.",
     "nothing_waiting": "code-manifest whole: no function waits for a sentence.",
     "not_asked": "code-manifest whole: no prompt of batch __N__ waits for an answer; run whole next first.",

@@ -13,6 +13,7 @@ from pathlib import Path
 from .. import outfile
 from ..links import is_link
 from .scan import Function, run_git
+from .seal import sealed, unsealed
 from .settings import PROMPT, RULES, WholeError, message
 
 
@@ -59,7 +60,7 @@ class Store:
         return path
 
     def read(self, kind: str, name: str) -> dict | None:
-        """One record; None when there is none or it cannot be read."""
+        """One record; None when there is none, it cannot be read or it was not written on this computer."""
         path = self._path(kind, name)
         try:
             if not path.is_file():
@@ -67,11 +68,21 @@ class Store:
             found = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             return None
-        return found if isinstance(found, dict) else None
+        return unsealed(kind, name, found)
+
+    def earlier(self, name: str) -> bool:
+        """True when a sentence is kept under this name with no mark at all, as earlier versions wrote it."""
+        path = self._path("kept", name)
+        try:
+            found = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+        except (OSError, ValueError, RecursionError):
+            return False
+        return isinstance(found, dict) and "text" in found and "seal" not in found
 
     def write(self, kind: str, name: str, record: dict) -> None:
         """Write one record whole or not at all, so that a stop leaves nothing half written."""
-        self._put(self._path(kind, name), json.dumps(record).encode("ascii"), outfile.record())
+        data = json.dumps(sealed(kind, name, record)).encode("ascii")
+        self._put(self._path(kind, name), data, outfile.record())
 
     def write_text(self, name: str, text: str) -> None:
         """Write the page of the folder itself, whole or not at all."""

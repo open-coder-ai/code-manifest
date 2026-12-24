@@ -10,6 +10,7 @@ import tokenize
 from dataclasses import dataclass
 
 from ..text import substitute
+from ..words import scan as judging
 from .keep import Store, key
 from .scan import Blobs, File, Function, Scan, decoded
 from .settings import PROMPT, RULES, hidden, printable
@@ -176,6 +177,8 @@ def fault(text: str) -> str:
         return "too long"
     if any(hidden(c) for c in text):
         return "a hidden character or line break"
+    if judging(text):
+        return "it judges the code; say what the code does"
     if len(text.split()) < _ANSWER["min_words"]:
         return "too short"
     if any(p.search(text.strip()) for p in _LEANS):

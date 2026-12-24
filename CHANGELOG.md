@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.2
+
+**The page holds what the program knows and saw**
+
+- A link on the page is made by the program from the `origin` repository, the commit, the file and the line. A web
+  address in a draft is shown as words.
+- What changed and no entry names stands under **Not explained**, with its file and line.
+- Quoted conditions that differ are never folded as "Behaviour unchanged"; the page shows before and now. A renamed
+  variable counts as different: the program cannot tell from the words that it holds the same value.
+- A sentence that judges the code is not kept for a whole repository, as for a change.
+- A kept sentence counts only when it was written on this computer. **Sentences kept by an earlier version are all
+  asked for again, once**, and so is the front page. By the price table that is about $0.21 and two minutes for 500
+  functions of Python with the small writer; other languages and writers are unmeasured.
+- Characters that cannot be seen, or that turn the reading direction, are written out.
+
 ## 0.5.1
 
 **Updating is advised**, above all before you run Code manifest on a project from someone you do not know.
