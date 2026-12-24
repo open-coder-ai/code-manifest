@@ -317,7 +317,7 @@ def renamed_and_edited(tmp_path, old, new, before, after):
     repo = branched(tmp_path / "r", {"keep.txt": "k\n"}, {old: before})
     git(repo, "branch", "-f", "main", "feature")
     git(repo, "mv", old, new)
-    (repo / new).write_text(after, encoding="utf-8")
+    (repo / new).write_bytes(after.encode("utf-8"))  # LF on every system, as the first commit has it
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "move")
     return repo
