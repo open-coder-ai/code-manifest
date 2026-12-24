@@ -24,6 +24,11 @@ _ADDRESS = re.compile(_DATA["address"])
 _HOME = re.compile(next(s["home"] for s in _DATA["python"] if "home" in s))
 _LOOPBACK = re.compile(r"^(?:localhost$|127\.|::1$)")
 _INSTALL = re.compile(_DATA["installs"]["pattern"])
+_SAYS = _DATA["says"] | {
+    s["name"]: s["says"] for part in ("signals", "python", "hidden") for s in _DATA[part]
+}
+_HOST = re.compile(r"(?:https?|wss?)://([^/\s'\"`)?#]{1,200})")
+_TOLD = 60
 _UNUSUAL = re.compile(_DATA["package_keys"]["unusual"])
 _PATHS = {s["name"]: re.compile(s["pattern"]) for s in _DATA["python"] if "pattern" in s}
 _COMMENTS = tuple(_DATA["comment_starts"])
@@ -38,6 +43,7 @@ class Hit:
     door: str
     key: tuple
     line: int
+    about: str = ""
 
 
 def kind_of(file: str) -> str | None:
@@ -112,7 +118,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
                     continue
                 for found in s["regex"].finditer(part):
                     what = found.groupdict().get("what") or found[0]
-                    out.append(Hit(s["door"], (s["name"], _squeeze(what)), n))
+                    out.append(Hit(s["door"], (s["name"], _squeeze(what)), n, _about(s, found)))
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
                 for found in _INSTALL.finditer(part):
                     for name, place in _packages_of_command(found["rest"]):
@@ -120,6 +126,37 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
     # Downloading and running is the stronger word for the same line.
     piped = {h.line for h in out if h.door == "download-run"}
     return [h for h in out if not (h.door == "net-out" and h.line in piped)]
+
+
+def _about(signal: dict, found: re.Match) -> str:
+    """The one thing a line signal can name: an address, a key file, a variable or a right."""
+    if signal["door"] == "net-out":
+        host = _HOST.search(found[0])
+        return host[1] if host else ""
+    if signal["name"] == "a key file":
+        return found[0]
+    return found.groupdict().get("what") or ""
+
+
+def said(hit: Hit, file: str) -> str:
+    """What this one change does, in a few words, with the thing it names."""
+    name, about = hit.key[0], hit.about
+    if hit.door == "agent-rules":
+        name, about = "settings" if kind_of(file) == "settings" else "instructions", ""
+    elif hit.door == "new-package" and name == "installed":
+        name, about = "from an unusual place" if hit.key[2] else "installed", hit.key[1]
+    elif hit.door == "runs-at-install" and name in _DATA["package_keys"]["scripts"]:
+        name, about = "a script at install", name
+    elif hit.door == "hidden-text":
+        about = hit.key[1]
+    elif name == "a workflow may write":
+        about = about.partition(":")[0]
+    # The name comes from the change: only what can be seen of it, and not much of it.
+    about = "".join(c for c in about if c.isprintable()).strip()
+    if len(about) > _TOLD:
+        about = about[:_TOLD] + "…"
+    phrase = _SAYS.get(name, SENTENCES[hit.door])
+    return f"{phrase}: {about}" if about else phrase
 
 
 def hidden_hits(text: str) -> list[Hit]:
@@ -296,7 +333,7 @@ class _Python:
     def _environ(self, key: ast.expr, node: ast.AST, out: list[Hit]) -> None:
         name = key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else ""
         if _PATHS["a key from the environment"].search(name):
-            out.append(Hit("keys-read", ("a key from the environment", name), node.lineno))
+            out.append(Hit("keys-read", ("a key from the environment", name), node.lineno, name))
 
     def _addresses(self, out: list[Hit]) -> None:
         """The outside hosts a file that can talk to a network names, however the call gets them."""
@@ -306,7 +343,7 @@ class _Python:
         for node in self.nodes:
             text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
             if " " not in text and (found := _ADDRESS.match(text)) and not _LOCAL.search(text):
-                out.append(Hit("net-out", ("an address", found[0]), node.lineno))
+                out.append(Hit("net-out", ("an address", found[0]), node.lineno, _host(found[0])))
 
     def _joined(self, node: ast.expr, out: list[Hit], reads: bool = False) -> None:
         """A key file that is opened, or a path to one from a home folder; any other mention is silent."""
@@ -323,7 +360,7 @@ class _Python:
         if not (reads or home or _HOME.search(text)):
             return
         if found := _PATHS["a key file"].search("/" + text + "/" * text.endswith((".ssh", ".gnupg"))):
-            out.append(Hit("keys-read", ("a key file", found[0]), node.lineno))
+            out.append(Hit("keys-read", ("a key file", found[0]), node.lineno, found[0]))
 
     def _assign(self, node: ast.Assign, out: list[Hit]) -> None:
         value = node.value
@@ -393,7 +430,8 @@ class _Python:
             elif kind == "umask" and known and fixed and first.value == 0:
                 key = (rule["name"], name)
             if key:
-                out.append(Hit(door, key, node.lineno))
+                url = first.value if fixed and isinstance(first.value, str) else ""
+                out.append(Hit(door, key, node.lineno, _host(url) if door == "net-out" else ""))
 
     def _command(self, first: ast.expr, node: ast.Call, out: list[Hit]) -> None:
         """A command written out in the code, read as a shell line."""
@@ -409,7 +447,12 @@ class _Python:
             else:
                 words.append("$X")
         for hit in line_hits(" ".join(words).replace("\n", " "), "command"):
-            out.append(Hit(hit.door, hit.key, node.lineno))
+            out.append(Hit(hit.door, hit.key, node.lineno, hit.about))
+
+
+def _host(url: str) -> str:
+    found = _HOST.match(url)
+    return found[1] if found else ""
 
 
 def _loopback(node: ast.Call) -> bool:
@@ -497,15 +540,18 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         for hit, file, _ in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
             if more[hit.door, hit.key] > 0:
                 more[hit.door, hit.key] -= 1
-                found.append((hit.door, move, file, hit.line, commit))
+                told = (bool(hit.about), said(hit, file))
+                found.append((hit.door, move, file, hit.line, commit, told))
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}
-    for door, move, file, line, commit in sorted(
+    for door, move, file, line, commit, told in sorted(
         found, key=lambda f: (order.index(f[0]), f[2], f[1] != "new", f[3])
     ):
         # One line for a whole instruction file and direction; else one per id and line.
         key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
-        kept.setdefault(key, (door, move, file, line, commit))
+        # Of two signals on one line, the one that can name the thing speaks.
+        if key not in kept or told[0] > kept[key][5][0]:
+            kept[key] = (door, move, file, line, commit, told)
     # An instruction file that says something new is shown as that; "gone" is for one that only says less.
     for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
         if (door, "new", file) in kept:
@@ -515,9 +561,10 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         {
             "door": door,
             "move": move,
+            "says": told[1],
             "citation": {"file": file, "start_line": line, "end_line": line, "commit": commit},
         }
-        for door, move, file, line, commit in list(kept.values())[:most]
+        for door, move, file, line, commit, told in list(kept.values())[:most]
     ]
     return {
         "found": lines,

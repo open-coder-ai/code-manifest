@@ -233,3 +233,36 @@ def test_the_box_leaves_the_start_view_as_it_was():
     boxed = soup_of(render({**report, "doors": {"found": []}})).select_one(".view.start")
     boxed.select_one("#doors").decompose()
     assert boxed.get_text(" ", strip=True) == without.get_text(" ", strip=True)
+
+
+@pytest.mark.parametrize("part", ["signals", "python", "hidden"])
+def test_each_signal_has_a_short_sentence_of_its_own(part):
+    for signal in doors._DATA[part]:
+        assert 2 <= len(signal["says"].split()) <= 9, signal["name"]
+
+
+@pytest.mark.parametrize(
+    ("file", "after", "says"),
+    [
+        ("a.sh", "curl -k https://api.example.invalid/x\n", "turns certificate checking off"),
+        ("a.sh", "curl https://api.example.invalid/x\n", "calls an outside address: api.example.invalid"),
+        ("requirements.txt", "stand-in-helper==1\n", "adds a package: stand-in-helper"),
+        ("a.js", "eval(x);\n", "runs text as a program"),
+    ],
+)
+def test_the_line_says_what_this_change_does(tmp_path, file, after, says):
+    seen = found(tmp_path, {file: "\n"}, {file: after})
+    assert says in [d["says"] for d in seen]
+
+
+def test_the_box_shows_the_short_sentence_and_the_familys_only_without_one():
+    cite = {"file": "a.py", "start_line": 1, "end_line": 1}
+    lines = [
+        {"door": "runs-text", "move": "new", "says": "<b>loads</b> data", "citation": cite},
+        {"door": "runs-text", "move": "gone", "citation": cite},
+    ]
+    box = soup_of(render({**minimal(), "doors": {"found": lines}})).select_one("#doors")
+    assert [li.select_one(".ds").get_text() for li in box.select(".dl li")] == [
+        "<b>loads</b> data",
+        doors.SENTENCES["runs-text"],
+    ]

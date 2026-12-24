@@ -1084,7 +1084,7 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         fill(
             "doors_item.html",
             move="new" if d.get("move") == "new" else "gone",
-            sentence=esc(DOOR_SENTENCES[d["door"]]),
+            sentence=esc(d.get("says") or DOOR_SENTENCES[d["door"]]),
             cite=cite(d["citation"], repo),
         )
         for d in found.get("found") or []
