@@ -1,0 +1,485 @@
+"""What a change opens or closes, read from the two versions by the program and never by the model."""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+from .changes import Changes
+from .ids import read_source
+
+_DATA = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
+SENTENCES: dict[str, str] = _DATA["sentences"]
+_LIMITS = _DATA["limits"]
+_SIGNALS = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["signals"]]
+_HIDDEN = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["hidden"]]
+_LOCAL = re.compile(_DATA["local_address"])
+_INSTALL = re.compile(_DATA["installs"]["pattern"])
+_UNUSUAL = re.compile(_DATA["package_keys"]["unusual"])
+_PATHS = {s["name"]: re.compile(s["pattern"]) for s in _DATA["python"] if "pattern" in s}
+_COMMENTS = tuple(_DATA["comment_starts"])
+_VERSION = re.compile(r"\d+(?:\.\d+)+")
+_REQUIREMENT = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]{0,100})")
+
+
+@dataclass(frozen=True)
+class Hit:
+    """One thing seen in one version: its id, what tells it apart, and its line."""
+
+    door: str
+    key: tuple
+    line: int
+
+
+def kind_of(file: str) -> str | None:
+    """The kind of a file, which says the signals that read it."""
+    return next((k for k, globs in _DATA["kinds"] if any(fnmatchcase(file, g) for g in globs)), None)
+
+
+def _squeeze(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _chunks(line: str):
+    """A line in pieces short enough that no pattern takes long on it."""
+    size, step = _LIMITS["line_chars"], _LIMITS["line_chars"] - _LIMITS["overlap"]
+    if len(line) <= size:
+        yield line
+        return
+    for start in range(0, len(line), step):
+        yield line[start : start + size]
+
+
+def _in_run(lines: list[str]) -> list[bool]:
+    """For each workflow line, whether it is part of a run step's script."""
+    out, under = [], None
+    for line in lines:
+        indent = len(line) - len(line.lstrip())
+        if under is not None and line.strip() and indent <= under:
+            under = None
+        found = re.match(r"\s{0,40}(?:-\s{1,9})?(?:run|script)\s{0,9}:(.*)$", line[:2000])
+        if found and found[1].strip()[:1] in ("|", ">"):
+            under = line.index(line.lstrip()[0]) + (2 if line.lstrip().startswith("- ") else 0)
+        out.append(bool(found) or under is not None)
+    return out
+
+
+def _packages_of_command(rest: str):
+    """(name, unusual place) of every package an install command names."""
+    words = rest.split()
+    source, skip = "", ""
+    names = []
+    for word in words:
+        word = word.strip("\"'")
+        if skip:
+            source = word if skip in _DATA["installs"]["sources"] else source
+            skip = ""
+        elif word.split("=", 1)[0] in _DATA["installs"]["sources"] and "=" in word:
+            source = word.split("=", 1)[1]
+        elif word in _DATA["installs"]["with_value"]:
+            skip = word
+        elif not word or word.startswith(("-", ".", "/", "$")):
+            continue
+        elif "://" in word or word.startswith("git+"):
+            names.append((word, word))
+        elif found := re.match(r"(@?[A-Za-z0-9][\w./-]{0,100})", word):
+            names.append((found[1], ""))
+    return [(name, place or source) for name, place in names]
+
+
+def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
+    """What the line signals of one kind of file see in a text."""
+    out = []
+    lines = text.split("\n")
+    runs = _in_run(lines) if kind == "workflow" else None
+    signals = [s for s in _SIGNALS if kind in s["kinds"] and (only is None or s["door"] in only)]
+    plain = kind not in ("instructions", "command")
+    for n, line in enumerate(lines, 1):
+        if not line.strip() or (plain and line.lstrip().startswith(_COMMENTS)):
+            continue
+        for part in _chunks(line):
+            for s in signals:
+                if s.get("in_run") and not runs[n - 1]:
+                    continue
+                for found in s["regex"].finditer(part):
+                    what = found.groupdict().get("what") or found[0]
+                    out.append(Hit(s["door"], (s["name"], _squeeze(what)), n))
+            if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
+                for found in _INSTALL.finditer(part):
+                    for name, place in _packages_of_command(found["rest"]):
+                        out.append(Hit("new-package", ("installed", name, place), n))
+    # Downloading and running is the stronger word for the same line.
+    piped = {h.line for h in out if h.door == "download-run"}
+    return [h for h in out if not (h.door == "net-out" and h.line in piped)]
+
+
+def hidden_hits(text: str) -> list[Hit]:
+    """Characters a person cannot see; the key holds the line, so a moved one is not new."""
+    out = []
+    if text.isascii():
+        return out
+    for n, line in enumerate(text.removeprefix("\ufeff").split("\n"), 1):
+        for s in _HIDDEN:
+            if found := s["regex"].search(line):
+                out.append(Hit("hidden-text", (s["name"], f"U+{ord(found[0]):04X}", _squeeze(line)), n))
+    return out
+
+
+def rule_hits(text: str) -> list[Hit]:
+    """Every line of an instruction or settings file that says something."""
+    return [
+        Hit("agent-rules", (_VERSION.sub("N", _squeeze(line).rstrip(",")),), n)
+        for n, line in enumerate(text.split("\n"), 1)
+        if any(c.isalnum() for c in line)
+    ]
+
+
+def _find_line(lines: list[str], name: str, start: int = 0) -> int:
+    return next((n for n, line in enumerate(lines[start:], start + 1) if name in line), 1)
+
+
+def _package_json(text: str) -> list[Hit]:
+    """Packages and install-time scripts, by name, from the file read as JSON."""
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    lines = text.split("\n")
+    keys = _DATA["package_keys"]
+    out = []
+    for part in keys["dependencies"]:
+        found = data.get(part)
+        for name, spec in found.items() if isinstance(found, dict) else ():
+            spec = str(spec)
+            place = spec if _UNUSUAL.search(spec) else ""
+            out.append(Hit("new-package", ("installed", name, place), _find_line(lines, f'"{name}"')))
+    scripts = data.get("scripts")
+    for name, command in scripts.items() if isinstance(scripts, dict) else ():
+        if name in keys["scripts"]:
+            line = _find_line(lines, f'"{name}"')
+            out.append(Hit("runs-at-install", (name, _squeeze(str(command))), line))
+    return out
+
+
+def _manifest(text: str, kind: str) -> list[Hit]:
+    """Packages of the other manifests, by name."""
+    out = []
+    section = ""
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw[: _LIMITS["line_chars"]].strip()
+        if not line or line.startswith(("#", "//")):
+            continue
+        name, spec = None, line
+        if kind == "requirements":
+            if line.startswith(("--index-url", "--extra-index-url", "-i ", "--find-links", "--trusted-host")):
+                name = line
+            elif found := re.match(r"(?:-e\s{1,9})?((?:git\+|https?://)\S{1,300})", line):
+                name = spec = found[1]
+            elif found := _REQUIREMENT.match(line):
+                name, spec = found[1].lower(), line.partition("@")[2].strip()
+        elif kind == "go-mod":
+            if found := re.match(
+                r"(?:require\s{1,9}|replace\s{1,9})?([\w.-]{1,80}\.[a-z]{2,9}/\S{1,200})", line
+            ):
+                name, spec = found[1], line if "=>" in line else ""
+        elif kind == "gemfile":
+            if found := re.match(r"gem\s{1,9}[\"']([\w.-]{1,100})[\"']", line):
+                name, spec = found[1], line if re.search(r"\b(?:git|path|source):", line) else ""
+        elif line.startswith("["):
+            section = line
+        elif kind == "cargo" and "dependencies" in section:
+            if found := re.match(r"([\w-]{1,100})\s{0,9}=(.{0,300})", line):
+                name, spec = found[1], found[2]
+        elif kind == "pyproject" and re.search(r"project|build-system|dependency", section):
+            for found in re.finditer(
+                r"[\"']([A-Za-z0-9][\w.-]{0,80})(\[[\w,\s-]{0,80}\])?\s{0,3}(?:[<>=~!@;][^\"']{0,200})?[\"']",
+                line,
+            ):
+                if re.search(
+                    r"(?:^|_)(?:dependencies|requires)\b|^[\"']|^\w{1,40}\s{0,9}=\s{0,9}\[", line
+                ) and not line.startswith(
+                    (
+                        "name",
+                        "version",
+                        "description",
+                        "readme",
+                        "license",
+                        "keywords",
+                        "classifiers",
+                        "authors",
+                        "packages",
+                    )
+                ):
+                    place = found[0] if "://" in found[0] else ""
+                    out.append(Hit("new-package", ("installed", found[1].lower(), place), n))
+        if name:
+            out.append(Hit("new-package", ("installed", name, spec if _UNUSUAL.search(spec) else ""), n))
+    return out
+
+
+class _Python:
+    """The signals of one Python file read by its syntax tree."""
+
+    def __init__(self, tree: ast.Module):
+        self.nodes = list(ast.walk(tree))
+        self.names: dict[str, str] = {}
+        for node in self.nodes:
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    self.names[a.asname or a.name.split(".")[0]] = (
+                        a.name if a.asname else a.name.split(".")[0]
+                    )
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                for a in node.names:
+                    self.names[a.asname or a.name] = f"{node.module}.{a.name}"
+        self.made: dict[str, str] = {}
+        for node in self.nodes:
+            pairs = []
+            if isinstance(node, ast.Assign):
+                pairs = [(t, node.value) for t in node.targets]
+            elif isinstance(node, (ast.With, ast.AsyncWith)):
+                pairs = [(i.optional_vars, i.context_expr) for i in node.items]
+            for target, value in pairs:
+                if isinstance(target, ast.Name) and isinstance(value, ast.Call):
+                    self.made[target.id] = self.dotted(value.func, follow=False) + "()"
+
+    def dotted(self, node: ast.expr, follow: bool = True) -> str:
+        """The full name a called expression stands for, as far as the file says."""
+        parts: list[str] = []
+        for _ in range(12):
+            if isinstance(node, ast.Attribute):
+                parts.append(node.attr)
+                node = node.value
+            elif isinstance(node, ast.Call):
+                parts.append("()")
+                node = node.func
+            else:
+                break
+        if not isinstance(node, ast.Name):
+            root = "?"
+        elif follow and node.id in self.made:
+            root = self.made[node.id]
+        else:
+            root = self.names.get(node.id, node.id)
+        for part in reversed(parts):
+            root += part if part == "()" else "." + part
+        return root
+
+    def hits(self) -> list[Hit]:
+        out: list[Hit] = []
+        for node in self.nodes:
+            if isinstance(node, ast.Call):
+                self._call(node, out)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._routes(node, out)
+            elif isinstance(node, ast.Assign):
+                self._assign(node, out)
+            elif isinstance(node, ast.Subscript) and self.dotted(node.value) == "os.environ":
+                self._environ(node.slice, node, out)
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+                self._joined(node, out)
+        piped = {h.line for h in out if h.door == "download-run"}
+        return [h for h in out if not (h.door == "net-out" and h.line in piped)]
+
+    def _environ(self, key: ast.expr, node: ast.AST, out: list[Hit]) -> None:
+        name = key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else ""
+        if _PATHS["a key from the environment"].search(name):
+            out.append(Hit("keys-read", ("a key from the environment", name), node.lineno))
+
+    def _joined(self, node: ast.expr, out: list[Hit]) -> None:
+        parts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        # ast.walk goes by depth: the parts are put back in the order they are written.
+        ordered = sorted(
+            (n for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)),
+            key=lambda n: (n.lineno, n.col_offset),
+        )
+        text = "/".join(n.value.strip("/") for n in ordered) if parts else ""
+        if found := _PATHS["a key file"].search("/" + text + "/" * text.endswith((".ssh", ".gnupg"))):
+            out.append(Hit("keys-read", ("a key file", found[0]), node.lineno))
+
+    def _assign(self, node: ast.Assign, out: list[Hit]) -> None:
+        value = node.value
+        said = str(value.value) if isinstance(value, ast.Constant) else self.dotted(value)
+        for rule in (r for r in _DATA["python"] if r["type"] == "assign"):
+            for target in node.targets:
+                if isinstance(target, ast.Attribute) and rule["attributes"].get(target.attr) == said:
+                    out.append(Hit(rule["door"], (rule["name"], target.attr), node.lineno))
+
+    def _routes(self, node: ast.AST, out: list[Hit]) -> None:
+        for rule in (r for r in _DATA["python"] if r["type"] == "route"):
+            for d in node.decorator_list:
+                if not (isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.args):
+                    continue
+                path = d.args[0].value if isinstance(d.args[0], ast.Constant) else None
+                verb = d.func.attr in rule["verbs"] and isinstance(path, str) and path.startswith("/")
+                if verb or d.func.attr in rule["routes"]:
+                    out.append(Hit(rule["door"], (rule["name"], d.func.attr, ast.dump(d.args[0])), d.lineno))
+
+    def _call(self, node: ast.Call, out: list[Hit]) -> None:
+        name = self.dotted(node.func)
+        first = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "url"), None)
+        fixed = isinstance(first, ast.Constant)
+        if name in ("os.getenv", "os.environ.get") and first is not None:
+            self._environ(first, node, out)
+        if name in _DATA["python_commands"] and first is not None:
+            self._command(first, node, out)
+        for rule in _DATA["python"]:
+            kind, door, known = rule["type"], rule["door"], name in rule.get("calls", ())
+            key = None
+            if kind == "call" and known:
+                texts = [a.value for a in node.args[:2] if isinstance(a, ast.Constant)]
+                if not (door == "net-out" and any(isinstance(t, str) and _LOCAL.search(t) for t in texts)):
+                    key = (rule["name"], name.rsplit(".", 1)[-1], ast.dump(first) if first else "")
+            elif kind == "eval" and known and first is not None and not fixed:
+                key = (rule["name"], name)
+            elif kind == "shell" and known and first is not None and not fixed:
+                shell = name.startswith("os.") or name.endswith(("getoutput", "_shell"))
+                if shell or any(k.arg == "shell" and _true(k.value) for k in node.keywords):
+                    key = (rule["name"], name)
+            elif kind == "fetch-run" and known and first is not None:
+                calls = (self.dotted(n.func) for n in ast.walk(first) if isinstance(n, ast.Call))
+                if any(c.startswith(("urllib.request.urlopen", "requests.get", "httpx.get")) for c in calls):
+                    key = (rule["name"], name)
+            elif kind == "keyword":
+                for k in node.keywords:
+                    want = rule["keywords"].get(k.arg or "")
+                    if want is None:
+                        continue
+                    if (
+                        want == "*"
+                        or (isinstance(k.value, ast.Constant) and k.value.value is want)
+                        or (
+                            isinstance(want, str)
+                            and isinstance(k.value, ast.Constant)
+                            and k.value.value == want
+                        )
+                    ):
+                        out.append(Hit(door, (rule["name"], name, k.arg), k.value.lineno))
+            elif kind == "paths" and known:
+                self._joined(node, out)
+            elif kind == "mode" and (known or (name.endswith(".chmod") and "chmod" in name)):
+                numbers = [a.value for a in node.args if isinstance(a, ast.Constant) and type(a.value) is int]
+                if numbers and numbers[-1] & 0o022:
+                    key = (rule["name"], oct(numbers[-1]))
+            elif kind == "umask" and known and fixed and first.value == 0:
+                key = (rule["name"], name)
+            if key:
+                out.append(Hit(door, key, node.lineno))
+
+    def _command(self, first: ast.expr, node: ast.Call, out: list[Hit]) -> None:
+        """A command written out in the code, read as a shell line."""
+        parts = first.elts if isinstance(first, (ast.List, ast.Tuple)) else [first]
+        words = []
+        for part in parts:
+            if isinstance(part, ast.JoinedStr):
+                words.append(
+                    "".join(str(v.value) if isinstance(v, ast.Constant) else "$X" for v in part.values)
+                )
+            elif isinstance(part, ast.Constant) and isinstance(part.value, str):
+                words.append(part.value)
+            else:
+                words.append("$X")
+        for hit in line_hits(" ".join(words).replace("\n", " "), "command"):
+            out.append(Hit(hit.door, hit.key, node.lineno))
+
+
+def _true(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and node.value is True
+
+
+def python_hits(text: str) -> list[Hit] | None:
+    """What the syntax tree of a Python file holds; None when it cannot be read as one."""
+    try:
+        return _Python(ast.parse(text)).hits()
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+def hits(text: str, file: str) -> tuple[list[Hit], bool]:
+    """Everything seen in one version of a file, and whether a Python file was read by its lines only."""
+    kind = kind_of(file)
+    by_lines = False
+    out = hidden_hits(text)
+    if kind in _DATA["agent_rules"]["kinds"]:
+        out += rule_hits(text)
+    if kind == "python":
+        found = python_hits(text)
+        by_lines = found is None
+        out += line_hits(text, "code") if found is None else found
+    elif kind == "package-json":
+        out += _package_json(text) + line_hits(
+            text, kind, frozenset({"download-run", "net-out", "check-off"})
+        )
+    elif kind in ("requirements", "pyproject", "go-mod", "cargo", "gemfile"):
+        out += _manifest(text, kind)
+    elif kind:
+        out += line_hits(text, kind)
+    return out, by_lines
+
+
+def _changed_spans(changes: Changes) -> dict[str, list[list]]:
+    """Per file, the changed line ranges at base and at head."""
+    spans: dict[str, list[list]] = {}
+    for file, sides in [*changes.python.items(), *((r["file"], r) for r in changes.regions)]:
+        mine = spans.setdefault(file, [[], []])
+        mine[0].extend(sides["old"])
+        mine[1].extend(sides["new"])
+    return spans
+
+
+def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
+    """What the change adds or takes away, by id, each with a citation; a moved line is neither."""
+    spans = _changed_spans(changes)
+    seen: list[list[tuple[Hit, str, bool]]] = [[], []]
+    by_lines, too_large, left = [], [], _LIMITS["change_chars"]
+    for file in sorted(spans):
+        texts = [read_source(repo, commit, file) or "" for commit in (base, head)]
+        size = max(map(len, texts))
+        if size > _LIMITS["file_chars"] or size > left:
+            too_large.append(file)
+            continue
+        left -= size
+        for side, text in enumerate(texts):
+            found, lines_only = hits(text, file)
+            if lines_only:
+                by_lines.append(file)
+            for hit in found:
+                near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
+                seen[side].append((hit, file, near))
+    found = []
+    counts = [Counter((h.door, h.key) for h, _, _ in side) for side in seen]
+    for side, move, commit in ((1, "new", head), (0, "gone", base)):
+        more = counts[side] - counts[1 - side]
+        # The changed lines are asked first, so the citation is the line the change wrote or took.
+        for hit, file, _ in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
+            if more[hit.door, hit.key] > 0:
+                more[hit.door, hit.key] -= 1
+                found.append((hit.door, move, file, hit.line, commit))
+    order = list(SENTENCES)
+    kept: dict[tuple, tuple] = {}
+    for door, move, file, line, commit in sorted(
+        found, key=lambda f: (order.index(f[0]), f[2], f[1] != "new", f[3])
+    ):
+        # One line for a whole instruction file and direction; else one per id and line.
+        key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
+        kept.setdefault(key, (door, move, file, line, commit))
+    lines = [
+        {
+            "door": door,
+            "move": move,
+            "citation": {"file": file, "start_line": line, "end_line": line, "commit": commit},
+        }
+        for door, move, file, line, commit in kept.values()
+    ]
+    return {
+        "found": lines,
+        "lines_only": sorted(set(by_lines)),
+        "too_large": too_large,
+    }
