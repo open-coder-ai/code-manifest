@@ -157,7 +157,7 @@ class _Page:
                 unseen.append("programs started" if kind == "starts" else "files written or removed")
         needed = needed_by(self.scan.needs)
         if needed:
-            rows.append(("It needs " + _plural(len(needed), "package"), self.other_packages(needed)))
+            rows.append((self.needs_heading(needed), self.other_packages(needed)))
         else:
             unseen.append("packages it needs")
         rights: dict[str, set] = {}
@@ -186,12 +186,18 @@ class _Page:
         if unseen:
             notes.append(PAGE["not_seen"].replace("__WHAT__", ", ".join(unseen)))
         if self.scan.needs_not_read:
-            kinds = ", ".join(sorted({posixpath.basename(f) for f in self.scan.needs_not_read}))
+            files = sorted(set(self.scan.needs_not_read))
+            kinds = ", ".join(map(printable, files[: PAGE["lines_shown"]]))
             notes.append(f"{PAGE['needs_not_read']}: {kinds}.")
         if self.scan.acts_not_read:
             languages = ", ".join(sorted({language for _, language in self.scan.acts_not_read}))
             notes.append(f"{PAGE['acts_not_read']}: {languages}.")
         return fill("whole_gold.html", items=items, notes="".join(_p(esc(n), "ccode") for n in notes))
+
+    def needs_heading(self, needed) -> str:
+        """How many packages the program needs: "at least" while a manifest is not read, or only in part."""
+        least = "at least " if self.scan.needs_not_read else ""
+        return f"It needs {least}{_plural(len(needed), 'package')}"
 
     def only_own(self) -> bool:
         """True when every file that uses the network writes no address but this computer's own."""
@@ -414,7 +420,7 @@ class _Page:
         """The packages needed, then every place a package is named."""
         needed = sorted(needed_by(self.scan.needs))
         first = _sec(
-            f"It needs {_plural(len(needed), 'package')}",
+            self.needs_heading(needed),
             _folded([f"<code>{_name(n)}</code>" for n in needed], "Names"),
         )
         return (first if needed else "") + self.named_packages()

@@ -6,7 +6,7 @@
   },
   "other_languages": {
     "writer": "small",
-    "text": "measured once on a project in Java, not Python: 59 functions, 3 helpers, 28,133 tokens in, 16,034 out, 0.04 USD at list price, 42 s. One case, not a price for yours."
+    "text": "measured on one project in Java, not Python, in two runs: 59 functions, 0.04 and 0.06 USD at list price, 42 and 56 s. One case, not a price for yours."
   },
   "front": {"usd": 0.031, "seconds": 17}
 }

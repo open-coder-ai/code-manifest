@@ -95,7 +95,7 @@ dependencies {
     needed, named, unread = gradle(plain)
     assert needed == ["org.example:core", "org.example:face"] and not unread
     assert [n for n, _ in named] == ["org.example:core", "org.example:check", "org.example:face"]
-    for computed in ('implementation "org.example:core:$v"', "implementation libs.core", "api project(':a')"):
+    for computed in ("implementation libs.core", "api project(':a')"):
         assert gradle(f"dependencies {{\n  {computed}\n}}\n")[2], computed
     assert gradle("dependencies { implementation 'a.b:c:1' }\n") == (["a.b:c"], [("a.b:c", 1)], False)
 
@@ -258,3 +258,46 @@ def test_a_call_beside_a_declaration_is_still_a_call(line):
 
 def test_a_go_method_handed_on_is_a_call():
     assert called('func f(s *S) {\n  http.HandleFunc("/", s.stop)\n}', "go", "stop")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "implementation \"org.example.thing:thing-core:${findProperty('v') ?: '4.2.1'}\"",
+        'implementation("org.example.thing:thing-core:$version")',
+        "implementation 'org.example.thing:thing-core:' + version",
+    ],
+)
+def test_a_computed_version_alone_leaves_the_package_named(line):
+    assert gradle(f"dependencies {{\n  {line}\n}}\n") == (
+        ["org.example.thing:thing-core"],
+        [("org.example.thing:thing-core", 2)],
+        False,
+    )
+
+
+@pytest.mark.parametrize(
+    "line", ['implementation "org.example:$name:1.0"', 'implementation "$group:core:1.0"']
+)
+def test_a_computed_group_or_name_stays_unread(line):
+    assert gradle(f"dependencies {{\n  {line}\n}}\n") == ([], [], True)
+
+
+def test_a_manifest_read_in_part_gives_at_least_and_is_named_with_its_folder(tmp_path, run):
+    files = {
+        "A.java": "class A {\n  void a() {\n  }\n}\n",
+        "app/build.gradle": "dependencies {\n  implementation libs.core\n  implementation 'org.example:log:2'\n}\n",
+        "lib/build.gradle": "dependencies {\n  implementation 'org.example:other:1'\n}\n",
+    }
+    text = said(page_of(run, commit(tmp_path / "repo", files), tmp_path))
+    assert "It needs at least 2 packages" in text
+    assert "Not read for the packages needed: app/build.gradle." in text
+
+
+def test_a_manifest_read_whole_gives_the_number(tmp_path, run):
+    files = {
+        "A.java": "class A {\n  void a() {\n  }\n}\n",
+        "build.gradle": "dependencies {\n  api 'a.b:c:1'\n}\n",
+    }
+    text = said(page_of(run, commit(tmp_path / "repo", files), tmp_path))
+    assert "It needs 1 package" in text and "at least" not in text

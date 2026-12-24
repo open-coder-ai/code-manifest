@@ -237,7 +237,7 @@ def planned(run, repo, *more):  # noqa: F811
 def test_the_plan_says_the_one_case_measured_for_another_language(tmp_path, run, helpers):  # noqa: F811
     helpers()
     java = planned(run, commit(tmp_path / "java", JAVA))
-    assert "cost: unmeasured" in java and "59 functions, 3 helpers" in java and "One case" in java
+    assert "cost: unmeasured" in java and "59 functions, 0.04 and 0.06 USD" in java and "One case" in java
     python = planned(run, commit(tmp_path / "python", CODE))
     assert "cost: about $" in python and "59 functions" not in python
     assert "59 functions" not in planned(run, tmp_path / "java", "--writer", "middle")

@@ -266,7 +266,7 @@ def test_only_the_packages_the_program_needs_are_counted(tmp_path, run, helpers)
     helpers()
     write(run, repo)
     page = page_of(run, repo)
-    assert "It needs 2 packages" in page and "more named for tools" in page
+    assert "It needs at least 2 packages" in page and "more named for tools" in page
     assert "Not read for the packages needed: setup.py" in page
 
 

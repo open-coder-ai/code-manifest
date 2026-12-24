@@ -6,6 +6,8 @@
 
 - It quotes the first full paragraph of the README at its top, as its authors' words, marked as not checked. No
   helper is given them.
+- A `build.gradle` line whose version alone is computed is read for its group and name. While a manifest is not
+  read, or only in part, the page says "at least", and names the file with its folder.
 - For a language whose price is not measured, it tells the one case measured in Java, as one case.
 
 **What a change opens or closes**

@@ -21,6 +21,11 @@ _GRADLE_LINE = re.compile(
 )
 # A quoted text, which may hold what looks like a comment, or a comment to its end. One pass reads them.
 _GRADLE_COMMENT = re.compile(r""""(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|//[^\n]*|/\*""")
+# The same with a version that is computed: group and name are still written out.
+_GRADLE_VERSION = re.compile(
+    r"""(\w+)(?:\s*\(\s*|\s+)(?:"([\w.-]+:[\w.-]+):(?=[^"]{0,300}\$)[^"]{0,300}"|(["'])([\w.-]+:[\w.-]+):\3\s*\+\s*[\w.]{1,200})"""
+    r"""(?:\s*\))?(?:\s*;)?(?:\s*\{.*)?"""
+)
 _GRADLE_BLOCK = re.compile(r"\bdependencies\s*\{")
 _GRADLE = ("build.gradle", "build.gradle.kts")
 # What the program needs to run; tools for building and tests are under other words.
@@ -72,10 +77,14 @@ def gradle(text: str) -> tuple[list[str], list[tuple[str, int]], bool]:
         if was != 1 or said in ("", "}"):
             continue
         if found := _GRADLE_LINE.fullmatch(said):
-            named.append((found[3], number))
-            needed_here += [found[3]] if found[1] in _RUNS else []
+            word, name = found[1], found[3]
+        elif found := _GRADLE_VERSION.fullmatch(said):
+            word, name = found[1], found[2] or found[4]
         else:
             unread = True
+            continue
+        named.append((name, number))
+        needed_here += [name] if word in _RUNS else []
     return needed_here, named, unread
 
 
