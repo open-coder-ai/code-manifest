@@ -1,6 +1,7 @@
 """The page of a whole repository says of calls, the network, uses and packages no more than it read."""
 
 import json
+import time
 
 import pytest
 from bs4 import BeautifulSoup
@@ -124,7 +125,10 @@ def test_the_page_of_a_java_project(tmp_path, run):
     }
     text = said(page_of(run, commit(tmp_path / "repo", files), tmp_path))
     assert "It uses the network" in text and "sends" not in text
-    assert "1 place; the only addresses written in those files are this computer's own" in text
+    assert (
+        "1 place; the only addresses found in those files are this computer's own; they can still get others"
+        in text
+    )
     assert "No file that was read names a package. Not read: build.gradle." in text
     assert "no other part seen" not in text
     plan = run("plan", tmp_path / "repo")[1]
@@ -201,3 +205,56 @@ def test_a_java_file_that_is_removed_is_seen(line):
 )
 def test_a_delete_of_something_that_is_no_file_is_not(line):
     assert acts(line, line, "java") == set()
+
+
+# Texts that a repository could hold to stall a run, each with the time it may take.
+@pytest.mark.parametrize(
+    "work",
+    [
+        lambda: gradle("/* " * 100_000),
+        lambda: gradle("dependencies {\n  implementation 'a:b'" + " " * 100_000 + "x\n}"),
+        lambda: gradle('dependencies {\n  implementation "' + '\\"' * 100_000 + "\n}"),
+        lambda: called("x\n" + "if(testing)\n" * 50_000, "javascript"),
+        lambda: called("void a() {\n" + "int testing(" * 50_000 + "\n}", "java"),
+        lambda: called("void a() {\n" + ">" * 200_000 + " testing\n}", "java"),
+        lambda: startable("@" + "a" * 200_000 + "!\nvoid f() {}", "java", 2, 2, "f"),
+        lambda: own_only("://" * 100_000 + "'a." * 100_000),
+        lambda: acts("new File(a " * 20_000, "new File(a " * 20_000, "java"),
+    ],
+    ids=[
+        "comments",
+        "spaces",
+        "quotes",
+        "brackets",
+        "declarations",
+        "marks",
+        "annotation",
+        "addresses",
+        "files",
+    ],
+)
+def test_a_text_made_to_stall_is_read_in_time(work):
+    began = time.monotonic()
+    work()
+    assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "name"),
+    [
+        ("java", "void stop(){ x = 1; }", "stop"),
+        ("csharp", "static void main(String[] a){ run(); }", "main"),
+        ("java", "void a() {\n  new R() { public void stop() { } };\n}", "stop"),
+    ],
+)
+def test_a_declared_method_is_no_call(language, text, name):
+    assert not called(text, language, name)
+
+
+@pytest.mark.parametrize("line", ["stop();", "return stop();", "new Thread(x) { }; stop();", "if (stop()) {"])
+def test_a_call_beside_a_declaration_is_still_a_call(line):
+    assert called(f"void a() {{\n  {line}\n}}", "java", "stop")
+
+
+def test_a_go_method_handed_on_is_a_call():
+    assert called('func f(s *S) {\n  http.HandleFunc("/", s.stop)\n}', "go", "stop")

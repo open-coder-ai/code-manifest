@@ -8,7 +8,7 @@ import re
 _TLDS = (
     "com|net|org|io|dev|ai|app|co|info|biz|cloud|edu|gov|uk|de|fr|in|jp|cn|ru|eu|us|me|tech|xyz|site|online"
 )
-_TLDS += "|internal|lan|local|invalid|example|test"
+_TLDS += "|internal|lan|local|invalid|example|test|zip|mov|top|shop|club|live|pro|cc|tk|pw"
 _URL = re.compile(
     r"(?<![\w+.-])[a-z][a-z0-9+.-]{1,20}://(?:[^\s/\"'<>`@]{0,100}@)?(\[[^\]\s]{0,60}\]|[^\s/\"'<>`?#:)]{0,200})"
 )
