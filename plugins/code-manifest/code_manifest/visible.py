@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from functools import lru_cache
 
 # Drawn as nothing or as a blank, yet not controls, formats or spaces by their category.
 _BLANK = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 # Joiners: part of how several scripts and emoji are written, between characters that are not ASCII.
 _JOINERS = frozenset("\u200c\u200d")
+
+
+@lru_cache(maxsize=4)
+def _look_at(keep: str) -> re.Pattern:
+    """The characters that may need writing out: all but what is plainly seen (ASCII and Latin letters)."""
+    return re.compile(f"[^ -~\\u00a1-\\u00ac\\u00ae-\\u02ff{re.escape(keep)}]")
 
 
 def _plain_neighbour(text: str, at: int) -> bool:
@@ -33,8 +41,8 @@ def _unseen(text: str, at: int) -> bool:
 
 def written(text: str, keep: str = "\t\n\r") -> str:
     """Text with every unseen character written out; letters of right-to-left scripts stay as they are."""
-    if text.isascii() and text.isprintable():
-        return text
-    return "".join(
-        c if c in keep or not _unseen(text, at) else f"\\u{ord(c):04x}" for at, c in enumerate(text)
-    )
+
+    def one(found: re.Match) -> str:
+        return f"\\u{ord(found[0]):04x}" if _unseen(found.string, found.start()) else found[0]
+
+    return _look_at(keep).sub(one, text)

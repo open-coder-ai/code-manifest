@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import textwrap
 from collections import Counter
-from difflib import SequenceMatcher
+from collections.abc import Iterator
 
 from .changes import Changes, overlaps
 from .ids import norm_file, read_source
@@ -13,6 +13,9 @@ from .impact import named_functions, rule_citations
 from .pyparse import parse
 
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_BLOCKS = frozenset(("orelse", "finalbody", "handlers", "cases"))
+# The most old lines times new lines of one changed place in which an edited line is listed once.
+_EDIT = 400
 
 
 def _functions(text: str) -> dict[str, list[tuple[int, int, str]]]:
@@ -39,11 +42,23 @@ def _functions(text: str) -> dict[str, list[tuple[int, int, str]]]:
     return found
 
 
+def _head(node: ast.AST) -> str:
+    """What a statement says, without the statements inside it, which stand for themselves."""
+    said = [type(node).__name__]
+    for name, value in ast.iter_fields(node):
+        if name != "body" and name not in _BLOCKS:
+            values = value if isinstance(value, list) else [value]
+            said.append(
+                name + "=" + ",".join(ast.dump(v) if isinstance(v, ast.AST) else repr(v) for v in values)
+            )
+    return " ".join(said)
+
+
 def _statements(text: str) -> list[tuple[int, int, str]] | None:
     """(first line, last line, what it says) of each statement outside every function; None when unreadable.
 
-    A class says its name, bases and decorators: its body's statements stand for themselves. Each imported
-    name stands for itself, so that imports merged or wrapped say nothing new. A docstring says nothing.
+    A statement that holds others says its first lines alone. Each imported name stands for itself, so that
+    imports merged or wrapped say nothing new. A docstring says nothing.
     """
     try:
         tree = parse(text)
@@ -55,40 +70,49 @@ def _statements(text: str) -> list[tuple[int, int, str]] | None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, _DEFS):
                 continue
-            if isinstance(child, ast.ClassDef):
-                head = [*child.decorator_list, *child.bases, *child.keywords]
-                said = "class " + child.name + "".join(map(ast.dump, head))
-                start = min([child.lineno, *(d.lineno for d in child.decorator_list)])
-                found.append((start, child.body[0].lineno - 1, said))
-            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
                 source = f"from {child.level} {child.module} " if isinstance(child, ast.ImportFrom) else ""
                 found += [
                     (a.lineno, a.end_lineno, f"{source}import {a.name} {a.asname}") for a in child.names
                 ]
-            elif isinstance(child, ast.Expr) and isinstance(getattr(child.value, "value", None), str):
                 continue
-            elif isinstance(child, ast.stmt):
-                found.append((child.lineno, child.end_lineno, ast.dump(child)))
+            if isinstance(child, ast.Expr) and isinstance(getattr(child.value, "value", None), str):
+                continue
+            if body := getattr(child, "body", None):
+                start = min([child.lineno, *(d.lineno for d in getattr(child, "decorator_list", []))])
+                found.append((start, max(child.lineno, body[0].lineno - 1), _head(child)))
+            elif isinstance(child, (ast.stmt, ast.match_case)):
+                found.append((getattr(child, "lineno", 0), getattr(child, "end_lineno", 0), ast.dump(child)))
             pending.append(child)
     return found
+
+
+def _innermost(spans: list[tuple[int, int, object]]) -> dict[int, object]:
+    """By line, what the narrowest span holding it carries; the first given wins among equally narrow ones."""
+    out: dict[int, object] = {}
+    after: dict[int, int] = {}  # from a taken line, towards the next one that is free
+
+    def free(n: int) -> int:
+        while n in after:
+            after[n] = after.get(after[n], after[n])
+            n = after[n]
+        return n
+
+    for lo, hi, carried in sorted(spans, key=lambda s: s[1] - s[0]):
+        n = free(lo)
+        while n <= hi:
+            out[n], after[n] = carried, n + 1
+            n = free(n + 1)
+    return out
 
 
 def _lost(held: list, other: list) -> set[int]:
     """The lines whose innermost statements say something the other version says less often."""
     there = Counter(said for *_, said in other)
     here = Counter(said for *_, said in held)
-    more = {said for said, n in here.items() if n > there[said]}
-    # By line, the narrowest span that covers it and whether any statement of that span says more.
-    out: dict[int, tuple[int, bool]] = {}
-    for lo, hi, said in held:
-        width, new = hi - lo, said in more
-        for n in range(lo, hi + 1):
-            at = out.get(n)
-            if at is None or width < at[0]:
-                out[n] = width, new
-            elif width == at[0] and new:
-                out[n] = width, True
-    return {n for n, (_, new) in out.items() if new}
+    spans = [(lo, hi, here[said] > there[said]) for lo, hi, said in held]
+    # Among statements sharing a line, one that says more is heard.
+    return {n for n, new in _innermost(sorted(spans, key=lambda s: not s[2])).items() if new}
 
 
 def _code(row: str) -> bool:
@@ -97,6 +121,20 @@ def _code(row: str) -> bool:
 
 def _changed(spans: list) -> set[int]:
     return {n for lo, hi in spans for n in range(lo, hi + 1)}
+
+
+def _hunks(changed: list[set[int]], ends: list[int]) -> Iterator[tuple[list[int], list[int]]]:
+    """(old lines, new lines) of each place git changed. The lines it left alone pair off in order."""
+    at = [1, 1]
+    while at[0] <= ends[0] or at[1] <= ends[1]:
+        hunk: tuple[list[int], list[int]] = ([], [])
+        for side in (0, 1):
+            while at[side] in changed[side]:
+                hunk[side].append(at[side])
+                at[side] += 1
+            at[side] += 1
+        if hunk[0] or hunk[1]:
+            yield hunk
 
 
 def _runs(lines: list[int], rows: list[str]) -> list[tuple[int, int]]:
@@ -143,10 +181,10 @@ class _Found:
 
     def _unnamed_functions(self, file: str, found: list, spans: list) -> list[dict]:
         out = []
-        for name in sorted({*found[0], *found[1]}):
+        own = [self._own(found[s], spans[s]) for s in (0, 1)]
+        for name in sorted(own[0] | own[1]):
             there = [name in found[0], name in found[1]]
-            own = [self._own(found[s], name, spans[s]) for s in (0, 1)]
-            if not (own[0] or own[1]) or (file, name) in self.named:
+            if (file, name) in self.named:
                 continue
             if not there[1] and (self.new_names.get(file), name) in self.named:
                 continue
@@ -160,13 +198,10 @@ class _Found:
         return out
 
     @staticmethod
-    def _own(found: dict, name: str, changed: set[int]) -> set[int]:
-        """The changed lines of a function that are not a function's inside it."""
-        mine = {n for lo, hi, _ in found.get(name, []) for n in range(lo, hi + 1) if n in changed}
-        for other, spans in found.items() if mine else ():
-            if other.startswith(name + "."):
-                mine -= {n for lo, hi, _ in spans for n in range(lo, hi + 1)}
-        return mine
+    def _own(found: dict, changed: set[int]) -> set[str]:
+        """The functions with a changed line that is not a function's inside them."""
+        owner = _innermost([(lo, hi, name) for name, spans in found.items() for lo, hi, _ in spans])
+        return {owner[n] for n in changed if n in owner}
 
     def _loose(self, file: str, texts: list, found: list, spans: list) -> list[tuple[str, int, int, str]]:
         """(file, side, line, text) of changed lines outside every function that say something new or lost,
@@ -188,9 +223,12 @@ class _Found:
                     and not self.covered(file, side, n, n)
                 ]
             )
-        for tag, lo, hi, first, last in SequenceMatcher(None, *rows, autojunk=False).get_opcodes():
-            if tag == "replace" and any(first < n <= last for n in out[1]):
-                out[0] = [n for n in out[0] if not lo < n <= hi]
+        listed = [set(out[0]), set(out[1])]
+        for old, new in _hunks(spans, [len(r) for r in rows]):
+            # A small place that now says something is an edit. In a large one, both sides are listed.
+            if len(old) * len(new) <= _EDIT and listed[1].intersection(new):
+                listed[0].difference_update(old)
+        out[0] = [n for n in out[0] if n in listed[0]]
         return [(file, side, n, rows[side][n - 1].strip()) for side in (0, 1) for n in out[side]]
 
     def _loose_items(self, lines: list[tuple[str, int, int, str]]) -> list[dict]:

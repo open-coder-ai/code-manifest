@@ -41,6 +41,9 @@ DOORS_SHOWN = _DOORS["limits"]["shown"]
 RESERVED_IDS = ("all", "start", "flow", "summary", "doors")
 _TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
 SKIPPED_SHOWN = 5
+# The most changed places, and the most line ranges of one, that are written out under Not explained.
+UNNAMED_WRITTEN = 200
+RANGES_WRITTEN = 50
 
 
 class ReportError(ValueError):
@@ -1667,8 +1670,11 @@ _UNNAMED = {
 def unnamed_item(item: dict, repo: dict) -> str:
     """One changed place no entry names, with its lines."""
     name = item.get("name")
-    cites = [cite({**c, "function": name or None}, repo) for c in item["at"]]
-    return fill("unnamed_item.html", at=", ".join(cites), reason=esc(_UNNAMED[item["change"]]))
+    cites = [cite({**c, "function": name or None}, repo) for c in item["at"][:RANGES_WRITTEN]]
+    at = ", ".join(cites)
+    if more := len(item["at"]) - len(cites):
+        at += esc(f" and {more:,} more")
+    return fill("unnamed_item.html", at=at, reason=esc(_UNNAMED[item["change"]]))
 
 
 def coverage_html(skipped: list[dict], unnamed: list[dict] | None = None, repo: dict | None = None) -> str:
@@ -1681,7 +1687,9 @@ def coverage_html(skipped: list[dict], unnamed: list[dict] | None = None, repo: 
     )
     items = "".join(
         fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
-    ) + "".join(unnamed_item(item, repo or {}) for item in unnamed)
+    ) + "".join(unnamed_item(item, repo or {}) for item in unnamed[:UNNAMED_WRITTEN])
+    if (more := len(unnamed) - UNNAMED_WRITTEN) > 0:
+        items += fill("unnamed_more.html", count=esc(f"{more:,}"))
     template = "skipped.html" if len(skipped) + len(unnamed) <= SKIPPED_SHOWN else "skipped_fold.html"
     return fill(template, count=esc(count), items=items)
 

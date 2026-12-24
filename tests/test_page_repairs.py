@@ -339,3 +339,21 @@ def test_sentences_of_an_earlier_version_are_said_to_be_asked_again_until_one_is
     found = json.loads(out)
     told(run, "take", repo, answer(found["prompt"], tmp_path / "answer.json", text="Hands its input back."))
     assert "earlier version" not in run("state", repo)[2]
+
+
+def test_a_long_list_of_changed_places_is_written_out_in_part(tmp_path):
+    body = "".join(f"def f{n}():\n    return {{}}\n" for n in range(230))
+    before, after = body.format(*[0] * 230), body.format(*[1] * 230)
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+    report = saved(tmp_path, empty_draft(), base, head)
+    said = not_explained(report)
+    assert len(report["unnamed"]) == 230 and "Not explained (230 changed places)" in said
+    assert "and 30 more" in said and len(soup(report).select("details.more li")) == 201
+
+
+def test_in_a_large_changed_place_the_old_lines_are_listed_too(tmp_path):
+    before = "".join(f"a{n} = {n}\n" for n in range(30))
+    after = "".join(f"b{n} = {n}\n" for n in range(30))
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+    report = saved(tmp_path, empty_draft(), base, head)
+    assert sorted(u["change"] for u in report["unnamed"]) == ["added", "removed"]
