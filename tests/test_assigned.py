@@ -37,3 +37,8 @@ def test_a_function_given_a_name_is_found_to_its_end(source):
 )
 def test_a_statement_or_a_nameless_function_is_not_named(source):
     assert [d.name for d in definitions(source, "a.js")] == []
+
+
+def test_a_template_inside_a_template_does_not_unpair_the_braces():
+    source = "function f(a) {\n  return `x ${a ? `{ ${a.b}` : '}'} {`;\n}\nfunction g() {\n}\n"
+    assert [(d.name, d.end) for d in definitions(source, "a.js")] == [("f", 3), ("g", 5)]

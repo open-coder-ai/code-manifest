@@ -23,6 +23,13 @@ _COMMENT = r"/\*.*?\*/|//[^\n]*"
 _STRING = r'"(?:\\.|[^"\\\n])*"'
 _CHAR = r"'(?:\\[^\n]{1,8}?|[^'\\\n])'"
 _QUOTE = r"'(?:\\.|[^'\\\n])*'"
+_TEMPLATE = r"`(?:\\.|[^`\\])*`"
+# A template holding a template in ${...}: each part starts differently, so a miss stays quick.
+_NESTING = (
+    r"`(?:\\.|[^`\\$]|\$(?!\{)|\$\{(?:[^{}`\"'\\]|"
+    + f"{_STRING}|{_QUOTE}|{_TEMPLATE}"
+    + r"|\{[^{}`]*\})*\})*`"
+)
 _HIDDEN = {
     "go": (_COMMENT, _STRING, _CHAR, r"`[^`]*`"),
     "java": (_COMMENT, r'""".*?"""', _STRING, _CHAR),
@@ -31,7 +38,8 @@ _HIDDEN = {
         _COMMENT,
         _STRING,
         _QUOTE,
-        r"`(?:\\.|[^`\\])*`",
+        _NESTING,
+        _TEMPLATE,
         r"(?<=[=(,:!&|?{;\[])[ \t]*/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])*/",
     ),
     "rust": (_COMMENT, r'b?r(#*)".*?"\1', r'"(?:\\.|[^"\\])*"', _CHAR),
@@ -151,6 +159,11 @@ def _unshared(found: list[Definition]) -> list[Definition]:
     """Only the names one block alone has: a shared one does not say which block is meant."""
     names = [d.name for d in found]
     return [d for d in found if names.count(d.name) == 1]
+
+
+def defines(line: str, language: str) -> bool:
+    """True when a line of code_only's text reads as a definition by itself."""
+    return _named(line.strip(), language)[0] is not None
 
 
 def code_only(text: str, language: str) -> str:
