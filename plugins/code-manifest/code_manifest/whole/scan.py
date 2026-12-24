@@ -11,15 +11,22 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from ..defs import code_only, definitions, language_of
+from ..defs import code_only, defines, definitions, language_of
 from ..folders import shown
 from ..ids import git_command
 from .doors import doors
 from .settings import RULES, WholeError, message
-from .special import special_cases
+from .special import braced_cases, special_cases
 
 LIMITS = RULES["limits"]
 _SKIP = json.loads((Path(__file__).parent.parent / "data" / "skip_files.json").read_text(encoding="utf-8"))
+_COMMENT_STARTS = {"python": ("#",), "shell": ("#",), "php": ("#", "//", "/*")}
+# A string or a comment on one line; one that does not end takes the rest of the line.
+_LITERAL = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*(?:(?!\*/)[^\n])*(?:\*/)?)|(?P<q>["'`])(?:\\.|(?!(?P=q))[^\\\n])*(?P<end>(?P=q))?"""
+)
+# Where JavaScript may start a regular expression.
+_SLASH = re.compile(r"[=(,:!&|?{;\[][ \t]*/")
 _SHEBANGS = [(re.compile(pattern), language) for pattern, language in RULES["shebangs"]]
 
 
@@ -52,6 +59,8 @@ class File:
     doors: list[tuple[str, int]] = field(default_factory=list)
     # By a function's (first, last) line; None where special cases are not counted.
     special: dict | None = None
+    code_lines: int = 0
+    outside: int = 0  # code lines in no function
 
 
 @dataclass
@@ -167,6 +176,12 @@ def _unclosed(text: str, language: str) -> tuple[int, int]:
         if len(found[0]) % 2:
             closer = found.end()
     strings = text.count('"', closer)
+    if language in ("javascript", "typescript"):
+        closer = 0
+        for found in re.finditer(r"(?<!\\)\\*`", text):
+            if len(found[0]) % 2:
+                closer = found.end()
+        strings += text.count("`", closer)
     if language == "rust":
         ends: dict[str, int] = {}
         for found in re.finditer(r'r(#+)"', text):
@@ -175,48 +190,71 @@ def _unclosed(text: str, language: str) -> tuple[int, int]:
     return comments, strings
 
 
-def _too_hard(text: str, language: str) -> str | None:
-    """Why the braces of a text are not read: reading it could take very long."""
-    lines = text.split("\n")
-    if len(lines) > LIMITS["braced_lines"]:
-        return f"over {LIMITS['braced_lines']} lines"
-    if max(map(len, lines)) > LIMITS["braced_line_chars"]:
-        return f"a line over {LIMITS['braced_line_chars']} characters"
-    if len(lines) * (text.count("{") + 1) > LIMITS["braced_work"]:
-        return "too many braces and lines together"
-    comments, strings = _unclosed(text, language)
-    if comments > LIMITS["unclosed_comments"] or strings > LIMITS["unclosed_strings"]:
-        return "too many comments or strings that do not end"
+def _long_line(line: str) -> str | None:
+    """Why a long line is not read: it stays long without its strings, or reading it could take very long."""
+    limit = LIMITS["braced_line_chars"]
+    escaped = 0
+
+    def emptied(found: re.Match) -> str:
+        nonlocal escaped
+        if found["q"] and not found["end"]:
+            escaped += found[0].count("\\" + found["q"])
+        return "_"
+
+    short = len(_LITERAL.sub(emptied, line)) <= limit
+    if not short or escaped > LIMITS["unclosed_strings"]:
+        return f"a line over {limit} characters"
+    if len(_SLASH.findall(line)) > LIMITS["long_line_slashes"]:
+        return "a long line with very many slashes"
     return None
 
 
-def _braces_pair(text: str, language: str) -> bool:
+def _braced_code(text: str, language: str) -> tuple[str, str | None]:
+    """The text without comments and strings, or why its braces are not read."""
+    comments, strings = _unclosed(text, language)
+    if comments > LIMITS["unclosed_comments"] or strings > LIMITS["unclosed_strings"]:
+        return "", "too many comments or strings that do not end"
+    for line in text.split("\n"):
+        if len(line) > LIMITS["braced_line_chars"] and (why := _long_line(line)):
+            return "", why
+    code = code_only(text, language)
+    lines = code.split("\n")
+    # Each line is held against every definition and pair of braces found so far.
+    if len(lines) * (code.count("{") + sum(defines(n, language) for n in lines)) > LIMITS["braced_work"]:
+        return "", "too many lines, braces and definitions together"
+    return code, None
+
+
+def _braces_pair(code: str) -> bool:
     """False when the braces outside comments and strings do not pair up."""
     depth = 0
-    for char in re.findall(r"[{}]", code_only(text, language)):
+    for char in re.findall(r"[{}]", code):
         depth += 1 if char == "{" else -1
         if depth < 0:
             return False
     return depth == 0
 
 
-def read_functions(text: str, name: str, language: str) -> tuple[list[Function], str | None]:
-    """The functions of a text, and why it cannot be read when it cannot."""
-    if language != "python" and (why := _too_hard(text, language)):
-        return [], why
+def read_functions(text: str, name: str, language: str) -> tuple[list[Function], str | None, str]:
+    """The functions of a text, why it cannot be read when it cannot, and its code without strings."""
+    code = ""
+    if language != "python":
+        code, why = _braced_code(text, language)
+        if why:
+            return [], why, ""
+        if not _braces_pair(code):
+            return [], "its braces do not pair up", ""
     suffix = RULES["suffix"].get(language)
     as_file = name + suffix if suffix and _language(name) != language else name
     try:
         found = sorted(
-            (d for d in definitions(text, as_file) if d.kind == "function"), key=lambda d: (d.line, -d.end)
+            (d for d in definitions(text, as_file, code or None) if d.kind == "function"),
+            key=lambda d: (d.line, -d.end),
         )
-        if not found:
-            if language == "python":
-                ast.parse(text)
-            elif not _braces_pair(text, language) and language != "shell":
-                return [], "its braces do not pair up"
+        if not found and language == "python":
+            ast.parse(text)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return [], "it cannot be read as " + language
+        return [], "it cannot be read as " + language, ""
     out = []
     for i, d in enumerate(found):
         holes: list[tuple[int, int]] = []
@@ -227,7 +265,27 @@ def read_functions(text: str, name: str, language: str) -> tuple[list[Function],
             if inner.line > d.line and inner.end <= d.end and (not holes or inner.line > holes[-1][1]):
                 holes.append((inner.line, inner.end))
         out.append(Function(name, d.name, d.line, d.end, tuple(holes)))
-    return out, None
+    return out, None, code
+
+
+def coverage(text: str, code: str, language: str, functions: list[Function]) -> tuple[int, int]:
+    """(code lines, those in no function): lines that are neither blank nor only a comment."""
+    inside = bytearray(text.count("\n") + 2)
+    reached = 0
+    for fn in sorted(functions, key=lambda f: f.line):
+        for n in range(max(fn.line, reached + 1), fn.end + 1):
+            inside[n] = 1
+        reached = max(reached, fn.end)
+    marks = _COMMENT_STARTS.get(language, ("//", "/*"))
+    total = outside = 0
+    read = code.split("\n") if code else None
+    for n, line in enumerate(text.split("\n"), 1):
+        line = line.strip()
+        if not line or line.startswith(marks) or (read and not (n <= len(read) and read[n - 1].strip())):
+            continue
+        total += 1
+        outside += not inside[n]
+    return total, outside
 
 
 def python_imports(text: str, name: str) -> list[str]:
@@ -275,7 +333,12 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
     if language in RULES["not_code"]:
         result.set_aside.append((name, why or "settings and text", 0))
         return
-    bare = language is None and "." not in name.rsplit("/", 1)[-1]
+    base = name.rsplit("/", 1)[-1]
+    if language is None and any(fnmatchcase(base, p) for p in RULES["settings_text"]):
+        kept = why if why and why != "generated or vendored" else "settings and text"
+        result.set_aside.append((name, kept, 0))
+        return
+    bare = language is None and "." not in base
     if language is None and not bare:
         result.set_aside.append((name, why, 0)) if why else result.unknown.append(name)
         return
@@ -293,7 +356,7 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
         result.set_aside.append((name, why, 0)) if why else result.unreadable.append((name, broken))
         return
     text = decoded(data)
-    functions, unread = read_functions(text, name, language)
+    functions, unread, code = read_functions(text, name, language)
     if why:
         result.set_aside.append((name, why, len(functions)))
         return
@@ -302,7 +365,10 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
         return
     found = File(name, oid, language, len(text.removesuffix("\n").split("\n")), functions)
     found.doors = doors(text, language)
+    found.code_lines, found.outside = coverage(text, code, language, functions)
     if language == "python":
         found.imports = python_imports(text, name)
         found.special = special_cases(text)
+    elif language != "shell":  # a shell's heredocs hide its words from the count
+        found.special = braced_cases(code, language, functions)
     (result.explained if functions else result.no_function).append(found)

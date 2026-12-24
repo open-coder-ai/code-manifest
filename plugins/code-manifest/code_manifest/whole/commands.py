@@ -135,6 +135,34 @@ def _special_line(listed: list[dict]) -> str:
     return f"special cases: {total} in {having} functions; not counted for {len(listed) - len(counted)} functions"
 
 
+def _coverage(found: Scan) -> dict:
+    """How much of the read files' code stands in no function, file by file, and the files read only in part."""
+    limits = RULES["limits"]
+    files = [{"file": f.name, "code_lines": f.code_lines, "outside": f.outside} for f in found.code()]
+    partial = [
+        row
+        for row in files
+        if row["outside"] > limits["partial_over"]
+        and row["outside"] > limits["partial_share"] * row["code_lines"]
+    ]
+    return {
+        "code_lines": sum(row["code_lines"] for row in files),
+        "outside": sum(row["outside"] for row in files),
+        "read_in_part": [row["file"] for row in partial],
+        "files": files,
+    }
+
+
+def _coverage_lines(found: dict) -> list[str]:
+    """The coverage as counted and named lines."""
+    share = round(100 * found["outside"] / found["code_lines"]) if found["code_lines"] else 0
+    names = found["read_in_part"]
+    return [
+        f"code lines in no function: {found['outside']} of {found['code_lines']} ({share}%)",
+        f"read only in part: {len(names)}" + (f" ({_named(names)})" if names else ""),
+    ]
+
+
 def _price(read: _Read, to_ask: int) -> dict | None:
     """What asking would cost by the measured table; None where nothing was measured."""
     measured = PRICE["writers"].get(read.writer)
@@ -171,6 +199,7 @@ def _described(read: _Read) -> dict:
         "parts": described,
         **_counts(read),
         "function_list": _function_list(read),
+        "coverage": _coverage(read.scan),
         "to_ask": to_ask,
         "batches": sum(bool(read.waiting(b)) for b in read.batches),
         "files": _files(read.scan),
@@ -230,6 +259,7 @@ def _plan(a: argparse.Namespace) -> int:
     ]
     out.append(_function_line(found))
     out.append(_special_line(found["function_list"]))
+    out += _coverage_lines(found["coverage"])
     out += _file_lines(found["files"])
     doors = Counter(d["id"] for d in found["doors"])
     listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
@@ -319,11 +349,12 @@ def _state(a: argparse.Namespace) -> int:
     counts, files, listed = _counts(read), _files(read.scan), _function_list(read)
     if a.json:
         said = {"commit": read.scan.commit, "writer": read.writer, **counts, "function_list": listed}
-        print(json.dumps({**said, "files": files}))
+        print(json.dumps({**said, "coverage": _coverage(read.scan), "files": files}))
         return 0
     out = [f"code-manifest whole: state at commit {read.scan.commit[:12]}", _function_line(counts)]
     out += [f"  not explained, {printable(why)}: {n}" for why, n in counts["not_explained_why"].items()]
-    print("\n".join([*out, _special_line(listed), *_file_lines(files)]))
+    out += [_special_line(listed), *_coverage_lines(_coverage(read.scan))]
+    print("\n".join([*out, *_file_lines(files)]))
     return 0
 
 

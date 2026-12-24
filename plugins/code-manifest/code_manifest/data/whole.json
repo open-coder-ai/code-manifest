@@ -5,15 +5,17 @@
   "limits": {
     "files": 200000,
     "file_bytes": 1048576,
-    "braced_lines": 8000,
     "braced_line_chars": 1000,
-    "braced_work": 20000000,
+    "braced_work": 120000000,
+    "long_line_slashes": 200,
     "unclosed_comments": 200,
     "unclosed_strings": 16,
     "answer_bytes": 1048576,
     "writer_chars": 80,
     "names_shown": 20,
-    "special_listed": 50
+    "special_listed": 50,
+    "partial_over": 60,
+    "partial_share": 0.5
   },
   "aside_folders": {
     "tests": "tests",
@@ -39,6 +41,7 @@
   },
   "dot_folder": "tool folders",
   "not_code": ["yaml", "markdown", "dockerfile"],
+  "settings_text": ["package.json", "LICENSE", "LICENSE.*", "*.txt", "*.toml", "*.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"],
   "suffix": {"python": ".py", "shell": ".sh"},
   "shebangs": [["\\bpython[0-9.]*\\b", "python"], ["\\b(ba|da|z)?sh\\b", "shell"]],
   "answer": {

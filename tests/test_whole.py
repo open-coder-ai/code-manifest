@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from code_manifest.cli import main
-from code_manifest.whole.scan import read_functions
+from code_manifest.whole.scan import coverage, read_functions
 from code_manifest.whole.settings import PROMPT
+from code_manifest.whole.special import braced_cases
 
 WHO = {
     f"GIT_{role}_{key}": value
@@ -113,12 +114,27 @@ def test_every_file_is_in_one_list_and_the_parts_repeat(tmp_path, run, shape):
 
 
 def test_a_file_that_cannot_be_read_is_named(tmp_path, run):
-    repo = commit(tmp_path / "repo", SHAPES["a brace left open"] | {"bad.py": "def (:\n"})
-    files = told(run, "plan", repo)["files"]
-    assert files["explained"] == ["ok.go"]
+    wrapped = "// a note\nfunction f() {\n}\n" + "x();\n" * 70
+    more = {
+        "bad.py": "def (:\n",
+        "bad.sh": "f() {\n",
+        "part.js": wrapped,
+        "llms.txt": "a\n",
+        "package.json": "{}",
+    }
+    repo = commit(tmp_path / "repo", SHAPES["a brace left open"] | more)
+    found = told(run, "plan", repo)
+    assert found["coverage"]["read_in_part"] == ["part.js"]
+    assert {"file": "part.js", "code_lines": 72, "outside": 70} in found["coverage"]["files"]
+    files = found["files"]
+    why = {row["file"]: row["why"] for row in files["set_aside"]}
+    assert why == {"llms.txt": "settings and text", "package.json": "settings and text"}
+    assert files["explained"] == ["ok.go", "part.js"]
     assert files["no_function"] == ["empty.py"]
-    assert {row["file"] for row in files["unreadable"]} == {"bad.go", "bad.py"}
-    assert "unreadable: 2 (bad.go: its braces do not pair up" in run("plan", repo)[1]
+    assert {row["file"] for row in files["unreadable"]} == {"bad.go", "bad.py", "bad.sh"}
+    said = run("plan", repo)[1]
+    assert "unreadable: 3 (bad.go: its braces do not pair up" in said
+    assert "read only in part: 1 (part.js)" in said
 
 
 def test_five_thousand_functions_are_counted_once(tmp_path, run):
@@ -318,10 +334,58 @@ def test_no_repository_and_no_commit(tmp_path, run):
 def test_braced_text_that_would_take_long_is_not_read():
     for text, why in (
         ('a="' + '\\"' * 40 + "\n", "do not end"),
-        ("x\n" * 9000, "lines"),
-        ("x" * 1001, "characters"),
+        ("f() { :; }\n" * 20000, "together"),
+        ("x(1); " * 200 + "\n", "a line over"),
+        ('a="' + '\\"' * 600 + "\n", "do not end"),
+        ('s = "' + "(/ " * 10 + '"; ' + "(/[" * 400 + "\n", "a line over"),
     ):
         assert why in read_functions(text, "x.sh", "shell")[1]
+    assert (
+        "slashes" in read_functions('a="' + "x" * 2000 + '"' + "; (/" * 220 + "\n", "x.js", "javascript")[1]
+    )
+
+
+def test_long_strings_and_many_lines_are_read():
+    text = 'const a = "' + "x" * 5000 + '";\nfunction f() {\n  return a;\n}\n' + "a = 1;\n" * 9000
+    functions, why, _ = read_functions(text, "x.js", "javascript")
+    assert why is None and [f.name for f in functions] == ["f"]
+
+
+BRACED = """function f(a) {
+  if (!a) return 0;
+  switch (a.kind) {
+    case 1:
+      break;
+  }
+  for (const x of a) {
+    if (!x) continue;
+    if (x.stop) break;
+  }
+  try {
+    go(a).catch(noop);
+  } catch (e) {
+    throw e;
+  }
+  const inner = function () {
+    return 1;
+  };
+  return a; // return nothing
+}
+"""
+
+
+def test_the_other_outcomes_of_a_braced_function_are_counted_by_its_words():
+    functions, _, code = read_functions(BRACED, "a.js", "javascript")
+    found = braced_cases(code, "javascript", functions)
+    listed = [[(n, k) for n, k in found[f.line, f.end]] for f in functions]
+    assert listed[0] == [(2, "early return"), (8, "skip"), (9, "skip"), (13, "except"), (14, "raise")]
+    assert listed[1] == []
+    go = 'func F(a int) int {\n\tif a == 0 {\n\t\tpanic("no")\n\t}\n\treturn a\n}\n'
+    functions, _, code = read_functions(go, "a.go", "go")
+    assert braced_cases(code, "go", functions)[1, 6] == [(3, "raise")]
+    text = "// a note\n\nfunction f() {\n  /* more\n     more */\n}\nx();\n"
+    functions, _, code = read_functions(text, "a.js", "javascript")
+    assert coverage(text, code, "javascript", functions) == (3, 1)
 
 
 @pytest.mark.parametrize(
@@ -388,8 +452,8 @@ def test_the_other_outcomes_of_each_function_are_listed(tmp_path, run):
     assert found["outer"] == [(24, "skip"), (25, "assert"), (26, "either-or"), (26, "skip")]
     assert found["branches"] == [(32, "early return")]
     assert (len(found["many"]), listed["many"]["special_more"]) == (50, 50)
-    assert listed["f"]["special"] is None
+    assert found["f"] == [(2, "early return")]
     assert told(run, "state", repo)["function_list"] == list(listed.values())
-    line = "special cases: 110 in 5 functions; not counted for 1 functions"
+    line = "special cases: 111 in 6 functions; not counted for 0 functions"
     assert line in run("plan", repo)[1] and line in run("state", repo)[1]
     assert "either-or" not in told(run, "next", repo)["prompt"]
