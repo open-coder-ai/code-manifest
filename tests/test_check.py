@@ -20,7 +20,7 @@ HOW_IT_ANSWERS = (
     b"Give your verdict as JSON on standard input to the command below; it is the one thing you write. Run it exactly as it stands, with your JSON in the middle. A line break inside a value is written \\n, never as a line break.\n"
     b"\n"
     b"```\n"
-    b"code-manifest check --repo \"__REPO__\" --notes <<'__END__'\n"
+    b"code-manifest check --repo __QUOTED__ --notes <<'__END__'\n"
     b"<your JSON>\n"
     b"__END__\n"
     b"```\n"
@@ -91,6 +91,8 @@ def test_the_checkers_text_is_the_tested_one():
     text = (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_bytes()
     assert text.count(HOW_IT_ANSWERS) == 1
     judged = text.replace(HOW_IT_ANSWERS, b"Reply with JSON only, either")
+    judged = judged.replace(b"diff __QUOTED__", b'diff "__REPO__"')  # the same words for a plain path
+    judged = judged.replace(b"diff __QUOTED__", b'diff "__REPO__"')  # the same words for a plain path
     assert hashlib.sha256(judged).hexdigest() == TESTED
 
 
@@ -105,7 +107,8 @@ def test_the_prompt_is_that_text_with_the_repository_and_the_two_commits(saved, 
     path, base, head = saved
     assert check(path) == 0
     template = (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_text(encoding="utf-8")
-    wanted = template.replace("__REPO__", str(path.resolve())).replace("__BASE__", base)
+    wanted = template.replace("__QUOTED__", f'"{path.resolve()}"').replace("__REPO__", str(path.resolve()))
+    wanted = wanted.replace("__BASE__", base)
     out = capsys.readouterr()
     end = re.search(r"EOF_[0-9a-f]{16}", out.out)[0]
     assert out.out == wanted.replace("__HEAD__", head).replace("__END__", end)

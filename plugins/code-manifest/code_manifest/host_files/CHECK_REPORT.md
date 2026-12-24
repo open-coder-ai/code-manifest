@@ -17,6 +17,9 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
+In every command, put `REPO`, and any path under it, in single quotes, so that nothing in a folder's name runs
+(a single quote inside the path is written `'\''`).
+
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range "RANGE"` below only
    when the person named a range.
 2. Run `code-manifest check --repo REPO --skill-version 0.5.3`. This also checks that the plugin and the

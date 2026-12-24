@@ -14,6 +14,8 @@ Use your host's file-writing tool where these instructions say Write, and its sh
 
 ## What to find out
 
+In every command put the repository's path in double quotes, or write it as your prompt says to.
+
 Run `code-manifest changed REPO "RANGE"` first. It prints the base and head commits, the changed Python functions
 and the changed regions in other text files. Explain every function and every region listed, including additions
 and removals. Check the skipped list for binary files. Outside Python the floor also skips files

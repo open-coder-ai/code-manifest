@@ -8,6 +8,7 @@ or out: letters and digits of any language and a few marks.
 from __future__ import annotations
 
 import os
+import shlex
 import unicodedata
 from pathlib import Path
 
@@ -27,6 +28,16 @@ def plain_range(range_: str) -> bool:
     """True for a range whose two sides are each plain; an empty side is git's HEAD."""
     base, _, head = range_.partition("..")
     return (not base or plain(base)) and (not head or plain(head.removeprefix(".")))
+
+
+def quoted(path: str) -> str:
+    """A path as an argument of a command line, so that nothing in it is run or filled in by a shell.
+
+    Double quotes where they hold it as it is, which every shell reads. Single quotes where they would not:
+    bash and Git Bash take what stands in those letter for letter.
+    """
+    inert = not any(c in path for c in '"$`\n') and "\\\\" not in path
+    return f'"{path}"' if inert else shlex.quote(path)
 
 
 def inside(repo: str, file: str) -> Path | None:

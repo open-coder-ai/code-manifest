@@ -18,6 +18,7 @@
 
 - Each check's command ends with a word of its own, so the checker's verdict reaches the program whole.
 - A read-only checker's reply is passed on through a file in the run folder.
+- The skills put the repository's path, and any path under it, in single quotes in every command.
 
 ## 0.5.2
 

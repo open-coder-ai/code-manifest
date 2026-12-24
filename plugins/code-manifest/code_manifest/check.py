@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import __version__, folders, outfile
 from .ids import git, resolve
+from .revs import quoted
 from .text import say, substitute
 
 # The range a report was saved for, as given; the report itself keeps only the commit ids.
@@ -89,7 +90,8 @@ def prompt(repo: str, run: Path, base: str, head: str) -> str:
     text = (_PACKAGE / "prompt_templates" / "checker.md").read_text(encoding="utf-8")
     # A word of its own for each check: no line of a quoted file can end the text given to the command early.
     end = "EOF_" + secrets.token_hex(8)
-    return substitute(text, repo=Path(repo).resolve(), base=base, head=head, end=end)
+    root = Path(repo).resolve()
+    return substitute(text, repo=root, quoted=quoted(str(root)), base=base, head=head, end=end)
 
 
 def _verdict(data: bytes) -> list | None:

@@ -12,6 +12,7 @@ import pytest
 from test_floor import make_draft, repo, run_dir, save  # noqa: F401  (repo is a fixture)
 
 from code_manifest import cli, setup_host
+from code_manifest.revs import quoted
 
 PLUGIN = Path(__file__).parent.parent / "plugins" / "code-manifest"
 # Words that a workplace's filter on prompts often looks for.
@@ -325,3 +326,61 @@ def test_a_reply_is_read_only_from_the_run_folder(repo, capsys, name):  # noqa: 
     taken = cli.main(["check", "--repo", str(path), "--notes", "--from", str(file)]) == 0
     assert taken is (name == "check-reply.json")
     assert (cli.main(["check", "--repo", str(path), "--result"]) == 0) is taken
+
+
+ODD_FOLDERS = ["a$(touch ran)b", "a`touch ran`b", "it's $(touch ran)", "with space", "it's here", "plain"]
+
+
+def commands(said):
+    """Every command the program wrote into these instructions, with its arguments read as a shell reads them."""
+    lines = re.findall(r"code-manifest (?:diff|check --repo) [^\n]*?(?=`; run| <<')", said)
+    assert len(lines) == 2
+    for line in lines:
+        yield line.replace("code-manifest", "printf '%s\\0'", 1)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="read by a POSIX shell; Git Bash reads these quotes the same way")
+@pytest.mark.parametrize("folder", ODD_FOLDERS)
+def test_a_folder_name_is_only_a_name_in_every_command(tmp_path, capsys, folder):
+    path = tmp_path / folder
+    path.mkdir()
+
+    def run(*args):
+        command = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+    run("init", "-q")
+    shas = []
+    for line in ("a = 1\n", "a = 2\n"):
+        (path / "m.py").write_text(line)
+        run("add", "-A")
+        run("commit", "-qm", "c")
+        shas.append(run("rev-parse", "HEAD"))
+    assert save(path, make_draft(), *shas) == 0
+    said = printed(capsys, "check", "--repo", path, "--print")
+    where = str(path.resolve())
+    for command in commands(said):
+        read = subprocess.run(["sh", "-c", command], check=True, capture_output=True, cwd=tmp_path)
+        assert where.encode() in read.stdout.split(b"\0")
+    explainer = printed(capsys, "launch", "--repo", path, "--range", "..".join(shas), "--again", "--print")
+    if folder in ("plain", "with space", "it's here"):  # held by double quotes: the order is as before
+        assert "In every command write the repository" not in explainer
+        assert f'--repo "{where}"' in said
+    else:
+        written = re.search(r"starting: (.+)", explainer)[1]
+        read = subprocess.run(
+            ["sh", "-c", f"printf %s {written}/x"], check=True, capture_output=True, cwd=tmp_path
+        )
+        assert read.stdout.decode() == str(path) + "/x"
+    assert not list(tmp_path.rglob("ran"))
+
+
+@pytest.mark.parametrize("skill", SKILLS, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_the_skills_say_to_quote_the_path(skill):
+    assert "In every command, put `REPO`, and any path under it, in single quotes" in skill.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_a_windows_path_stays_as_it_was():
+    assert quoted(r"C:\Users\a b\repo") == '"C:\\Users\\a b\\repo"'

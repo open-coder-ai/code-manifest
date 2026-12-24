@@ -37,7 +37,7 @@ from .render import (
     plain_words_text,
     render_pages,
 )
-from .revs import inside, plain_range
+from .revs import inside, plain_range, quoted
 from .schema_check import schema_errors
 from .text import say
 from .truth import mark, strip_floor_fields
@@ -89,6 +89,9 @@ _FILLER = {
 def launch_prompt(repo: str, range_: str) -> str:
     """The whole explainer prompt, with only the repository and range as inputs."""
     prompt = fill("explainer_launch.txt", repo=repo, range=range_)
+    if (written := quoted(repo)) != f'"{repo}"':  # a name a shell would read as more than a name
+        head, gap, rest = prompt.partition("\n\n")
+        prompt = head + "\n" + say("quoted_repo", path=written) + gap + rest
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
 
 
