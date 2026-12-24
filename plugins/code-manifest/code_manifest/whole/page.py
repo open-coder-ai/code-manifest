@@ -65,6 +65,12 @@ def _folded(names: list[str], what: str) -> str:
     return _fold(what, f"{len(names):,}", body) if len(names) > PAGE["files_folded_over"] else body
 
 
+def _folder(files: list[str]) -> tuple[str, str]:
+    """The last folder the files share, and the first file's name."""
+    folder = posixpath.basename(posixpath.commonpath([posixpath.dirname(f) for f in files]))
+    return folder, posixpath.basename(files[0])
+
+
 def _cite(file: str, line: int) -> str:
     return fill("whole_cite.html", at=f"{_name(posixpath.basename(file))}:{line}")
 
@@ -99,9 +105,12 @@ class _Page:
         said = self.named.get(str(n))
         if said:
             return said["name"]
-        files = self.read.parts[n - 1]
-        folder = posixpath.basename(posixpath.commonpath([posixpath.dirname(f) for f in files]))
-        return f"{folder}/" if folder else posixpath.basename(files[0])
+        folder, first = _folder(self.read.parts[n - 1])
+        if not folder:
+            return first
+        # Two parts of one folder are told apart by their first file.
+        shared = sum(_folder(files)[0] == folder for files in self.read.parts) > 1
+        return f"{folder}/ ({first})" if shared else f"{folder}/"
 
     def part_link(self, n: int) -> str:
         return fill("link.html", href=f"#p{n}", text=_name(self.part_name(n)))

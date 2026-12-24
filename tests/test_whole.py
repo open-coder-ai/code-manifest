@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from code_manifest.cli import main
+from code_manifest.whole import writers
 from code_manifest.whole.doors import doors, too_long
 from code_manifest.whole.scan import coverage, read_functions
 from code_manifest.whole.settings import PROMPT
@@ -319,7 +320,9 @@ def test_other_line_ends_give_the_same_sentences(tmp_path, run):
     assert told(run, "plan", repo)["to_ask"] == 0
 
 
-def test_the_writer_is_part_of_what_is_kept(tmp_path, run):
+def test_the_writer_is_part_of_what_is_kept(tmp_path, run, monkeypatch):
+    # A price is shown only where there are helpers; not every machine has the client's command.
+    monkeypatch.setattr(writers, "find_client", lambda repo: "client")
     repo = commit(tmp_path / "repo", {"m.py": functions("f", 2)})
     explain_all(run, repo, tmp_path)
     other = told(run, "plan", repo, "--writer", "middle")
