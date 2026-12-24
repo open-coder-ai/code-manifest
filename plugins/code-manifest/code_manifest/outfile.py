@@ -44,6 +44,11 @@ def record(*keys: str) -> Ours:
 report = record("schema_version", "kind")
 
 
+def order(data: bytes) -> bool:
+    """The instructions this program wrote for a helper."""
+    return data.startswith((b"Explain this change. Repository: ", b"You check one saved report "))
+
+
 def any_content(_: bytes) -> bool:
     """For a file whose owner the caller has established itself; it says how where it passes this."""
     return True

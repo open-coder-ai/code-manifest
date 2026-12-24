@@ -17,7 +17,7 @@ OWN = ("draft-1.json", "draft-2.json", "report.json", *PAGES, "flow-tries.json")
 
 def launch(path, base, head, *extra):
     """Run launch and return its exit code."""
-    return cli.main(["launch", "--repo", str(path), "--range", base + ".." + head, *extra])
+    return cli.main(["launch", "--repo", str(path), "--range", base + ".." + head, "--print", *extra])
 
 
 def fill_run(path, names=OWN):

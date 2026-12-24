@@ -51,6 +51,7 @@
   "version_older": "code-manifest: Two versions of Code manifest are on this computer.\nThe plugin is __SKILL__, but the command that would run is __HAVE__: __PATH__\nTo fix it, run one of these, then start again:\n  update it:  python -m pip install --upgrade \"git+https://github.com/open-coder-ai/code-manifest\"\n  or, only in Claude Code, remove it (the plugin brings its own):  python -m pip uninstall code-manifest\nOr say: go on with __HAVE__.",
   "version_newer": "code-manifest: Two versions of Code manifest are on this computer.\nThe plugin is __SKILL__, but the command that would run is __HAVE__: __PATH__\nTo fix it, update the plugin, then start again:\n  Claude Code:  claude plugin marketplace update code-manifest, then claude plugin update code-manifest@code-manifest\n  Codex:  codex plugin marketplace upgrade code-manifest, then add the plugin again\n  OpenCode or Antigravity:  code-manifest setup opencode (or antigravity)\nOr say: go on with __HAVE__.",
   "launch_running": "code-manifest: this range was started less than 60 minutes ago and has no saved report. If you are the explainer, write the report yourself. To start over, run launch --again.",
+  "helper_call": "Code manifest __ROLE__.\nRead \"__PATH__\" and do what is written there.",
   "launch_moved": "code-manifest: set the earlier run's files aside.",
   "launch_left": "code-manifest: files in .code-manifest/run that it did not write, left in place: __COUNT__.",
   "move_link": "__PATH__ is a link; launch moves no files through a link. Remove it and run launch again.",

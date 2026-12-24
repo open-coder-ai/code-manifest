@@ -92,6 +92,20 @@ def launch_prompt(repo: str, range_: str) -> str:
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
 
 
+def _hand_over(repo: str, role: str, text: str, show: bool) -> None:
+    """Print what a helper is given: two lines naming the file of the run folder that holds its instructions.
+
+    With show, the instructions themselves, for a helper that cannot read a file.
+    """
+    if show:
+        print(text, end="")
+        return
+    root = Path(repo).resolve()
+    path = root / ".code-manifest" / "run" / f"order-{role}.md"
+    outfile.write(path, text.encode("utf-8"), below=root, ours=outfile.order)
+    print(say("helper_call", role=role, path=path))
+
+
 def folders_prompt(record: dict) -> str:
     """What the explainer prompt adds for two folders: where they are and what to call them."""
     quoted = {k: v if v.isprintable() else json.dumps(v) for k, v in record["paths"].items()}
@@ -694,6 +708,12 @@ def main(argv: list[str] | None = None) -> int:
             action="store_true",
             help="run although the skill is another version; only after the person said so",
         )
+    for name in ("launch", "check"):
+        sub.choices[name].add_argument(
+            "--print",
+            action="store_true",
+            help="print the helper's instructions themselves, for a helper that cannot read a file",
+        )
     p = sub.add_parser("diff", help="print the range's diff of eligible text files")
     p.add_argument("repo")
     p.add_argument("range")
@@ -764,9 +784,8 @@ def _launch(a: argparse.Namespace) -> int:
     if range_ != folders.RANGE and not a.keep:
         with contextlib.suppress(OSError, folders.FolderError):
             folders.clear(a.repo)  # a folder comparison that was never finished
-    print(launch_prompt(a.repo, range_), end="")
-    if range_ == folders.RANGE:
-        _print_folders(a.repo)
+    added = _folders_part(a.repo) if range_ == folders.RANGE else ""
+    _hand_over(a.repo, "explainer", launch_prompt(a.repo, range_) + added, a.print)
     return 0
 
 
@@ -786,16 +805,15 @@ def _check(a: argparse.Namespace) -> int:
         print("\n".join(bad), file=sys.stderr)
         return 1
     if a.fix:
-        print(launch_prompt(a.repo, range_) + check.fix_lines(a.repo), end="")
+        _hand_over(a.repo, "explainer", launch_prompt(a.repo, range_) + check.fix_lines(a.repo), a.print)
     else:
-        print(check.prompt(a.repo, run, base, head), end="")
+        _hand_over(a.repo, "checker", check.prompt(a.repo, run, base, head), a.print)
     return 0
 
 
-def _print_folders(repo: str) -> None:
-    """The folder part of the prompt on stdout, and what was read and left out on stderr."""
+def _folders_part(repo: str) -> str:
+    """The folder part of the instructions; what was read and left out goes to stderr."""
     record = folders.info(folders.locate(repo, folders.RANGE)[0])
-    print(folders_prompt(record), end="")
     kept = folders.run_record(record)
     print(
         say(
@@ -810,6 +828,7 @@ def _print_folders(repo: str) -> None:
         ),
         file=sys.stderr,
     )
+    return folders_prompt(record)
 
 
 def _inspect(a: argparse.Namespace) -> int:

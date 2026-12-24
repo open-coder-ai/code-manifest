@@ -29,7 +29,8 @@ def save_as(path, range_, base, head, summary=None):
 
 
 def check(path, *extra):
-    return cli.main(["check", "--repo", str(path), *extra])
+    shown = [] if {"--done", "--undo"} & set(extra) else ["--print"]
+    return cli.main(["check", "--repo", str(path), *shown, *extra])
 
 
 def report(path):
@@ -196,7 +197,9 @@ def test_the_fix_prompt_is_the_continued_launch_and_then_the_notes_label(saved, 
     path, base, head = saved
     assert check(path) == 0
     capsys.readouterr()
-    assert cli.main(["launch", "--repo", str(path), "--range", base + ".." + head, "--continue"]) == 0
+    assert (
+        cli.main(["launch", "--repo", str(path), "--range", base + ".." + head, "--continue", "--print"]) == 0
+    )
     launched = capsys.readouterr().out
     assert check(path, "--fix") == 0
     out = capsys.readouterr().out
@@ -269,7 +272,7 @@ def test_the_next_run_moves_the_kept_report_aside(saved):
     assert cli.main(["launch", "--repo", str(path), "--range", base + ".." + head, "--again"]) == 0
     moved = {p.name for p in (path / ".code-manifest" / "earlier" / "1").iterdir()}
     assert {"report.json", "report.before-check.json", "range.json"} <= moved
-    assert not list(run_dir(path).iterdir())
+    assert [p.name for p in run_dir(path).iterdir()] == ["order-explainer.md"]  # the new run's own
 
 
 def test_the_kept_report_is_never_written_through_a_link(saved, capsys, tmp_path_factory):

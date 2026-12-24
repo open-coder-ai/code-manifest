@@ -28,7 +28,8 @@ The `references/` files named below lie in this skill's folder, beside this file
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
    for the older command, without `--skill-version` (one older than 0.4.21 has no check at all).
-   The command prints the checker's whole prompt, or one line that says why
+   The command prints two lines that send the checker to its instructions in the run folder (`--print`
+   prints the instructions themselves, only for a helper that cannot read a file), or one line that says why
    there is no check: no saved report, or one of another range or of commits the range no longer names. Then
    tell the person that line, offer to make a new report, and stop. It keeps the report as it is now.
 3. Start exactly one fresh checker with the current host's delegation feature, and give it the whole output as
@@ -43,14 +44,18 @@ The `references/` files named below lie in this skill's folder, beside this file
    - OpenCode: use the `code-manifest-checker` subagent and wait for its reply.
    - Antigravity: start `code-manifest-checker` with `invoke_subagent` and wait for its reply.
 
-   If the named subagent fails to start, start the host's fresh general-purpose subagent with the same prompt
+   Only when the named subagent is not installed, start the host's fresh general-purpose subagent with the same prompt
    (Cursor `generalPurpose`, OpenCode `general`, Antigravity `self`). If no fresh subagent can be started, or
    it gives no JSON verdict, say that the report was not checked and stop.
+
+   If a hook or a permission rule refuses the call, or a step the helper takes: stop. Tell the person the
+   hook's own words and that nothing was sent another way; they can ask whoever keeps the rule to allow this
+   plugin's helpers by name. Reword nothing, split nothing, and use no other helper or tool for the same thing.
 4. `{"verdict": "pass"}` means no notes: run `code-manifest check --repo REPO --done`. If it says the report
    changed, run `code-manifest check --repo REPO --undo` and say so in one line. Then say the line for 0 notes
    below and stop.
 5. Otherwise run `code-manifest check --repo REPO --fix`. Start one fresh, write-capable explainer as the
-   code-manifest skill does (Claude Code: `subagent_type` `code-manifest:explainer`), and give it that output
+   code-manifest skill does, with the same rule after a refusal (Claude Code: `subagent_type` `code-manifest:explainer`), and give it that output
    followed by the checker's notes as they came. Start it once, whether or not its save succeeds.
 6. Run `code-manifest check --repo REPO --done`. It says whether the saved report changed; this decides, not
    the explainer's reply. When it changed, record what the checker and the explainer used, each with

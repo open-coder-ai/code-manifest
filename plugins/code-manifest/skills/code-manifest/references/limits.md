@@ -12,3 +12,5 @@ A change of file mode that leaves the lines alone (a file becomes runnable, a li
 under **Not explained**; a Windows checkout with `core.fileMode=false` records no mode change, so it shows
 nothing new. Other languages with braces are read under the same limits as a whole repository; past them, a
 file's changed lines are named by their numbers, with a warning that says why.
+A helper is called with two lines that name it and the file holding its instructions. A hook that refuses
+words may still stop a helper for the code it reads or writes; this plugin then stops and says so.
