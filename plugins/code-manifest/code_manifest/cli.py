@@ -505,8 +505,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             run["usage"] = used
         report["run"] = run
         # Only Git can tell us what was excluded from this range.
-        if changes.skipped:
-            run["skipped"] = changes.skipped
+        if rows := changes.not_explained():
+            run["skipped"] = rows
         else:
             run.pop("skipped", None)
     for p in problems + flow_found + marked + hints:
@@ -700,7 +700,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("source", help="print a file at a revision, with line numbers")
     p.add_argument("repo")
     p.add_argument("rev")
-    p.add_argument("file")
+    p.add_argument("file", help="the file; write -- before a name that starts with -")
+    if any(word.startswith("-") for word in (sys.argv[1:] if argv is None else argv)):
+        p.error = lambda message, usual=p.error: usual(f"{message}. {say('source_dashes')}")
     sub.add_parser("schema", help="print the report schema and its docs")
     p = sub.add_parser("save", help="check a draft report.json and save it")
     p.add_argument("out")

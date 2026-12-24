@@ -5,19 +5,23 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from collections import deque
+from bisect import bisect_left
+from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from fnmatch import fnmatchcase
-from itertools import groupby
+from itertools import accumulate, groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .defs import Definition, definitions
+from .defs import Definition, definitions, unread
 from .folders import info, left_out_rows
-from .ids import Store, git, git_command, norm_file, read_source
+from .holders import Holders
+from .ids import Store, git, git_command, git_names, norm_file, read_source
+from .names import argument, printable, shown
 from .pairing import tokens
+from .readable import TOO_LARGE
 from .text import say
 
 _DATA = Path(__file__).parent / "data"
@@ -28,6 +32,10 @@ EOL_NAMED = 20
 _NEAR = 10
 # Two functions with this much of their code in common are one, renamed.
 _CARRIED = 0.6
+# Telling renames from removals compares functions with each other. Past these sizes a function counts as
+# removed without the comparison: lines read for it, and tokens of one times tokens of the other.
+_COMPARED_LINES = 200_000
+_COMPARED_TOKENS = 30_000_000
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
 
 
@@ -45,14 +53,26 @@ class Changes:
     line_endings_only: list[str] = field(default_factory=list)
     # The new name of each renamed file, to its old one.
     renamed: dict[str, str] = field(default_factory=dict)
+    # Files whose definitions are not read, each with the reason.
+    unread: list[dict] = field(default_factory=list)
+
+    def not_explained(self) -> list[dict]:
+        """The page's rows: the files left out, and those whose functions are not listed."""
+        rows = list(self.skipped)
+        for item in self.unread:
+            large = item["reason"] == TOO_LARGE
+            reason = say("unlisted_large") if large else say("unlisted", reason=item["reason"])
+            rows.append({"file": item["file"], "reason": reason})
+        return rows
 
     def warnings(self) -> list[str]:
         found = [say("warn_skipped", **item) for item in self.skipped]
+        found += [say("warn_unread", **item) for item in self.unread]
         if self.attributes_changed:
             found.append(say("warn_gitattributes"))
         if names := self.line_endings_only:
             more = len(names) - EOL_NAMED
-            listed = ", ".join(names[:EOL_NAMED]) + (f" and {more} more" if more > 0 else "")
+            listed = ", ".join(map(printable, names[:EOL_NAMED])) + (f" and {more} more" if more > 0 else "")
             found.append(say("warn_line_endings", count=len(names), files=listed))
         return found
 
@@ -62,7 +82,7 @@ def overlaps(region: dict, citation: dict, side: str, context: int = 0) -> bool:
 
     Near counts from the place too where the change only inserts or only removes, so that side has no line.
     """
-    if norm_file(citation["file"]) != region["file"]:
+    if citation["file"] != region["file"] and norm_file(citation["file"]) != region["file"]:
         return False
     lo = citation["start_line"]
     hi = citation.get("end_line", lo)
@@ -117,9 +137,26 @@ def _sizes(repo: str, objects: set[str]) -> dict[str, int]:
     return sizes
 
 
-def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]:
-    """The raw records give blob ids, then numstat gives binary flags in the same path order."""
-    stats = git(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--")
+def _mode_change(old: tuple[str, str], new: tuple[str, str]) -> str | None:
+    """What to say of a file whose (mode, id) changed in a way its lines do not show; None otherwise."""
+    (old_mode, old_oid), (new_mode, new_oid) = old, new
+    if old_mode == new_mode or "000000" in (old_mode, new_mode) or "160000" in (old_mode, new_mode):
+        return None
+    if "120000" in (old_mode, new_mode):
+        return "mode_was_link" if old_mode == "120000" else "mode_now_link"
+    if old_oid != new_oid:
+        return None
+    return "mode_runnable" if new_mode == "100755" else "mode_not_runnable"
+
+
+def _select(
+    repo: str, diff: tuple[str, ...], result: Changes
+) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """The files to diff, and every changed file in the order of a whole diff, each with its status.
+
+    The raw records give blob ids, then numstat gives binary flags in the same path order.
+    """
+    stats = git_names(repo, *diff, "--raw", "--no-abbrev", "--numstat", "-z", "--")
     if stats is None:
         raise InspectionError("git diff could not list changed files.")
     records = deque(stats.split("\0")[:-1])
@@ -137,16 +174,27 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
                 if mode not in ("000000", "160000"):
                     objects.add(oid)
     sizes = _sizes(repo, objects)
-    files = {}
+    files, listed = {}, []
     for row in records:
         added, _, file = row.split("\t", 2)
         old, new, status, old_mode, new_mode = blobs[file]
+        listed.append((file, status))
+
+        def skip(reason: str, name: str = shown(file)) -> None:
+            result.skipped.append({"file": name, "reason": reason})
+
         # Gitlink ids are submodule commits, not blobs in this repository.
         if "160000" in (old_mode, new_mode):
-            result.skipped.append({"file": file, "reason": "submodule"})
+            skip("submodule")
             continue
+        if mode := _mode_change((old_mode, old), (new_mode, new)):
+            skip(say(mode))
+            if old == new:
+                files[file] = status  # nothing but the mode: the patch still shows it
+                continue
         if added == "-":
-            result.skipped.append({"file": file, "reason": _binary_skip_reason(repo, old, new)})
+            if not (mode and old == new):
+                skip(_binary_skip_reason(repo, old, new))
             continue
         if file.endswith(".py"):
             files[file] = status
@@ -155,17 +203,15 @@ def _select(repo: str, diff: tuple[str, ...], result: Changes) -> dict[str, str]
             (p for p in _SKIP["patterns"] if fnmatchcase(file, p) or fnmatchcase(file, "*/" + p)), None
         )
         if pattern:
-            reason = "matches " + pattern
+            skip("matches " + pattern)
         elif max(sizes.get(old, 0), sizes.get(new, 0)) > _SKIP["max_bytes"]:
-            reason = f"over {_SKIP['max_bytes']} bytes"
+            skip(f"over {_SKIP['max_bytes']} bytes")
         else:
             files[file] = status
-            continue
-        result.skipped.append({"file": file, "reason": reason})
-    return files
+    return files, listed
 
 
-def _batches(files: dict[str, str], filtered: bool) -> Iterator[tuple[list[str], list[str]]]:
+def _batches(files: dict[str, str], filtered: bool) -> Iterator[tuple[list[str], list[str | bytes]]]:
     """Limit path arguments on Windows and preserve Git's order across batches."""
     if not filtered:
         if files:
@@ -179,25 +225,65 @@ def _batches(files: dict[str, str], filtered: bool) -> Iterator[tuple[list[str],
         length = 0
         for file in paths:
             if length >= 16000:
-                yield batch, flags + batch
+                yield batch, flags + [argument(name) for name in batch]
                 batch = []
                 length = 0
             batch.append(file)
-            length += len(file) + 3
-        yield batch, flags + batch
+            length += len(argument(file)) + 3
+        yield batch, flags + [argument(name) for name in batch]
+
+
+def _sections(patch: str) -> list[str]:
+    """A patch cut where each file's part starts."""
+    return re.split(r"^diff --git ", patch, flags=re.MULTILINE)[1:]
+
+
+def _patches(
+    repo: str, diff: tuple[str, ...], context: str, files: dict[str, str], listed: list[tuple[str, str]]
+) -> Iterator[tuple[str, list[tuple[str, str]]]]:
+    """git's patch for the files to diff, in one or more runs: the text, and (name, its part) for each file.
+
+    A type change has both a deletion and an addition part.
+    """
+    filtered = len(files) < len(listed)
+    if filtered and any(argument(name) is None for name in files):
+        # A name that cannot be an argument: ask for every file and keep the parts of those wanted.
+        patch = git(repo, *diff, context, "--submodule=short", "--")
+        runs = [([name for name, _ in listed], dict(listed), patch)]
+    else:
+        runs = ((batch, files, git(repo, *diff, context, *args)) for batch, args in _batches(files, filtered))
+    for batch, statuses, patch in runs:
+        if not patch:
+            raise InspectionError(f"git diff returned no patch for {printable(shown(batch[0]))}.")
+        sections = iter(_sections(patch))
+        parts = []
+        for name in batch:
+            try:
+                section = next(sections)
+                if statuses[name] == "T":
+                    section += "diff --git " + next(sections)
+            except StopIteration as exc:
+                raise InspectionError(
+                    f"git diff returned an incomplete patch for {printable(shown(name))}."
+                ) from exc
+            if name in files:
+                parts.append((name, section))
+        yield patch if len(parts) == len(batch) else "".join("diff --git " + s for _, s in parts), parts
 
 
 def renamed_files(repo: str, sides: tuple[str, ...]) -> dict[str, str]:
     """By new name, the old name of each file git takes to be renamed."""
-    found = git(repo, "diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", *sides, "--")
+    found = git_names(
+        repo, "diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", *sides, "--"
+    )
     if found is None:
         raise InspectionError("git diff could not list renamed files.")
     parts = deque(found.split("\0")[:-1])
     out = {}
     while parts:
-        status, name = parts.popleft(), parts.popleft()
+        status, name = parts.popleft(), shown(parts.popleft())
         if status.startswith(("R", "C")):
-            new = parts.popleft()
+            new = shown(parts.popleft())
             if status.startswith("R"):
                 out[new] = name
     return out
@@ -221,15 +307,36 @@ def _places(patch: str, side: int) -> list[tuple[int, int] | None]:
     return found
 
 
-def _definition_name(found: tuple[list[Definition], list[Definition]], hunk: tuple) -> str | None:
+class _Side:
+    """One side's definitions, asked about hunk by hunk in line order."""
+
+    def __init__(self, found: list[Definition]):
+        self.found = found
+        self.lines = [d.line for d in found]
+        self.holders = Holders()
+        self.added = 0
+
+    def starting(self, lo: int, hi: int) -> Definition | None:
+        """The first definition whose line is one of these."""
+        at = bisect_left(self.lines, lo)
+        return self.found[at] if at < len(self.found) and self.lines[at] <= hi else None
+
+    def holding(self, lo: int, hi: int) -> Definition | None:
+        """The innermost definition that starts before these lines and reaches past them."""
+        while self.added < len(self.found) and self.lines[self.added] < lo:
+            self.holders.add(self.found[self.added])
+            self.added += 1
+        return self.holders.reaching(hi)
+
+
+def _definition_name(sides: tuple[_Side, _Side], hunk: tuple) -> str | None:
     """The name of one hunk, from a definition line only: one among its lines, else one that holds them."""
-    for defs, span in ((found[1], hunk[1]), (found[0], hunk[0])):
-        if span and (inside := [d for d in defs if span[0] <= d.line <= span[1]]):
-            return inside[0].name
+    for side, span in ((sides[1], hunk[1]), (sides[0], hunk[0])):
+        if span and (inside := side.starting(*span)):
+            return inside.name
     side = 1 if hunk[1] else 0
-    lo, hi = hunk[side]
-    holding = [d for d in found[side] if d.line < lo and hi <= d.end]
-    return max(holding, key=lambda d: d.line).name if holding else None
+    holder = sides[side].holding(*hunk[side])
+    return holder.name if holder else None
 
 
 def _removed(found: tuple, names: list, spans: list, texts: tuple[str, str]) -> list[Definition]:
@@ -238,26 +345,61 @@ def _removed(found: tuple, names: list, spans: list, texts: tuple[str, str]) -> 
     One whose code a new function carries on under another name was renamed, not removed.
     """
     lines = [text.splitlines() for text in texts]
+    taken = bytearray(len(lines[0]) + 1)
+    for lo, hi in spans:
+        hi = min(hi, len(lines[0]))
+        taken[lo : hi + 1] = b"\x01" * max(hi + 1 - lo, 0)
+    # How many lines up to each one the change kept and that say something. A diff may keep a closing
+    # bracket, which the next function's end matches.
+    kept = list(
+        accumulate(
+            (not taken[n] and bool(line.strip(" \t)}];,")) for n, line in enumerate(lines[0], 1)), initial=0
+        )
+    )
+    gone = [
+        d
+        for d in found[0]
+        if d.kind == "function" and d.name not in names[1] and kept[d.end] == kept[d.line - 1]
+    ]
+    if not gone:
+        return []
+    left = _COMPARED_LINES
 
-    def code(side: int, d: Definition) -> list[str]:
+    def code(side: int, d: Definition) -> list[str] | None:
+        nonlocal left
+        left -= d.end - d.line + 1
+        if left < 0:
+            return None
         short = d.name.rsplit(".", 1)[-1]
         return [t for t in tokens("\n".join(lines[side][d.line - 1 : d.end])) if t != short]
 
     added = [code(1, d) for d in found[1] if d.kind == "function" and d.name not in names[0]]
-    return [
-        d
-        for d in found[0]
-        if d.kind == "function"
-        and d.name not in names[1]
-        # A diff may keep a closing bracket, which the next function's end matches.
-        and all(
-            any(lo <= n <= hi for lo, hi in spans) or not lines[0][n - 1].strip(" \t)}];,")
-            for n in range(d.line, d.end + 1)
-        )
-        and not any(
-            SequenceMatcher(None, code(0, d), new, autojunk=False).ratio() >= _CARRIED for new in added
-        )
-    ]
+    added = [(new, Counter(new)) for new in added if new is not None]
+    same = {tuple(new) for new, _ in added}
+    work = _COMPARED_TOKENS
+
+    def carried(old: list[str] | None) -> bool:
+        nonlocal work
+        if old is None:
+            return False
+        if tuple(old) in same:
+            return True
+        counts = Counter(old)
+        for new, others in added:
+            # Neither the sizes nor the words shared allow this much in common.
+            total = len(old) + len(new)
+            if 2 * min(len(old), len(new)) < _CARRIED * total or 2 * sum((counts & others).values()) < (
+                _CARRIED * total
+            ):
+                continue
+            work -= len(old) * len(new)
+            if work < 0:
+                return False
+            if SequenceMatcher(None, old, new, autojunk=False).ratio() >= _CARRIED:
+                return True
+        return False
+
+    return [d for d in gone if not carried(code(0, d))]
 
 
 def lines_name(sides: dict) -> str:
@@ -267,12 +409,16 @@ def lines_name(sides: dict) -> str:
     return f"line {lo}" if lo == hi else f"lines {lo} to {hi}"
 
 
-def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], str]) -> None:
+def _collect(
+    result: Changes, file: str, patch: str, read: Callable[[int, str], str], old_names: dict[str, str]
+) -> None:
     """Group the hunks of one file by the definition that names them, else by where they are."""
     language = next((d for p, d in _DRIVERS.items() if fnmatchcase(file, p)), None)
     every = zip(_spans(patch, 0), _spans(patch, 1), _places(patch, 0), _places(patch, 1), strict=True)
     found_hunks = [(old, new, (was, now)) for old, new, was, now in every if old or new]
     hunks = [h[:2] for h in found_hunks]
+    if hunks and (why := next((w for side in (0, 1) if (w := unread(read(side, file), file))), None)):
+        result.unread.append({"file": file, "reason": why})
     if file.endswith(".py"):
         ranges = result.python.setdefault(file, {"old": [], "new": []})
         for hunk in hunks:
@@ -284,16 +430,17 @@ def _collect(result: Changes, file: str, patch: str, read: Callable[[int, str], 
         return
     found = tuple(definitions(read(side, file), file) for side in (0, 1))
     # A renamed file's names are those it had, and has, under either of its two names.
-    other = result.renamed.get(file, file), next((n for n, o in result.renamed.items() if o == file), file)
+    other = result.renamed.get(file, file), old_names.get(file, file)
     names = [
         {d.name for d in (found[side] if path == file else definitions(read(side, path), path))}
         for side, path in enumerate(other)
     ]
+    sides_found = _Side(found[0]), _Side(found[1])
     groups: dict = {}
     loose: list[tuple] = []
     for old, new, places in found_hunks:
         hunk = old, new
-        name = _definition_name(found, hunk)
+        name = _definition_name(sides_found, hunk)
         if name is None:
             near = loose and (hunk[1] and loose[-1][1] and hunk[1][0] - loose[-1][1][1] - 1 <= _NEAR)
             if near:
@@ -342,38 +489,29 @@ def inspect_range(repo: str, base: str, head: str, *, show_diff: bool = False) -
             "--no-textconv",
             *sides,
         )
-        files = _select(repo, diff, result)
+        files, listed = _select(repo, diff, result)
         result.renamed = renamed_files(repo, sides) if not show_diff else {}
+        old_names = {old: new for new, old in result.renamed.items()}
 
         def read(side: int, file: str) -> str:
             return read_source(repo, (base, head)[side], file) or ""
 
-        for batch, args in _batches(files, bool(result.skipped)):
-            patch = git(repo, *diff, "-U5" if show_diff else "-U0", *args)
-            if not patch:
-                raise InspectionError(f"git diff returned no patch for {batch[0]}.")
+        for patch, parts in _patches(repo, diff, "-U5" if show_diff else "-U0", files, listed):
             if show_diff:
                 result.patch += patch
                 continue
-            # Use unquoted -z names. A type change has both a deletion and an addition patch.
-            sections = iter(re.split(r"^diff --git ", patch, flags=re.MULTILINE)[1:])
-            for file in batch:
-                try:
-                    section = next(sections)
-                    if files[file] == "T":
-                        section += next(sections)
-                except StopIteration as exc:
-                    raise InspectionError(f"git diff returned an incomplete patch for {file}.") from exc
-                _collect(result, file, section, read)
+            for file, section in parts:
+                _collect(result, shown(file), section, read, old_names)
     if isinstance(repo, Store):
         record = info(repo)
         result.skipped += left_out_rows(record)
         result.line_endings_only = record["line_endings_only"]
+    old_names = {old: new for new, old in result.renamed.items()}
     for region in result.regions:
         file = region["file"]
         if old := result.renamed.get(file):
             region["renamed_from"] = old
-        elif new := next((n for n, o in result.renamed.items() if o == file), None):
+        elif new := old_names.get(file):
             region["renamed_to"] = new
     result.regions.sort(
         key=lambda r: (r["file"], min(lines[0][0] for lines in (r["old"], r["new"]) if lines))

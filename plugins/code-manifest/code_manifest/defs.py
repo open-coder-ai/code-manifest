@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from .blanking import blank
+from .holders import Holders
 from .impact_names import parse_functions
+from .pyparse import too_chained
+from .readable import braced_code
 
 _DATA = json.loads((Path(__file__).parent / "data" / "definitions.json").read_text(encoding="utf-8"))
 _NOT_NAMES = set(_DATA["not_names"])
@@ -18,36 +23,8 @@ _PATTERNS = {
 }
 _PATTERNS["typescript"] = _PATTERNS["javascript"]
 _MEMBER = re.compile(_DATA["class_member"])
-# Comments and strings, so that a brace or a keyword inside one is not read as code.
-_COMMENT = r"/\*.*?\*/|//[^\n]*"
-_STRING = r'"(?:\\.|[^"\\\n])*"'
-_CHAR = r"'(?:\\[^\n]{1,8}?|[^'\\\n])'"
-_QUOTE = r"'(?:\\.|[^'\\\n])*'"
-_TEMPLATE = r"`(?:\\.|[^`\\])*`"
-# A template holding a template in ${...}: each part starts differently, so a miss stays quick.
-_NESTING = (
-    r"`(?:\\.|[^`\\$]|\$(?!\{)|\$\{(?:[^{}`\"'\\]|"
-    + f"{_STRING}|{_QUOTE}|{_TEMPLATE}"
-    + r"|\{[^{}`]*\})*\})*`"
-)
-_HIDDEN = {
-    "go": (_COMMENT, _STRING, _CHAR, r"`[^`]*`"),
-    "java": (_COMMENT, r'""".*?"""', _STRING, _CHAR),
-    "csharp": (_COMMENT, r'""".*?"""', r'[$]?@[$]?"(?:""|[^"])*"', _STRING, _CHAR),
-    "javascript": (
-        _COMMENT,
-        _STRING,
-        _QUOTE,
-        _NESTING,
-        _TEMPLATE,
-        r"(?<=[=(,:!&|?{;\[])[ \t]*/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])*/",
-    ),
-    "rust": (_COMMENT, r'b?r(#*)".*?"\1', r'"(?:\\.|[^"\\])*"', _CHAR),
-    "kotlin": (_COMMENT, r'""".*?"""', _STRING, _CHAR),
-    "php": (_COMMENT, r"#[^\n\[]*", _STRING, _QUOTE),
-    "shell": (r"(?<![$\w{\\])#[^\n]*", r'"(?:\\.|[^"\\])*"', r"'[^']*'"),
-}
-_HIDDEN["typescript"] = _HIDDEN["javascript"]
+_BRACES = re.compile(r"[{}]")
+_MARKS = re.compile(r"[(\[)\]{;]")
 
 
 @dataclass(frozen=True)
@@ -81,7 +58,11 @@ def definitions(text: str, file: str, code: str | None = None) -> list[Definitio
         return _yaml(lines)
     if language in ("dockerfile", "markdown"):
         return _flat(lines, language)
-    return _braced(code_only(text, language) if code is None else code, language)
+    if code is None:
+        code, why = braced_code(text, language, defines)
+        if why:
+            return []
+    return _braced(code, language)
 
 
 def _flat(lines: list[str], language: str) -> list[Definition]:
@@ -98,13 +79,17 @@ def _flat(lines: list[str], language: str) -> list[Definition]:
         elif found := re.match(r"\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?", line, re.IGNORECASE):
             heads.append((n, 1, "stage " + found[2] if found[2] else "FROM " + found[1]))
     out = []
-    for i, (n, level, name) in enumerate(heads):
-        end = next((m - 1 for m, other, _ in heads[i + 1 :] if other <= level), len(lines))
-        out.append(Definition(name, "block", n, end))
-    return _unshared(out)
+    later: list[tuple[int, int]] = []  # (line, level) of heads that can still end an earlier one
+    for n, level, name in reversed(heads):
+        while later and later[-1][1] > level:
+            later.pop()
+        out.append(Definition(name, "block", n, later[-1][0] - 1 if later else len(lines)))
+        later.append((n, level))
+    return _unshared(out[::-1])
 
 
-_KEY = re.compile(r"""^(\s*)(-\s+)?("[^"]*"|'[^']*'|[^\s#'"{\[][^:#]*?)\s*:(?:\s+(.*?))?\s*$""")
+# Read on a line without spaces at its end; a key that is not quoted keeps those before its colon.
+_KEY = re.compile(r"""^(\s*)(-\s+)?((?:"[^"]*"|'[^']*')\s*|[^\s#'"{\[][^:#]*):(?:\s+(.*))?$""")
 
 
 def _yaml(lines: list[str]) -> list[Definition]:
@@ -133,10 +118,10 @@ def _yaml(lines: list[str]) -> list[Definition]:
         dash = stripped == "-" or stripped.startswith("- ")
         # A list may stand at its key's own indent.
         close(indent + 1 if dash else indent)
-        found = _KEY.match(line)
+        found = _KEY.match(line.rstrip())
         if found:
             _, item, key, value = found.groups()
-            key = key.strip("\"'")
+            key = key.rstrip().strip("\"'")
             value = (value or "").split(" #")[0].strip()
             column = indent + len(item or "")
             # The nearest block's name already holds the ones above it.
@@ -157,8 +142,8 @@ def _yaml(lines: list[str]) -> list[Definition]:
 
 def _unshared(found: list[Definition]) -> list[Definition]:
     """Only the names one block alone has: a shared one does not say which block is meant."""
-    names = [d.name for d in found]
-    return [d for d in found if names.count(d.name) == 1]
+    names = Counter(d.name for d in found)
+    return [d for d in found if names[d.name] == 1]
 
 
 def defines(line: str, language: str) -> bool:
@@ -168,65 +153,97 @@ def defines(line: str, language: str) -> bool:
 
 def code_only(text: str, language: str) -> str:
     """The text with every comment and string blanked, its lines kept where they were."""
-    hidden = re.compile(
-        "|".join(f"(?:{p})" for p in _renumbered(_HIDDEN[language])), re.DOTALL | re.MULTILINE
-    )
-    return hidden.sub(lambda m: "\n" * m[0].count("\n") or " _ ", text)
+    return blank(text, language)
 
 
-def _renumbered(patterns: tuple[str, ...]) -> list[str]:
-    """Line comments stop at the line's end although the joined pattern lets a dot take any character."""
-    out = []
-    groups = 0
-    for pattern in patterns:
-        if r"\1" in pattern:
-            pattern = pattern.replace(r"\1", "\\" + str(groups + 1))
-        groups += re.compile(pattern).groups
-        out.append(pattern)
-    return out
+def braced(language: str | None) -> bool:
+    """True for a language whose bodies are held in braces."""
+    return language is not None and language not in ("yaml", "dockerfile", "markdown")
+
+
+def unread(text: str, file: str) -> str | None:
+    """Why the definitions of a text are not read, when a limit keeps them from being read."""
+    if file.endswith(".py"):
+        return "it chains too many operators to be read" if too_chained(text) else None
+    language = language_of(file)
+    return braced_code(text, language, defines)[1] if braced(language) else None
 
 
 def _braced(code: str, language: str) -> list[Definition]:
     """Definitions of a language whose bodies are held in braces."""
     lines = code.split("\n")
     opens: list[int] = []
-    pairs: list[tuple[int, int]] = []  # (line of "{", line of its "}")
+    ends: dict[int, int] = {}  # by the line of a "{", the last line of the "}" that closes one of them
     for n, line in enumerate(lines, 1):
-        for char in line:
+        for char in _BRACES.findall(line):
             if char == "{":
                 opens.append(n)
-            elif char == "}":
-                if not opens:
-                    return []
-                pairs.append((opens.pop(), n))
+            elif not opens:
+                return []
+            else:
+                first = opens.pop()
+                ends[first] = max(n, ends.get(first, 0))
     if opens:
         return []  # the braces were not read as the language reads them: no name is better than a guess
-    ends: dict[int, int] = {}
-    for first, last in pairs:
-        ends[first] = max(last, ends.get(first, 0))
     found: list[tuple[Definition, str | None]] = []
+    bodies = _Bodies(lines, ends)
     for n, line in enumerate(lines, 1):
         stripped = line.strip()
         kind, name, of, column = _named(stripped, language)
-        if kind is None and language in ("javascript", "typescript") and _in_class(found, ends, lines, n):
+        if kind is None and language in ("javascript", "typescript") and bodies.of_class(n):
             member = _MEMBER.match(stripped)
             if member:
                 kind, name, of = "function", member["name"] or member["other"], None
         if kind is None or name in _NOT_NAMES:
             continue
         column += len(line) - len(line.lstrip())
-        found.append((Definition(name, kind, n, _end(lines, ends, n, column)), of))
+        definition = Definition(name, kind, n, _end(lines, ends, n, column))
+        found.append((definition, of))
+        bodies.add(definition)
     out = []
+    types = Holders()
     for d, of in found:
-        if of is None:
-            holders = [
-                h
-                for h, _ in found
-                if h.kind == "type" and h.line < d.line and d.end <= h.end and language not in ("go", "shell")
-            ]
-            of = holders[-1].name if holders else None
+        if of is None and language not in ("go", "shell"):
+            holder = types.reaching(d.end)
+            of = holder.name if holder else None
+        if d.kind == "type":
+            types.add(d)
         out.append(Definition(f"{of}.{d.name}" if of else d.name, d.kind, d.line, d.end))
     return out
+
+
+class _Bodies:
+    """Whether a line stands directly in the body of a class, not in a method or an object of it.
+
+    Lines are asked about in order, so the braces and classes still open are kept as they come.
+    """
+
+    def __init__(self, lines: list[str], ends: dict[int, int]):
+        self.lines, self.ends = lines, ends
+        self.braces: list[tuple[int, int]] = []
+        self.classes: list[tuple[Definition, int | None]] = []
+        self.waiting: list[Definition] = []  # met, but asked about only from the next line on
+        self.line = 1
+
+    def add(self, definition: Definition) -> None:
+        if definition.kind == "type":
+            self.waiting.append(definition)
+
+    def of_class(self, n: int) -> bool:
+        while self.line < n:
+            if self.line in self.ends:
+                self.braces.append((self.line, self.ends[self.line]))
+            self.line += 1
+        for definition in self.waiting:
+            self.classes.append((definition, _opening(self.lines, definition.line)))
+        self.waiting.clear()
+        while self.classes and self.classes[-1][0].end < n:
+            self.classes.pop()
+        while self.braces and self.braces[-1][1] < n:
+            self.braces.pop()
+        if not self.classes:
+            return False
+        return (self.braces[-1][0] if self.braces else 0) == self.classes[-1][1]
 
 
 def _named(line: str, language: str) -> tuple[str | None, str | None, str | None, int]:
@@ -239,20 +256,12 @@ def _named(line: str, language: str) -> tuple[str | None, str | None, str | None
     return None, None, None, 0
 
 
-def _in_class(found: list, ends: dict, lines: list[str], n: int) -> bool:
-    """True when line n stands directly in the body of a class, not in a method or an object of it."""
-    classes = [d for d, _ in found if d.kind == "type" and d.line < n <= d.end]
-    if not classes:
-        return False
-    inner = max((first for first, last in ends.items() if first < n <= last), default=0)
-    return inner == _opening(lines, classes[-1].line)
-
-
 def _opening(lines: list[str], n: int, column: int = 0) -> int | None:
     """The line of the brace that opens the body of the definition on line n; None when it has none."""
     depth = 0
     for at in range(n, min(n + 12, len(lines) + 1)):
-        for char in lines[at - 1][column if at == n else 0 :]:
+        for found in _MARKS.finditer(lines[at - 1], column if at == n else 0):
+            char = found[0]
             if char in "([":
                 depth += 1
             elif char in ")]":

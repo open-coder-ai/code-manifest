@@ -6,9 +6,12 @@ import hashlib
 import os
 import re
 import subprocess
+from functools import lru_cache
 
 from .gitexe import git_exe
-from .revs import inside, plain
+from .names import argument, decode, real, unchanged
+from .revs import inside
+from .revs import plain as plain_revision
 
 
 def flat(text: str) -> str:
@@ -106,24 +109,51 @@ def git(repo: str, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+def git_names(repo: str, *args: str | bytes) -> str | None:
+    """Output that lists file names (-z), each byte of a name kept; None when git fails."""
+    cmd, env = git_command(repo, *args)
+    done = subprocess.run(cmd, capture_output=True, env=env, check=False)
+    return decode(done.stdout) if done.returncode == 0 else None
+
+
+@lru_cache(maxsize=4)
+def _blobs(repo: str, commit: str) -> dict[str, str]:
+    """By decoded name, the id of every file a commit holds."""
+    rows = (git_names(repo, "ls-tree", "-r", "-z", "--full-tree", commit) or "").split("\0")
+    return {name: head.split()[2] for head, _, name in (row.partition("\t") for row in rows) if name}
+
+
 def norm_file(file: str) -> str:
     """A file name as git spells it: forward slashes, no leading ./ and no doubled slashes."""
     return re.sub(r"/+", "/", file.replace("\\", "/")).removeprefix("./")
 
 
 def read_source(repo: str, commit: str | None, file: str) -> str | None:
-    """File text at a commit when one is given, else from the working tree; None if unreadable."""
-    file = norm_file(file)
+    """File text at a commit when one is given, else from the working tree; None if unreadable.
+
+    `file` is a name as a report shows it. A name that git cannot take as an argument, or that holds a
+    backslash, is looked up in the commit's list of files and read by its id.
+    """
+    spelled, file = file, norm_file(file)
     if commit:
-        return git(repo, "show", "--end-of-options", commit + ":" + file) if plain(commit) else None
-    path = inside(repo, file)
-    return path.read_text(encoding="utf-8", errors="replace") if path and path.is_file() else None
+        if not plain_revision(commit):
+            return None
+        if unchanged(file) and "\\" not in spelled and argument(file) is not None:
+            return git(repo, "show", "--end-of-options", commit + ":" + file)
+        held = _blobs(repo, resolve(repo, commit) or commit)
+        oid = held.get(real(spelled)) or held.get(real(file))
+        return git(repo, "cat-file", "blob", oid) if oid else None
+    path = inside(repo, real(file))
+    try:
+        return path.read_text(encoding="utf-8", errors="replace") if path and path.is_file() else None
+    except (OSError, ValueError):  # a name this system cannot open
+        return None
 
 
 def resolve(repo: str, rev: str | None) -> str | None:
     """The full commit id a revision names in repo; None when it names no commit."""
     ask = ("rev-parse", "--verify", "--quiet", "--end-of-options")
-    out = git(repo, *ask, rev + "^{commit}") if rev and plain(rev) else None
+    out = git(repo, *ask, rev + "^{commit}") if rev and plain_revision(rev) else None
     return out.strip() if out else None
 
 
