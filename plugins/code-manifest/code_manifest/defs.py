@@ -58,8 +58,11 @@ def language_of(file: str) -> str | None:
     return next((d for p, d in _DATA["languages"].items() if fnmatchcase(base, p)), None)
 
 
-def definitions(text: str, file: str) -> list[Definition]:
-    """Every definition of a text, in line order; none when its language or its shape is not known."""
+def definitions(text: str, file: str, code: str | None = None) -> list[Definition]:
+    """Every definition of a text, in line order; none when its language or its shape is not known.
+
+    `code` is what code_only made of this text, when the caller holds it already.
+    """
     if file.endswith(".py"):
         return [Definition(f["name"], "function", f["line"], f["end"]) for f in parse_functions(text, file)]
     language = language_of(file)
@@ -70,7 +73,7 @@ def definitions(text: str, file: str) -> list[Definition]:
         return _yaml(lines)
     if language in ("dockerfile", "markdown"):
         return _flat(lines, language)
-    return _braced(text, language)
+    return _braced(code_only(text, language) if code is None else code, language)
 
 
 def _flat(lines: list[str], language: str) -> list[Definition]:
@@ -170,9 +173,9 @@ def _renumbered(patterns: tuple[str, ...]) -> list[str]:
     return out
 
 
-def _braced(text: str, language: str) -> list[Definition]:
+def _braced(code: str, language: str) -> list[Definition]:
     """Definitions of a language whose bodies are held in braces."""
-    lines = code_only(text, language).split("\n")
+    lines = code.split("\n")
     opens: list[int] = []
     pairs: list[tuple[int, int]] = []  # (line of "{", line of its "}")
     for n, line in enumerate(lines, 1):
@@ -191,14 +194,15 @@ def _braced(text: str, language: str) -> list[Definition]:
     found: list[tuple[Definition, str | None]] = []
     for n, line in enumerate(lines, 1):
         stripped = line.strip()
-        kind, name, of = _named(stripped, language)
+        kind, name, of, column = _named(stripped, language)
         if kind is None and language in ("javascript", "typescript") and _in_class(found, ends, lines, n):
             member = _MEMBER.match(stripped)
             if member:
                 kind, name, of = "function", member["name"] or member["other"], None
         if kind is None or name in _NOT_NAMES:
             continue
-        found.append((Definition(name, kind, n, _end(lines, ends, n)), of))
+        column += len(line) - len(line.lstrip())
+        found.append((Definition(name, kind, n, _end(lines, ends, n, column)), of))
     out = []
     for d, of in found:
         if of is None:
@@ -212,12 +216,14 @@ def _braced(text: str, language: str) -> list[Definition]:
     return out
 
 
-def _named(line: str, language: str) -> tuple[str | None, str | None, str | None]:
-    """(kind, name, owner) that a line defines."""
+def _named(line: str, language: str) -> tuple[str | None, str | None, str | None, int]:
+    """(kind, name, owner, column) that a line defines; the column is where a function given to a call starts."""
     for kind, pattern in _PATTERNS.get(language, ()):
         if found := pattern.match(line):
-            return kind, found["name"], found.groupdict().get("of")
-    return None, None, None
+            groups = found.groupdict()
+            column = found.start("here") if "here" in groups else 0
+            return kind, found["name"], groups.get("of"), column
+    return None, None, None, 0
 
 
 def _in_class(found: list, ends: dict, lines: list[str], n: int) -> bool:
@@ -229,11 +235,11 @@ def _in_class(found: list, ends: dict, lines: list[str], n: int) -> bool:
     return inner == _opening(lines, classes[-1].line)
 
 
-def _opening(lines: list[str], n: int) -> int | None:
+def _opening(lines: list[str], n: int, column: int = 0) -> int | None:
     """The line of the brace that opens the body of the definition on line n; None when it has none."""
     depth = 0
     for at in range(n, min(n + 12, len(lines) + 1)):
-        for char in lines[at - 1]:
+        for char in lines[at - 1][column if at == n else 0 :]:
             if char in "([":
                 depth += 1
             elif char in ")]":
@@ -245,7 +251,7 @@ def _opening(lines: list[str], n: int) -> int | None:
     return None
 
 
-def _end(lines: list[str], ends: dict[int, int], n: int) -> int:
+def _end(lines: list[str], ends: dict[int, int], n: int, column: int = 0) -> int:
     """The last line of the definition on line n."""
-    at = _opening(lines, n)
+    at = _opening(lines, n, column)
     return ends.get(at, n) if at else n
