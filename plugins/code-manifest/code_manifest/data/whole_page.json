@@ -24,8 +24,8 @@
   "act_titles": {"starts": "Where it starts other programs", "writes": "Where it writes or removes files"},
   "acts_not_read": "Not read for programs started and files written",
   "needs_not_read": "Not read for the packages needed",
-  "own_address": "the only address written in this file is this computer's own",
-  "own_addresses": "the only addresses written in those files are this computer's own",
+  "own_address": "The only address found in this file is this computer's own. It can still get others, for example from a setting.",
+  "own_addresses": "the only addresses found in those files are this computer's own; they can still get others, for example from a setting",
   "uses_read": "Which part uses which is read from Python imports only.",
   "no_package_read": "No file that was read names a package. Not read: __FILES__.",
   "rights": {

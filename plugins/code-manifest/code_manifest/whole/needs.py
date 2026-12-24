@@ -17,8 +17,10 @@ from .settings import RULES
 _NAME = re.compile(r"[A-Za-z0-9@][\w./@:-]*")
 # A dependency written out whole: a configuration word and one quoted group:name, with or without a version.
 _GRADLE_LINE = re.compile(
-    r"""(\w+)(?:\s*\(\s*|\s+)(["'])([\w.-]+:[\w.-]+)(?::[\w.+-]+){0,2}(?:@\w+)?\2\s*\)?\s*;?\s*(?:\{.*)?"""
+    r"""(\w+)(?:\s*\(\s*|\s+)(["'])([\w.-]+:[\w.-]+)(?::[\w.+-]+){0,2}(?:@\w+)?\2(?:\s*\))?(?:\s*;)?(?:\s*\{.*)?"""
 )
+# A quoted text, which may hold what looks like a comment, or a comment to its end. One pass reads them.
+_GRADLE_COMMENT = re.compile(r""""(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|//[^\n]*|/\*""")
 _GRADLE_BLOCK = re.compile(r"\bdependencies\s*\{")
 _GRADLE = ("build.gradle", "build.gradle.kts")
 # What the program needs to run; tools for building and tests are under other words.
@@ -37,14 +39,28 @@ def read_by_us(name: str) -> bool:
     return posixpath.basename(name) in RULES["manifests"]["read"]
 
 
+def _without_comments(text: str) -> str:
+    """The text with its comments emptied, each line keeping its number."""
+    out, done = [], 0
+    while found := _GRADLE_COMMENT.search(text, done):
+        out.append(text[done : found.start()])
+        done = found.end()
+        if found[0] == "/*":
+            end = text.find("*/", done)
+            end = len(text) if end < 0 else end + 2
+            out.append("\n" * text.count("\n", done, end))
+            done = end
+        elif not found[0].startswith("//"):
+            out.append(found[0])
+    return "".join([*out, text[done:]])
+
+
 def gradle(text: str) -> tuple[list[str], list[tuple[str, int]], bool]:
     """(needed, every (name, line), whether a line of a dependencies block could not be read)."""
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), text, flags=re.DOTALL)
+    text = _without_comments(text)
     needed_here, named, unread, depth = [], [], False, 0
     for number, line in enumerate(text.split("\n"), 1):
         line = line.strip()
-        if line.startswith("//"):
-            continue
         if not depth:
             if not (opening := _GRADLE_BLOCK.search(line)):
                 continue
@@ -53,9 +69,9 @@ def gradle(text: str) -> tuple[list[str], list[tuple[str, int]], bool]:
         depth += line.count("{") - line.count("}")
         said = line[:-1].strip() if depth <= 0 and line.endswith("}") else line
         depth = max(depth, 0)
-        if was != 1 or said in ("", "}") or said.startswith("//"):
+        if was != 1 or said in ("", "}"):
             continue
-        if found := _GRADLE_LINE.fullmatch(said.split(" //")[0].strip()):
+        if found := _GRADLE_LINE.fullmatch(said):
             named.append((found[3], number))
             needed_here += [found[3]] if found[1] in _RUNS else []
         else:

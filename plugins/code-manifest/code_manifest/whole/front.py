@@ -22,6 +22,7 @@ from .settings import FRONT, printable
 _LIMITS = FRONT["limits"]
 _PART = re.compile(r"part ([0-9]{1,3})")
 PERSON = FRONT["person"]
+_SAME_NAME = 20
 
 
 def sentences(read) -> list[tuple[Item, str, int]]:
@@ -155,7 +156,9 @@ def _bodies(read, wanted: set[str]) -> dict[str, list[tuple[str, str, int, int]]
                 if fn.file not in texts:
                     texts[fn.file] = decoded(blobs.read(files[fn.file].oid))
                 body = texts[fn.file], files[fn.file].language, fn.line, fn.end
-                out.setdefault(fn.name, []).append(body)
+                # A name shared by very many functions is looked for in the first of them only.
+                if len(out.setdefault(fn.name, [])) < _SAME_NAME:
+                    out[fn.name].append(body)
     return out
 
 

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import ast
 import re
+from bisect import bisect_left, bisect_right
+from functools import lru_cache
 
 from ..blanking import blank
 from ..pyparse import parse
@@ -18,16 +20,32 @@ _BLANKED = frozenset(("go", "java", "csharp", "javascript", "typescript", "rust"
 # Words that define a name, and words before a bracket that call nothing.
 _DEFINING = r"(?<!\bfunction )(?<!\bfunc )(?<!\bfn )(?<!\bdef )(?<!\bfun )"
 _NOT_CALLERS = frozenset(("if", "while", "for", "switch", "return", "catch", "elif", "and", "or", "not"))
+# How far back a word before a bracket is looked for.
+_BEFORE = 80
 # Type arguments between a name and its bracket, one level of them inside another.
 _TYPES = r"(?:\s*(?:::)?<[^<>(){};=]*(?:<[^<>(){};=]*>[^<>(){};=]*)*>)?"
 
 
-def _python(text: str, first: int, last: int, name: str) -> bool:
+@lru_cache(maxsize=64)
+def _nodes(text: str) -> tuple[list[int], list[ast.AST]]:
+    """The nodes of a Python file that stand on a line, in line order, with those lines."""
     try:
         tree = parse(text)
     except SyntaxError:
-        return False
-    inside = [n for n in ast.walk(tree) if first <= getattr(n, "lineno", 0) <= last]
+        return [], []
+    nodes = sorted((n for n in ast.walk(tree) if hasattr(n, "lineno")), key=lambda n: n.lineno)
+    return [n.lineno for n in nodes], nodes
+
+
+@lru_cache(maxsize=64)
+def _lines(text: str, language: str) -> list[str]:
+    """The lines of a file, its comments and strings blanked where they are known."""
+    return (blank(text, language) if language in _BLANKED else text).split("\n")
+
+
+def _python(text: str, first: int, last: int, name: str) -> bool:
+    at, nodes = _nodes(text)
+    inside = nodes[bisect_left(at, first) : bisect_right(at, last)]
     bound = {n.id for n in inside if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     bound |= {n.arg for n in inside if isinstance(n, ast.arg)}
 
@@ -54,9 +72,10 @@ def _python(text: str, first: int, last: int, name: str) -> bool:
                 continue
             if any(isinstance(h, ast.Name) and is_it(h, True) for h in held):
                 return True
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if any(is_it(d, False) for d in node.decorator_list):
-                return True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and any(
+            is_it(d, False) for d in node.decorator_list
+        ):
+            return True
     return False
 
 
@@ -71,6 +90,10 @@ def _braced(lines: list[str], language: str, name: str) -> bool:
                 re.MULTILINE,
             )
         )
+    if language in ("java", "csharp"):
+        # A method declared here, as in a class without a name: its type, its name and its body.
+        declared = rf"(?<![\w$.>\]?])(?!(?:new|return|else|throw)\b)([\w$>\]?]+[ \t]+){re.escape(name)}(?=\s*\([^()]{{0,500}}\)\s*(?:throws [\w$., ]{{0,200}})?\{{)"
+        code = re.sub(declared, r"\1_", code)
     if re.search(_DEFINING + word + _TYPES + r"\s*\(", code):
         return True
     # Kotlin writes a call whose only argument is a block without brackets.
@@ -83,9 +106,11 @@ def _braced(lines: list[str], language: str, name: str) -> bool:
     table = rf"[{{,]\s*(?:[\w$]+|_)\s*:\s*{re.escape(name)}\s*(?=[,}}])"
     if language == "javascript" and re.search(table, code):
         return True
-    handed = re.finditer(rf"[(,]\s*(?:(?:this|self|[A-Z]\w*)\.|&)?{re.escape(name)}\s*(?=[,)])", code)
+    # In Go a method of any value may be handed on: s.stop.
+    owner = r"[\w$]+" if language == "go" else r"this|self|[A-Z]\w*"
+    handed = re.finditer(rf"[(,]\s*(?:(?:{owner})\.|&)?{re.escape(name)}\s*(?=[,)])", code)
     for found in handed:
-        before = re.search(r"([\w$]*)\s*$", code[: found.start()])
+        before = re.search(r"([\w$]*)\s*$", code[max(found.start() - _BEFORE, 0) : found.start()])
         if found[0].startswith(",") or (before and before[1] and before[1] not in _NOT_CALLERS):
             return True
     return False
@@ -109,7 +134,7 @@ def _body(code: str) -> str:
 
 # Words above or before a function that make it one a person can start: a command or a page's handler.
 _HANDLER = re.compile(r"command|group|route|callback|^(?:get|post|put|patch|delete)$|Mapping$", re.IGNORECASE)
-_ANNOTATION = re.compile(r"^\s*(?:@|#\[)[\w.]*?(\w+)\s*(?:\(|\]|$)", re.MULTILINE)
+_ANNOTATION = re.compile(r"^[ \t]*(?:@|#\[)([\w.]{1,200})", re.MULTILINE)
 
 
 def startable(text: str, language: str, first: int, last: int, name: str) -> bool:
@@ -121,8 +146,8 @@ def startable(text: str, language: str, first: int, last: int, name: str) -> boo
     top = first - 1
     while top and rows[top - 1].lstrip().startswith(("@", "#[")):
         top -= 1
-    head = "\n".join(rows[top : min(first + 3, last)])
-    if any(_HANDLER.search(word) for word in _ANNOTATION.findall(head)):
+    head = "\n".join(row[:500] for row in rows[top : min(first + 3, last)])
+    if any(_HANDLER.search(word.rsplit(".", 1)[-1]) for word in _ANNOTATION.findall(head)):
         return True
     if language != "python":
         return False
@@ -142,6 +167,5 @@ def calls(text: str, language: str, first: int, last: int, name: str) -> bool:
     """True when lines first to last of this file call `name`, or hand it on."""
     if language == "python":
         return _python(text, first, last, name)
-    code = blank(text, language) if language in _BLANKED else text
-    body = _body("\n".join(code.split("\n")[first - 1 : last]))
+    body = _body("\n".join(_lines(text, language)[first - 1 : last]))
     return _braced(body.split("\n"), language, name)

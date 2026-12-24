@@ -18,7 +18,8 @@
 - A step of a way stands only where one function calls the next, or hands it on to be called.
   A way starts with a person only at something a person can start.
 - Java's `File.delete()` and `deleteOnExit()` are shown with the other places that remove files.
-- The page says "uses the network", and where a file writes no address but this computer's own, it says so.
+- The page says "uses the network", and where the only address found in a file is this computer's own, it says so
+  and that the file can still get others.
 - "Uses" is said of parts where the imports are read, which is Python; elsewhere the page says that once.
 - The plain dependency lines of `build.gradle` and `build.gradle.kts` are read. Where a file was not read, the page
   does not say that no file names a package.
