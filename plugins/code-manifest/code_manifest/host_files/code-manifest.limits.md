@@ -11,4 +11,5 @@ A Python insertion can be labelled as added. The floor warns if a Python file do
 A change of file mode that leaves the lines alone (a file becomes runnable, a link becomes a file) is listed
 under **Not explained**; a Windows checkout with `core.fileMode=false` records no mode change, so it shows
 nothing new. Other languages with braces are read under the same limits as a whole repository; past them, a
-file's changed lines are named by their numbers, with a warning that says why.
+file's changed lines are named by their numbers, with a warning that says why. What changed and no entry of the report names
+is listed there too, with its lines; a comment or docstring edit alone is not.

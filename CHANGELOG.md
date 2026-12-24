@@ -6,14 +6,26 @@
 
 - A link on the page is made by the program from the `origin` repository, the commit, the file and the line. A web
   address in a draft is shown as words.
-- What changed and no entry names stands under **Not explained**, with its file and line.
+- What changed and no entry names stands under **Not explained**, with its file and line. A long list is written
+  in part and says how many more.
 - Quoted conditions that differ are never folded as "Behaviour unchanged"; the page shows before and now. A renamed
-  variable counts as different: the program cannot tell from the words that it holds the same value.
+  variable counts as different.
 - A sentence that judges the code is not kept for a whole repository, as for a change.
-- A kept sentence counts only when it was written on this computer. **Sentences kept by an earlier version are all
-  asked for again, once**, and so is the front page. By the price table that is about $0.21 and two minutes for 500
-  functions of Python with the small writer; other languages and writers are unmeasured.
 - Characters that cannot be seen, or that turn the reading direction, are written out.
+
+**Every file is read, or the page says why**
+
+- Any file name git can hold is read, and stays on its line wherever it is shown.
+- Large and unusual files are read in step with their size. Past a limit, a file's changed lines are named by
+  their numbers, and the page says why.
+- A change of file mode alone, such as a file that becomes runnable or a link that becomes a file, is on the page.
+- "Files not looked at" counts only the files whose content was not read.
+
+**Once, after updating**
+
+- A kept sentence of a whole repository now counts only when it was written on this computer. **Sentences kept by
+  an earlier version are all asked for again, once**, and so is the front page. The first run says how many. By the
+  price table that is about $0.21 and two minutes for 500 functions (measured on Python with the small writer).
 
 ## 0.5.1
 
