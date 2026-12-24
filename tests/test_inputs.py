@@ -144,7 +144,7 @@ def test_an_ordinary_name_in_a_message_is_as_it_was(tmp_path, capsys):
 def test_a_change_of_mode_is_on_the_page(tmp_path, capsys, before, after, said):
     base, head = pair(tmp_path, {b"run.sh": before}, {b"run.sh": after})
     found = json.loads(run("changed", tmp_path, base, head, capsys).out)
-    assert found["skipped"] == [{"file": "run.sh", "reason": said}]
+    assert found["skipped"] == [{"file": "run.sh", "reason": said, "kind": "mode"}]
     assert save(tmp_path, make_draft(), base, head) == 0
     assert said in (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
 

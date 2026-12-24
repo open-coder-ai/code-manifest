@@ -57,16 +57,19 @@ class Changes:
     unread: list[dict] = field(default_factory=list)
 
     def not_explained(self) -> list[dict]:
-        """The page's rows: the files left out, and those whose functions are not listed."""
+        """The page's rows: the files left out, and those whose functions are not listed.
+
+        A row's kind says that the file's content was read: "mode" or "unlisted". A row without one was not.
+        """
         rows = list(self.skipped)
         for item in self.unread:
             large = item["reason"] == TOO_LARGE
             reason = say("unlisted_large") if large else say("unlisted", reason=item["reason"])
-            rows.append({"file": item["file"], "reason": reason})
+            rows.append({"file": item["file"], "reason": reason, "kind": "unlisted"})
         return rows
 
     def warnings(self) -> list[str]:
-        found = [say("warn_skipped", **item) for item in self.skipped]
+        found = [say("warn_skipped", file=item["file"], reason=item["reason"]) for item in self.skipped]
         found += [say("warn_unread", **item) for item in self.unread]
         if self.attributes_changed:
             found.append(say("warn_gitattributes"))
@@ -180,15 +183,15 @@ def _select(
         old, new, status, old_mode, new_mode = blobs[file]
         listed.append((file, status))
 
-        def skip(reason: str, name: str = shown(file)) -> None:
-            result.skipped.append({"file": name, "reason": reason})
+        def skip(reason: str, name: str = shown(file), **kind: str) -> None:
+            result.skipped.append({"file": name, "reason": reason, **kind})
 
         # Gitlink ids are submodule commits, not blobs in this repository.
         if "160000" in (old_mode, new_mode):
             skip("submodule")
             continue
         if mode := _mode_change((old_mode, old), (new_mode, new)):
-            skip(say(mode))
+            skip(say(mode), kind="mode")
             if old == new:
                 files[file] = status  # nothing but the mode: the patch still shows it
                 continue

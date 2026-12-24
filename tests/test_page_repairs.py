@@ -357,3 +357,34 @@ def test_in_a_large_changed_place_the_old_lines_are_listed_too(tmp_path):
     base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
     report = saved(tmp_path, empty_draft(), base, head)
     assert sorted(u["change"] for u in report["unnamed"]) == ["added", "removed"]
+
+
+def not_looked_at(report) -> str:
+    text = " ".join(soup(report).select_one("#doors").get_text(" ").split())
+    return text.partition("Files not looked at: ")[2].partition(".")[0]
+
+
+def test_a_change_of_mode_alone_is_listed_and_not_counted_as_not_looked_at(tmp_path):
+    base, _ = commit_pair(tmp_path, {"run.sh": "echo a\n"}, {"other.txt": "x\n"})
+    git(tmp_path, "update-index", "--chmod=+x", "run.sh")
+    git(tmp_path, "commit", "-qm", "mode")
+    report = saved(tmp_path, empty_draft(), base, git(tmp_path, "rev-parse", "HEAD"))
+    assert [row["kind"] for row in report["run"]["skipped"]] == ["mode"]
+    assert "run.sh" in not_explained(report) and not_looked_at(report) == ""
+
+
+def test_a_file_too_large_to_be_read_is_counted_as_not_looked_at(tmp_path):
+    base, head = commit_pair(tmp_path, {"big.js": "a\n"}, {"big.js": "b\n" * 600_000})
+    report = saved(tmp_path, empty_draft(), base, head)
+    assert "kind" not in report["run"]["skipped"][0] and not_looked_at(report) == "1"
+
+
+def test_a_file_with_two_rows_is_one_file(tmp_path):
+    base, _ = commit_pair(tmp_path, {"a.bin": b"\0a"}, {"other.txt": "x\n"})
+    (tmp_path / "a.bin").write_bytes(b"\0b")
+    git(tmp_path, "add", "a.bin")
+    git(tmp_path, "update-index", "--chmod=+x", "a.bin")
+    git(tmp_path, "commit", "-qm", "mode and content")
+    report = saved(tmp_path, empty_draft(), base, git(tmp_path, "rev-parse", "HEAD"))
+    said = not_explained(report)
+    assert "Not explained (1 file" in said and not_looked_at(report) == "1"

@@ -1682,8 +1682,9 @@ def coverage_html(skipped: list[dict], unnamed: list[dict] | None = None, repo: 
     unnamed = unnamed or []
     if not (skipped or unnamed):
         return ""
+    files = len({item["file"] for item in skipped})
     count = " and ".join(
-        _plural(len(found), word) for found, word in ((skipped, "file"), (unnamed, "changed place")) if found
+        _plural(n, word) for n, word in ((files, "file"), (len(unnamed), "changed place")) if n
     )
     items = "".join(
         fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
@@ -1723,7 +1724,9 @@ def render_one(
     rules, files = rule_views(report, repo, 2 if flow is None else 3)
     flowing = [] if flow is None else [View("flow", "How it runs", "flow", flow_view(report, 2))]
     skipped = ((report.get("run") or {}).get("skipped") or []) if show_skipped else []
-    doors = doors_html(report.get("doors"), repo, len(skipped))
+    # Only a row with no kind is of a file whose content was not read; one file may have two rows.
+    unread = len({item["file"] for item in skipped if "kind" not in item})
+    doors = doors_html(report.get("doors"), repo, unread)
     start = start_view(
         report,
         repo,

@@ -42,6 +42,10 @@
        },
        "reason": {
         "type": "string"
+       },
+       "kind": {
+        "enum": ["mode", "unlisted"],
+        "description": "Set when the file's content was read; absent when it was not."
        }
       },
       "required": [
