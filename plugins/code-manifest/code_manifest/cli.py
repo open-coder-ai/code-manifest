@@ -21,6 +21,7 @@ from .cite import (
     unchanged_steps,
     unchanged_warnings,
 )
+from .doors import doors
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .flow import without_whens
 from .gitexe import GitMissing
@@ -467,6 +468,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     flow = report.pop("flow", None)
     report.pop("flow_omitted", None)
     report.pop("flow_notes", None)
+    report.pop("doors", None)
     flow = without_whens(flow)
     shaped = not schema_problems(report)
     problems = (
@@ -498,6 +500,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             if notes := flow_notes(flow, report.get("rules") or [], where, base, head, changes):
                 report["flow_notes"] = notes
         report["counts"] = counts(report)
+        report["doors"] = doors(where, base, head, changes)
         # The run block always names the real git range; a draft's id, base and head are not kept.
         run = {"id": base[:7] + ".." + head[:7], "base": base, "head": head, "version": __version__}
         if record:
@@ -545,6 +548,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     else:
         tries_file.unlink(missing_ok=True)
     print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
+    print(doors_line(report["doors"]))
     status = show(out)
     if retry:
         asked = "flow_retry" if flow_found else "flow_retry_marked"
@@ -553,6 +557,14 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if flow_found:
         print(say("flow_dropped"), file=sys.stderr)
     return status
+
+
+def doors_line(found: dict) -> str:
+    """One line that says how much the change opens or closes."""
+    moves = [d["move"] for d in found["found"]]
+    if not moves:
+        return say("doors_none")
+    return say("doors_some", new=moves.count("new"), gone=moves.count("gone"))
 
 
 def schema_text() -> str:
