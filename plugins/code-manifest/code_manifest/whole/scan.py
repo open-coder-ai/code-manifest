@@ -77,6 +77,8 @@ class Scan:
     doors: list[tuple[str, str, int]] = field(default_factory=list)
     doors_more: int = 0
     doors_not_read: list[str] = field(default_factory=list)
+    # (file, package, line) for every package a file names.
+    packages: list[tuple[str, str, int]] = field(default_factory=list)
 
     def code(self) -> list[File]:
         """The files that are grouped into parts."""
@@ -339,7 +341,8 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     if too_long(text, name):
         result.doors_not_read.append(name)
         return
-    found = doors(text, name)
+    found, packages = doors(text, name)
+    result.packages += [(name, package, line) for package, line in packages]
     most = LIMITS["doors_per_file"]
     result.doors += [(name, door, line) for door, line in found[:most]]
     result.doors_more += max(len(found) - most, 0)

@@ -1,0 +1,41 @@
+{
+  "output": "code-manifest-whole.html",
+  "name_chars": 120,
+  "source_chars": 120,
+  "files_folded_over": 40,
+  "lines_shown": 50,
+  "diagram_wrap": 20,
+  "measured": null,
+  "gold": [
+    {"doors": ["access-wider"], "title": "It asks for wide rights", "none": "Wide rights: none seen"},
+    {"doors": ["runs-at-install", "download-run", "runs-text"], "title": "It runs things at install, at start, from a download or from text", "none": "Running at install, from downloads or from text: none seen"},
+    {"doors": ["check-off"], "title": "It turns safety checks off", "none": "Safety checks turned off: none seen"},
+    {"doors": ["agent-rules"], "title": "It tells AI agents what to do", "none": "Instructions for AI agents: none seen"},
+    {"doors": ["hidden-text"], "title": "It holds characters a person cannot see", "none": ""}
+  ],
+  "door_titles": {
+    "access-wider": "Wide rights",
+    "runs-at-install": "Runs at install or at start",
+    "download-run": "Downloads a program and runs it",
+    "runs-text": "Runs text as a program",
+    "check-off": "Turns a safety check off",
+    "agent-rules": "Instructions and settings for AI agents",
+    "hidden-text": "Characters a person cannot see",
+    "new-package": "Other places that name a package"
+  },
+  "looked": "Found by a program reading the files, not by a model. It shows lines of these kinds and does not look for everything.",
+  "not_shown": "Not shown: what the program sends out, where input comes in and where keys are read. The program does not yet find these well enough.",
+  "reasons": {
+    "tests": "Tests",
+    "fixtures": "Test material",
+    "measuring": "Measuring scripts",
+    "docs": "Documentation scripts and pages",
+    "examples": "Examples",
+    "paper": "Paper",
+    "tool folders": "Tool folders",
+    "generated or vendored": "Generated or copied from elsewhere",
+    "settings and text": "Settings and text",
+    "submodule": "Other repositories held inside",
+    "link": "Links"
+  }
+}

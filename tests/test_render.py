@@ -306,7 +306,7 @@ def test_every_template_is_used_and_nothing_old_remains():
             path.name in code
             or path.name == "page.html"
             or path.name
-            in "".join(p.read_text(encoding="utf-8") for p in (PLUGIN / "code_manifest").glob("*.py"))
+            in "".join(p.read_text(encoding="utf-8") for p in (PLUGIN / "code_manifest").rglob("*.py"))
         ), path.name
     old = (
         "approved",

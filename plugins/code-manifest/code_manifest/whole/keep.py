@@ -44,7 +44,7 @@ class Store:
         for folder in (
             base / ".code-manifest",
             self.root,
-            *(self.root / n for n in ("kept", "tries", "asked")),
+            *(self.root / n for n in ("kept", "tries", "asked", "front")),
         ):
             self._no_link(folder)
 
@@ -72,14 +72,27 @@ class Store:
     def write(self, kind: str, name: str, record: dict) -> None:
         """Write one record whole or not at all, so that a stop leaves nothing half written."""
         path = self._path(kind, name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        ignore = self.root / ".gitignore"
-        if not os.path.lexists(ignore):
-            ignore.write_bytes(b"*\n")
+        self._ready(path.parent)
         handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             json.dump(record, out)
         os.replace(temporary, path)
+
+    def write_text(self, name: str, text: str) -> None:
+        """Write one file of the folder itself, whole or not at all."""
+        path = self.root / name
+        self._no_link(path)
+        self._ready(self.root)
+        handle, temporary = tempfile.mkstemp(dir=self.root, suffix=".tmp")
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+        os.replace(temporary, path)
+
+    def _ready(self, folder: Path) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        ignore = self.root / ".gitignore"
+        if not os.path.lexists(ignore):
+            ignore.write_bytes(b"*\n")
 
     def drop(self, kind: str, name: str) -> None:
         """Remove one record when it is there."""
