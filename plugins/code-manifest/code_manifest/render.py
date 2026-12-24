@@ -1104,6 +1104,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         notes.append(say("doors_lines_only", files=_named(names)))
     if names := found.get("too_large"):
         notes.append(say("doors_too_large", files=_named(names)))
+    if found.get("partly"):
+        notes.append(say("doors_partly"))
     if skipped:
         notes.append(say("doors_skipped", count=skipped))
     return fill(

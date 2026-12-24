@@ -23,6 +23,7 @@
   "doors_more": "__COUNT__ more are not listed.",
   "doors_lines_only": "Read by their lines only, as they could not be read as Python here: __FILES__.",
   "doors_too_large": "Too large to be read for this box: __FILES__.",
+  "doors_partly": "Not all of the project was looked through, so a line may name what already stood elsewhere.",
   "doors_skipped": "Files not looked at: __COUNT__. See Not explained.",
   "warn_uncovered": "No rule names the __CHANGE__ function __NAME__ (__FILE__).",
   "warn_uncovered_region": "No rule cites the __CHANGE__ region __NAME__ (__FILE__ lines __LINES__).",

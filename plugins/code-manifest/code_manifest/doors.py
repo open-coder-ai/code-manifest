@@ -6,13 +6,12 @@ import ast
 import json
 import re
 import sys
-from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .changes import Changes
-from .ids import read_source
+from .ids import git, read_source
 
 _DATA = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
 SENTENCES: dict[str, str] = _DATA["sentences"]
@@ -43,6 +42,13 @@ _PATHS = {s["name"]: re.compile(s["pattern"]) for s in _DATA["python"] if "patte
 _COMMENTS = tuple(_DATA["comment_starts"])
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]{0,100})")
+_SKIP = json.loads((Path(__file__).parent / "data" / "skip_files.json").read_text(encoding="utf-8"))
+_QUOTED = re.compile(r"\"((?:[^\"\\]|\\.){0,300})\"|'([^']{0,300})'")
+_PACKAGE_LISTS = re.compile(
+    r"^(?:project/dependencies|project\.optional-dependencies/.*|dependency-groups/.*"
+    r"|build-system/requires|tool\.uv/dev-dependencies)$"
+)
+_POETRY = re.compile(r"^tool\.poetry(?:\.group\.[^.]{1,80})?\.(?:dev-)?dependencies$")
 
 
 @dataclass(frozen=True)
@@ -88,6 +94,23 @@ def _in_run(lines: list[str]) -> list[bool]:
     return out
 
 
+def _under_on(lines: list[str]) -> list[bool]:
+    """For each workflow line, whether it is the `on:` key or stands under it."""
+    out, under = [], False
+    for line in lines:
+        if line[:1] not in ("", " ", "\t", "#"):
+            under = bool(re.match(r"[\"']?on[\"']?\s{0,9}:", line))
+        out.append(under)
+    return out
+
+
+def _package(name: str, place: str, line: int) -> Hit:
+    """A package by the one name its spellings share."""
+    if "://" not in name and not name.startswith(("@", "-")):
+        name = re.sub(r"[-_.]+", "-", name).lower() if "/" not in name else name
+    return Hit("new-package", ("installed", name, place), line)
+
+
 def _packages_of_command(rest: str):
     """(name, unusual place) of every package an install command names."""
     words = rest.split()
@@ -116,6 +139,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
     out = []
     lines = text.split("\n")
     runs = _in_run(lines) if kind == "workflow" else None
+    triggers = _under_on(lines) if kind == "workflow" else None
     signals = [s for s in _SIGNALS if kind in s["kinds"] and (only is None or s["door"] in only)]
     plain = kind not in ("instructions", "command")
     addressed = set(_SCRIPT_ADDRESS.findall(text)) if kind in ("code", "html") else set()
@@ -124,7 +148,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
             continue
         for part in _chunks(line):
             for s in signals:
-                if s.get("in_run") and not runs[n - 1]:
+                if (s.get("in_run") and not runs[n - 1]) or (s.get("under_on") and not triggers[n - 1]):
                     continue
                 for found in _matches(s, part, addressed):
                     what = found.groupdict().get("what") or found[0]
@@ -132,7 +156,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
                 for found in _INSTALL.finditer(part):
                     for name, place in _packages_of_command(found["rest"]):
-                        out.append(Hit("new-package", ("installed", name, place), n))
+                        out.append(_package(name, place, n))
     # Downloading and running is the stronger word for the same line.
     piped = {h.line for h in out if h.door == "download-run"}
     return [h for h in out if not (h.door == "net-out" and h.line in piped)]
@@ -232,7 +256,7 @@ def _package_json(text: str) -> list[Hit]:
         for name, spec in found.items() if isinstance(found, dict) else ():
             spec = str(spec)
             place = spec if _UNUSUAL.search(spec) else ""
-            out.append(Hit("new-package", ("installed", name, place), _find_line(lines, f'"{name}"')))
+            out.append(_package(name, place, _find_line(lines, f'"{name}"')))
     scripts = data.get("scripts")
     for name, command in scripts.items() if isinstance(scripts, dict) else ():
         if name in keys["scripts"]:
@@ -256,7 +280,7 @@ def _manifest(text: str, kind: str) -> list[Hit]:
             elif found := re.match(r"(?:-e\s{1,9})?((?:git\+|https?://)\S{1,300})", line):
                 name = spec = found[1]
             elif found := _REQUIREMENT.match(line):
-                name, spec = found[1].lower(), line.partition("@")[2].strip()
+                name, spec = found[1], line.partition("@")[2].strip()
         elif kind == "go-mod":
             if found := re.match(
                 r"(?:require\s{1,9}|replace\s{1,9})?([\w.-]{1,80}\.[a-z]{2,9}/\S{1,200})", line
@@ -267,33 +291,92 @@ def _manifest(text: str, kind: str) -> list[Hit]:
                 name, spec = found[1], line if re.search(r"\b(?:git|path|source):", line) else ""
         elif line.startswith("["):
             section = line
-        elif kind == "cargo" and "dependencies" in section:
-            if found := re.match(r"([\w-]{1,100})\s{0,9}=(.{0,300})", line):
-                name, spec = found[1], found[2]
-        elif kind == "pyproject" and re.search(r"project|build-system|dependency", section):
-            for found in re.finditer(
-                r"[\"']([A-Za-z0-9][\w.-]{0,80})(\[[\w,\s-]{0,80}\])?\s{0,3}(?:[<>=~!@;][^\"']{0,200})?[\"']",
-                line,
-            ):
-                if re.search(
-                    r"(?:^|_)(?:dependencies|requires)\b|^[\"']|^\w{1,40}\s{0,9}=\s{0,9}\[", line
-                ) and not line.startswith(
-                    (
-                        "name",
-                        "version",
-                        "description",
-                        "readme",
-                        "license",
-                        "keywords",
-                        "classifiers",
-                        "authors",
-                        "packages",
-                    )
-                ):
-                    place = found[0] if "://" in found[0] else ""
-                    out.append(Hit("new-package", ("installed", found[1].lower(), place), n))
+        elif (
+            kind == "cargo"
+            and "dependencies" in section
+            and (found := re.match(r"([\w-]{1,100})\s{0,9}=(.{0,300})", line))
+        ):
+            name, spec = found[1], found[2]
         if name:
-            out.append(Hit("new-package", ("installed", name, spec if _UNUSUAL.search(spec) else ""), n))
+            out.append(_package(name, spec if _UNUSUAL.search(spec) else "", n))
+    return out
+
+
+def _pyproject(text: str) -> list[Hit]:
+    """Packages of the tables of a pyproject.toml that list packages, and of no other list."""
+    out, section, key, depth = [], "", "", 0
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw[: _LIMITS["line_chars"]].strip()
+        if not line or line.startswith("#"):
+            continue
+        bare = _QUOTED.sub('""', line).partition("#")[0]
+        if not depth:
+            if found := re.match(r"\[\[?\s{0,9}([^\]]{1,200}?)\s{0,9}\]", line):
+                section, key = found[1], ""
+                continue
+            found = re.match(r"[\"']?([\w.-]{1,100})[\"']?\s{0,9}=", line)
+            key = found[1] if found else ""
+            if _POETRY.match(section) and key and key != "python":
+                out.append(_package(key, line if _UNUSUAL.search(line) else "", n))
+        if _PACKAGE_LISTS.match(f"{section}/{key}"):
+            # An inline table inside a list names a group, not a package.
+            for found in _QUOTED.finditer(re.sub(r"\{[^}]{0,200}\}", "", line)):
+                said_so = found[1] or found[2] or ""
+                if name := _REQUIREMENT.match(said_so):
+                    out.append(_package(name[1], said_so if "://" in said_so else "", n))
+        depth = max(depth + bare.count("[") - bare.count("]"), 0)
+    return out
+
+
+def _setup_cfg(text: str) -> list[Hit]:
+    """Packages a setup.cfg asks for."""
+    out, section, key = [], "", ""
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw[: _LIMITS["line_chars"]]
+        if not line.strip() or line.lstrip().startswith(("#", ";")):
+            continue
+        value = line.strip()
+        if line.startswith("["):
+            section, key = value.strip("[]"), ""
+            continue
+        if not line[0].isspace():
+            key, _, value = (part.strip() for part in line.partition("="))
+        wanted = section == "options.extras_require" or (
+            section == "options" and key in ("install_requires", "setup_requires", "tests_require")
+        )
+        if wanted and (name := _REQUIREMENT.match(value)):
+            out.append(_package(name[1], value if "://" in value else "", n))
+    return out
+
+
+def _setup_py(text: str) -> list[Hit]:
+    """Packages a setup.py hands to setup(), read by its tree."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return []
+    named: dict[str, list[ast.expr]] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AugAssign)):
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                if isinstance(target, ast.Name):
+                    named.setdefault(target.id, []).append(node.value)
+    out, todo, taken = [], [], set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _last(node.func) == "setup":
+            todo += [k.value for k in node.keywords if k.arg and k.arg.endswith(("_require", "_requires"))]
+    while todo:
+        part = todo.pop()
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            if name := _REQUIREMENT.match(part.value):
+                out.append(_package(name[1], part.value if "://" in part.value else "", part.lineno))
+        elif isinstance(part, ast.Name) and part.id not in taken:
+            taken.add(part.id)
+            todo += named.get(part.id, [])
+        elif isinstance(part, ast.Dict):
+            todo += part.values
+        else:
+            todo += [n for n in ast.iter_child_nodes(part) if isinstance(n, ast.expr)]
     return out
 
 
@@ -623,21 +706,94 @@ def hits(text: str, file: str) -> tuple[list[Hit], bool]:
     out = hidden_hits(text)
     if kind in _DATA["agent_rules"]["kinds"]:
         out += rule_hits(text)
+    name = file.rsplit("/", 1)[-1]
     if kind == "python":
         found = python_hits(text)
         by_lines = found is None
         out += line_hits(text, "code") if found is None else found
+        out += _setup_py(text) if name == "setup.py" and found is not None else []
+    elif name == "setup.cfg":
+        out += _setup_cfg(text)
+    elif kind == "pyproject":
+        out += _pyproject(text)
     elif kind == "package-json":
         out += _package_json(text) + line_hits(
             text, kind, frozenset({"download-run", "net-out", "check-off"})
         )
-    elif kind in ("requirements", "pyproject", "go-mod", "cargo", "gemfile"):
+    elif kind in ("requirements", "go-mod", "cargo", "gemfile"):
         out += _manifest(text, kind)
     elif kind:
         out += line_hits(text, kind)
+    if kind == "workflow":
+        out = [each for h in out for each in _rights(h, text, file)]
     if is_test_file(file):
         out = [h for h in out if h.door not in _DATA["test_files"]["kinds"]]
     return out, by_lines
+
+
+def _rights(hit: Hit, text: str, file: str) -> list[Hit]:
+    """A workflow's right to write is told by the workflow's name and the right, at whatever level."""
+    if hit.key[0] != "a workflow may write":
+        return [hit]
+    named = re.search(r"^name\s{0,9}:\s{0,9}(.{1,200}?)\s{0,9}$", text, re.MULTILINE)
+    workflow = named[1].strip("\"'") if named else file
+    said_so = hit.key[1]
+    rights = (
+        ["all"] if "write-all" in said_so else re.findall(r"([\w-]{1,40})\s{0,9}:\s{0,9}write\b", said_so)
+    )
+    return [replace(hit, key=(hit.key[0], workflow, right), about=right) for right in rights]
+
+
+def _needle(hit: Hit) -> str:
+    """A word every file that holds the same thing has, to find the files worth reading; empty for any."""
+    if hit.door == "hidden-text":
+        return chr(int(hit.key[1].removeprefix("U+"), 16))
+    parts = hit.key if hit.door == "agent-rules" else hit.key[1:]
+    if hit.key[0] == "a workflow may write":
+        parts = hit.key[2:] if hit.key[2] != "all" else ("write-all",)
+    words = []
+    for part in map(str, parts):
+        # A key made of a syntax tree holds the code's own words between quotes.
+        if re.match(r"\w{1,40}\(", part):
+            part = " ".join(a or b for a, b in _QUOTED.findall(part))
+        words += re.findall(r"[^\W_]{3,}" if hit.door == "new-package" else r"\w{3,}", part)
+    return max(words, key=len, default="")
+
+
+def elsewhere(repo: str, commit: str, needles: list[str]) -> list[str]:
+    """The files of a commit that hold one of the words, in whatever case."""
+    out: dict[str, None] = {}
+    size = _LIMITS["needles"]
+    for start in range(0, len(needles), size):
+        asked = [part for n in needles[start : start + size] for part in ("-e", n)]
+        listed = git(repo, "grep", "-a", "-i", "-l", "-z", "-F", "--no-textconv", *asked, commit, "--")
+        out.update(dict.fromkeys(name.partition(":")[2] for name in (listed or "").split("\0") if name))
+    return list(out)
+
+
+def _standing(repo: str, commit: str, wanted: dict[tuple, str], read: set[str]) -> tuple[set[tuple], bool]:
+    """Which of the wanted things stand in a file of the commit that the change left alone, and whether all
+    the files worth reading were read."""
+    found: set[tuple] = set()
+    if not wanted:
+        return found, True
+    needles = sorted(set(wanted.values()))
+    hidden = any(door == "hidden-text" for door, _ in wanted)
+    left = _LIMITS["project_chars"]
+    for file in elsewhere(repo, commit, [""] if "" in needles else needles):
+        skipped = any(fnmatchcase(file, p) or fnmatchcase(file, "*/" + p) for p in _SKIP["patterns"])
+        if file in read or skipped or not (kind_of(file) or hidden or file.endswith("setup.cfg")):
+            continue
+        text = read_source(repo, commit, file) or ""
+        if len(text) > _LIMITS["file_chars"]:
+            continue
+        if len(text) > left:
+            return found, False
+        left -= len(text)
+        found.update((h.door, h.key) for h in hits(text, file)[0] if (h.door, h.key) in wanted)
+        if len(found) == len(wanted):
+            break
+    return found, True
 
 
 def _changed_spans(changes: Changes) -> dict[str, list[list]]:
@@ -651,7 +807,10 @@ def _changed_spans(changes: Changes) -> dict[str, list[list]]:
 
 
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
-    """What the change adds or takes away, by id, each with a citation; a moved line is neither."""
+    """What the change adds to the project or takes out of it, by id, each with a citation.
+
+    New: the thing stands nowhere in the project before. Gone: nowhere after.
+    """
     spans = _changed_spans(changes)
     seen: list[list[tuple[Hit, str, bool]]] = [[], []]
     by_lines, too_large, left = [], [], _LIMITS["change_chars"]
@@ -672,33 +831,38 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
                 near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
                 seen[side].append((hit, file, near))
     found = []
-    counts = [Counter((h.door, h.key) for h, _, _ in side) for side in seen]
-    by_file = [Counter((h.door, h.key, file) for h, file, _ in side) for side in seen]
-    for side, move, commit in ((1, "new", head), (0, "gone", base)):
-        # All files together say how many are new; only a file that itself gained one may be cited for it.
-        more = counts[side] - counts[1 - side]
-        own = by_file[side] - by_file[1 - side]
-        # The changed lines are asked first, so the citation is the line the change wrote or took.
+    held = [{(h.door, h.key) for h, _, _ in side} for side in seen]
+    read = set(spans) - set(too_large)
+    partly = False
+    for side, move, commit, other in ((1, "new", head, base), (0, "gone", base, head)):
+        wanted = {
+            (h.door, h.key): _needle(h) for h, _, _ in seen[side] if (h.door, h.key) not in held[1 - side]
+        }
+        standing, whole = _standing(repo, other, wanted, read)
+        partly |= not whole
+        # The changed lines are asked first, so one line for a file cites what the change wrote or took.
         for hit, file, _ in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
-            if more[hit.door, hit.key] > 0 and own[hit.door, hit.key, file] > 0:
-                more[hit.door, hit.key] -= 1
-                own[hit.door, hit.key, file] -= 1
+            if (hit.door, hit.key) in wanted and (hit.door, hit.key) not in standing:
                 told = (bool(hit.about), said(hit, file))
-                found.append((hit.door, move, file, hit.line, commit, told))
+                found.append((hit.door, move, file, hit.line, commit, told, hit.key))
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}
-    for door, move, file, line, commit, told in sorted(
+    for door, move, file, line, commit, told, thing in sorted(
         found, key=lambda f: (order.index(f[0]), f[2], f[1] != "new", f[3])
     ):
         # One line for a whole instruction file and direction; else one per id and line.
         key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
         # Of two signals on one line, the one that can name the thing speaks.
         if key not in kept or told[0] > kept[key][5][0]:
-            kept[key] = (door, move, file, line, commit, told)
+            kept[key] = (door, move, file, line, commit, told, thing)
     # An instruction file that says something new is shown as that; "gone" is for one that only says less.
     for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
         if (door, "new", file) in kept:
             del kept[door, move, file]
+    # One line for one thing in a file, however many jobs or calls of the file have it.
+    things: dict[tuple, tuple] = {}
+    for row in kept.values():
+        things.setdefault((row[0], row[1], row[2], row[6]), row)
     most = _LIMITS["kept"]
     lines = [
         {
@@ -707,11 +871,12 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             "says": told[1],
             "citation": {"file": file, "start_line": line, "end_line": line, "commit": commit},
         }
-        for door, move, file, line, commit, told in list(kept.values())[:most]
+        for door, move, file, line, commit, told, _ in list(things.values())[:most]
     ]
     return {
         "found": lines,
-        "more": max(len(kept) - most, 0),
+        "more": max(len(things) - most, 0),
         "lines_only": sorted(set(by_lines)),
         "too_large": too_large,
+        **({"partly": True} if partly else {}),
     }
