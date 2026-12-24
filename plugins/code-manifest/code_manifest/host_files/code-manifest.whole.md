@@ -12,7 +12,8 @@ the person to update it, and stop.
    functions, what is set aside, what cannot be read, how many helpers, and the price and minutes (or
    "unmeasured"). Then ask for a yes. Start nothing without it.
 2. After the yes: `code-manifest whole write REPO --small NAME --middle NAME`, with the short names your
-   client takes for its smallest model and for a middle one. It starts one fresh helper without tools for each batch,
+   client takes for its smallest model and for a middle one (pick them yourself; do not ask). It starts one
+   fresh helper without tools for each batch,
    side by side, and one for the front page. It checks every answer, asks once more for a bad one, and then
    counts the function as not explained. It can take several minutes: let it run, in the background if you can.
    Stopped halfway, run the same command again: it goes on where it stopped. A helper that gave no answer
