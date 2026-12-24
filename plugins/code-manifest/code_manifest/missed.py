@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import textwrap
 from collections import Counter
+from difflib import SequenceMatcher
 
 from .changes import Changes, overlaps
 from .ids import norm_file, read_source
@@ -37,15 +38,71 @@ def _functions(text: str) -> dict[str, list[tuple[int, int, str]]]:
     return found
 
 
+def _statements(text: str) -> list[tuple[int, int, str]] | None:
+    """(first line, last line, what it says) of each statement outside every function; None when unreadable.
+
+    A class says its name, bases and decorators: its body's statements stand for themselves. Each imported
+    name stands for itself, so that imports merged or wrapped say nothing new. A docstring says nothing.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    found, pending = [], [tree]
+    while pending:
+        node = pending.pop()
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, _DEFS):
+                continue
+            if isinstance(child, ast.ClassDef):
+                head = [*child.decorator_list, *child.bases, *child.keywords]
+                said = "class " + child.name + "".join(map(ast.dump, head))
+                start = min([child.lineno, *(d.lineno for d in child.decorator_list)])
+                found.append((start, child.body[0].lineno - 1, said))
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                source = f"from {child.level} {child.module} " if isinstance(child, ast.ImportFrom) else ""
+                found += [
+                    (a.lineno, a.end_lineno, f"{source}import {a.name} {a.asname}") for a in child.names
+                ]
+            elif isinstance(child, ast.Expr) and isinstance(getattr(child.value, "value", None), str):
+                continue
+            elif isinstance(child, ast.stmt):
+                found.append((child.lineno, child.end_lineno, ast.dump(child)))
+            pending.append(child)
+    return found
+
+
+def _lost(held: list, other: list) -> set[int]:
+    """The lines whose innermost statements say something the other version says less often."""
+    there = Counter(said for *_, said in other)
+    here = Counter(said for *_, said in held)
+    more = {said for said, n in here.items() if n > there[said]}
+    # By line, the narrowest span that covers it and whether any statement of that span says more.
+    out: dict[int, tuple[int, bool]] = {}
+    for lo, hi, said in held:
+        width, new = hi - lo, said in more
+        for n in range(lo, hi + 1):
+            at = out.get(n)
+            if at is None or width < at[0]:
+                out[n] = width, new
+            elif width == at[0] and new:
+                out[n] = width, True
+    return {n for n, (_, new) in out.items() if new}
+
+
+def _code(row: str) -> bool:
+    return bool(row.strip()) and not row.lstrip().startswith("#")
+
+
 def _changed(spans: list) -> set[int]:
     return {n for lo, hi in spans for n in range(lo, hi + 1)}
 
 
-def _runs(lines: list[int]) -> list[tuple[int, int]]:
-    """Line numbers as ranges."""
+def _runs(lines: list[int], rows: list[str]) -> list[tuple[int, int]]:
+    """Line numbers as ranges; blank lines between two do not part them."""
     out: list[tuple[int, int]] = []
     for n in sorted(lines):
-        if out and n == out[-1][1] + 1:
+        if out and not "".join(rows[out[-1][1] : n - 1]).strip():
             out[-1] = out[-1][0], n
         else:
             out.append((n, n))
@@ -80,11 +137,7 @@ class _Found:
             found = [_functions(t) for t in texts]
             spans = [_changed(sides[s]) for s in ("old", "new")]
             functions += self._unnamed_functions(file, found, spans)
-            lines += [
-                (file, side, n, texts[side].split("\n")[n - 1].strip())
-                for side in (0, 1)
-                for n in self._loose(file, side, texts, found, spans)
-            ]
+            lines += self._loose(file, texts, found, spans)
         return _unmoved(functions) + self._loose_items(lines)
 
     def _unnamed_functions(self, file: str, found: list, spans: list) -> list[dict]:
@@ -109,23 +162,35 @@ class _Found:
     def _own(found: dict, name: str, changed: set[int]) -> set[int]:
         """The changed lines of a function that are not a function's inside it."""
         mine = {n for lo, hi, _ in found.get(name, []) for n in range(lo, hi + 1) if n in changed}
-        for other, spans in found.items():
+        for other, spans in found.items() if mine else ():
             if other.startswith(name + "."):
                 mine -= {n for lo, hi, _ in spans for n in range(lo, hi + 1)}
         return mine
 
-    def _loose(self, file: str, side: int, texts: list, found: list, spans: list) -> list[int]:
-        """Changed lines of one side that stand in no function, are code and are cited by no entry."""
-        rows = texts[side].split("\n")
-        inside = {n for held in found[side].values() for lo, hi, _ in held for n in range(lo, hi + 1)}
-        return [
-            n
-            for n in sorted(spans[side] - inside)
-            if n <= len(rows)
-            and rows[n - 1].strip()
-            and not rows[n - 1].lstrip().startswith("#")
-            and not self.covered(file, side, n, n)
-        ]
+    def _loose(self, file: str, texts: list, found: list, spans: list) -> list[tuple[str, int, int, str]]:
+        """(file, side, line, text) of changed lines outside every function that say something new or lost,
+        cited by no entry. An edited line is listed once, as it now reads."""
+        rows = [t.split("\n") for t in texts]
+        said = [_statements(t) for t in texts]
+        out: list[list[int]] = []
+        for side in (0, 1):
+            inside = {n for held in found[side].values() for lo, hi, _ in held for n in range(lo, hi + 1)}
+            here, there = said[side], said[1 - side]
+            # A file that cannot be read as Python is read by its lines.
+            new = None if here is None or there is None else _lost(here, there)
+            out.append(
+                [
+                    n
+                    for n in sorted(spans[side] - inside)
+                    if n <= len(rows[side])
+                    and (_code(rows[side][n - 1]) if new is None else n in new)
+                    and not self.covered(file, side, n, n)
+                ]
+            )
+        for tag, lo, hi, first, last in SequenceMatcher(None, *rows, autojunk=False).get_opcodes():
+            if tag == "replace" and any(first < n <= last for n in out[1]):
+                out[0] = [n for n in out[0] if not lo < n <= hi]
+        return [(file, side, n, rows[side][n - 1].strip()) for side in (0, 1) for n in out[side]]
 
     def _loose_items(self, lines: list[tuple[str, int, int, str]]) -> list[dict]:
         """The loose lines by file and side; a line taken from one place and put in another is not listed."""
@@ -137,12 +202,13 @@ class _Found:
                 moved[side][text] -= 1
                 continue
             kept.setdefault((file, side), []).append(n)
+        rows = {(f, s): (read_source(self.repo, self.commits[s], f) or "").split("\n") for f, s in kept}
         return [
             {
                 "file": file,
                 "name": "",
                 "change": "added" if side else "removed",
-                "at": [self.cite(file, side, lo, hi) for lo, hi in _runs(numbers)],
+                "at": [self.cite(file, side, lo, hi) for lo, hi in _runs(numbers, rows[file, side])],
             }
             for (file, side), numbers in sorted(kept.items())
         ]

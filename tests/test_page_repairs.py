@@ -305,3 +305,20 @@ def test_the_page_of_the_whole_repository_writes_them_out_too(tmp_path, run):
     assert run("page", repo)[0] == 0
     page = (repo / ".code-manifest" / "whole" / "code-manifest-whole.html").read_text(encoding="utf-8")
     assert HIDDEN not in page and "\u200b" not in page and HEBREW in page
+
+
+def test_an_edited_line_is_listed_once_and_a_comment_or_layout_is_not_listed(tmp_path):
+    before = "import os  # noqa\nfrom a import b, c\nLIMIT = 1\n"
+    after = "import os\nfrom a import (\n    b,\n    c,\n)\nLIMIT = 2\n"
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+    report = saved(tmp_path, empty_draft(), base, head)
+    assert [(u["change"], u["at"][0]["start_line"]) for u in report["unnamed"]] == [("added", 6)]
+    assert "changed place" in not_explained(report)
+
+
+def test_something_new_beside_something_old_on_one_line_is_listed(tmp_path):
+    before = "from a import b\nX = 1\n"
+    after = "from a import c, b\nX = 1; os.remove(X)\n"
+    base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
+    said = not_explained(saved(tmp_path, empty_draft(), base, head))
+    assert "m.py:1-2" in said
