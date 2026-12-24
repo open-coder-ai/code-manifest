@@ -22,6 +22,7 @@ PRICE = _load("whole_price.json")
 PAGE = _load("whole_page.json")
 FRONT = _load("whole_front.json")
 CLIENT = _load("whole_client.json")
+ACTS = _load("whole_acts.json")
 
 
 class WholeError(RuntimeError):

@@ -14,6 +14,7 @@ from pathlib import Path
 from ..defs import code_only, defines, definitions, language_of
 from ..folders import shown
 from ..ids import git_command
+from .acts import acts
 from .chain import too_chained
 from .doors import doors, too_long
 from .settings import RULES, WholeError, message
@@ -77,6 +78,11 @@ class Scan:
     doors: list[tuple[str, str, int]] = field(default_factory=list)
     doors_more: int = 0
     doors_not_read: list[str] = field(default_factory=list)
+    # (file, "starts" or "writes", line), and the (file, language) pairs not read for that.
+    acts: list[tuple[str, str, int]] = field(default_factory=list)
+    acts_not_read: list[tuple[str, str]] = field(default_factory=list)
+    # (file, line, what) for every line that gives wide rights.
+    rights: list[tuple[str, int, str]] = field(default_factory=list)
     # (file, package, line) for every package a file names.
     packages: list[tuple[str, str, int]] = field(default_factory=list)
 
@@ -341,7 +347,8 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     if too_long(text, name):
         result.doors_not_read.append(name)
         return
-    found, packages = doors(text, name)
+    found, packages, rights = doors(text, name)
+    result.rights += [(name, line, what) for line, what in rights]
     result.packages += [(name, package, line) for package, line in packages]
     most = LIMITS["doors_per_file"]
     result.doors += [(name, door, line) for door, line in found[:most]]
@@ -399,4 +406,9 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
         found.special = special_cases(text)
     elif language != "shell":  # a shell's heredocs hide its words from the count
         found.special = braced_cases(code, language, functions)
+    places = acts(text, code, language)
+    if places is None:
+        result.acts_not_read.append((name, language))
+    else:
+        result.acts += [(name, kind, line) for kind, line in sorted(places, key=lambda p: p[::-1])]
     (result.explained if functions else result.no_function).append(found)

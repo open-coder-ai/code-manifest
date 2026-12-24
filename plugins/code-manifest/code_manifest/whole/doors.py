@@ -11,8 +11,8 @@ def too_long(text: str, file: str) -> bool:
     return kind_of(file) == "package-json" and text.count("\n") > RULES["limits"]["doors_json_lines"]
 
 
-def doors(text: str, file: str) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
-    """Every (id, line) of a file, in line order, without the held kinds; and every (package, line) it names.
+def doors(text: str, file: str) -> tuple[list, list, list]:
+    """(id, line) without the held kinds, in line order; (package, line) named; (line, what) of wide rights.
 
     A change report shows one line for an instruction file that says something new; so does this.
     """
@@ -24,4 +24,5 @@ def doors(text: str, file: str) -> tuple[list[tuple[str, int]], list[tuple[str, 
     rules = [line for door, line in found if door == "agent-rules"]
     if rules:
         found = {pair for pair in found if pair[0] != "agent-rules"} | {("agent-rules", min(rules))}
-    return sorted(found, key=lambda pair: (pair[1], pair[0])), packages
+    rights = sorted({(h.line, h.key[0]) for h in seen if h.door == "access-wider"})
+    return sorted(found, key=lambda pair: (pair[1], pair[0])), packages, rights

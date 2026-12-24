@@ -6,13 +6,33 @@
   "lines_shown": 50,
   "diagram_wrap": 20,
   "measured": null,
+  "starts_in": ["bin/*", "cli.*", "main.*", "__main__.py", "index.js", "index.ts"],
+  "acts": {
+    "starts": "It starts other programs",
+    "writes": "It writes or removes files"
+  },
+  "act_titles": {"starts": "Where it starts other programs", "writes": "Where it writes or removes files"},
+  "acts_not_read": "Not read for programs started and files written",
+  "held_line": "Sending to an address: not looked at yet.",
+  "rights": {
+    "files open to all": ["One file opens files to everyone", "__N__ files open files to everyone"],
+    "files open to all from a script": ["One file opens files to everyone", "__N__ files open files to everyone"],
+    "sudo without a password": ["One file allows the administrator without a password", "__N__ files allow the administrator without a password"],
+    "any origin may read": ["One file lets any website read", "__N__ files let any website read"],
+    "a workflow may write": ["One workflow may write to the project", "__N__ workflows may write to the project"],
+    "a skill or agent may run any command": ["One agent file allows any command", "__N__ agent files allow any command"],
+    "settings allow any command": ["One settings file allows any command", "__N__ settings files allow any command"]
+  },
+  "rights_other": ["One file gives wide rights", "__N__ files give wide rights"],
   "gold": [
-    {"doors": ["access-wider"], "title": "It asks for wide rights", "none": "Wide rights: none seen"},
-    {"doors": ["runs-at-install", "download-run", "runs-text"], "title": "It runs things at install, at start, from a download or from text", "none": "Running at install, from downloads or from text: none seen"},
-    {"doors": ["check-off"], "title": "It turns safety checks off", "none": "Safety checks turned off: none seen"},
-    {"doors": ["agent-rules"], "title": "It tells AI agents what to do", "none": "Instructions for AI agents: none seen"},
-    {"doors": ["hidden-text"], "title": "It holds characters a person cannot see", "none": ""}
+    {"doors": ["runs-at-install"], "title": "It runs programs at install or at start", "unseen": "programs run at install"},
+    {"doors": ["download-run"], "title": "It downloads programs and runs them", "unseen": "downloads that are run"},
+    {"doors": ["runs-text"], "title": "It runs text as a program", "unseen": "text run as a program"},
+    {"doors": ["check-off"], "title": "It turns safety checks off", "unseen": "checks turned off"},
+    {"doors": ["agent-rules"], "title": "It tells AI agents what to do", "unseen": "instructions for AI agents"},
+    {"doors": ["hidden-text"], "title": "It holds characters a person cannot see", "unseen": ""}
   ],
+  "not_seen": "Not seen: __WHAT__. The scan does not look for everything.",
   "door_titles": {
     "access-wider": "Wide rights",
     "runs-at-install": "Runs at install or at start",

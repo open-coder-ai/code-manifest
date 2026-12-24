@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime
 import posixpath
 from collections import Counter
+from fnmatch import fnmatchcase
 
 from .. import __version__
 from .. import flow as flows
@@ -15,7 +16,6 @@ from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
 from . import front as fronts
 from .batch import sentence
-from .parts import label
 from .scan import Blobs, decoded, tree
 from .settings import PAGE, PROMPT, RULES, printable
 
@@ -96,7 +96,11 @@ class _Page:
 
     def part_name(self, n: int) -> str:
         said = self.named.get(str(n))
-        return said["name"] if said else label(self.read.parts[n - 1])
+        if said:
+            return said["name"]
+        files = self.read.parts[n - 1]
+        folder = posixpath.basename(posixpath.commonpath([posixpath.dirname(f) for f in files]))
+        return f"{folder}/" if folder else posixpath.basename(files[0])
 
     def part_link(self, n: int) -> str:
         return fill("link.html", href=f"#p{n}", text=_name(self.part_name(n)))
@@ -120,25 +124,57 @@ class _Page:
         )
 
     def gold(self) -> str:
-        """What the program touches, from the doors and the packages."""
-        rows = []
+        """What the program touches: a line for each thing seen, then one line for everything not seen."""
+        rows, unseen = [], []
+        for kind, title in PAGE["acts"].items():
+            places = sum(k == kind for _, k, _ in self.scan.acts)
+            if places:
+                rows.append((title, _plural(places, "place")))
+            else:
+                unseen.append("programs started" if kind == "starts" else "files written or removed")
         packages = {name for _, name, _ in self.scan.packages}
-        rows.append(
-            ("Uses " + _plural(len(packages), "package"), "named in its files", bool(packages))
-            if packages
-            else ("Packages: none seen", "no file names one", False)
-        )
+        if packages:
+            rows.append(("Uses " + _plural(len(packages), "package"), "named in its files"))
+        else:
+            unseen.append("packages")
+        rights: dict[str, set] = {}
+        for file, _, what in self.scan.rights:
+            rights.setdefault(what, set()).add(file)
+        for what, files in sorted(rights.items()):
+            one, many = PAGE["rights"].get(what, PAGE["rights_other"])
+            said = one if len(files) == 1 else many.replace("__N__", f"{len(files):,}")
+            rows.append((said, _plural(sum(w == what for _, _, w in self.scan.rights), "place")))
+        if not rights:
+            unseen.append("wide rights")
         counts = Counter(door for _, door, _ in self.scan.doors)
         for group in PAGE["gold"]:
             n = sum(counts[d] for d in group["doors"])
             if n:
-                rows.append((group["title"], _plural(n, "place"), True))
-            elif group["none"]:
-                rows.append((group["none"], "the scan does not look for everything", False))
+                rows.append((group["title"], _plural(n, "place")))
+            elif group["unseen"]:
+                unseen.append(group["unseen"])
         items = "".join(
-            fill("whole_gold_item.html", title=esc(title), meta=esc(meta)) for title, meta, _ in rows
+            fill("whole_gold_item.html", title=esc(title), meta=esc(meta)) for title, meta in rows
         )
-        return fill("whole_gold.html", items=items)
+        notes = [PAGE["held_line"]]
+        if unseen:
+            notes.append(PAGE["not_seen"].replace("__WHAT__", ", ".join(unseen)))
+        if self.scan.acts_not_read:
+            languages = ", ".join(sorted({language for _, language in self.scan.acts_not_read}))
+            notes.append(f"{PAGE['acts_not_read']}: {languages}.")
+        return fill("whole_gold.html", items=items, notes="".join(_p(esc(n), "ccode") for n in notes))
+
+    def start_part(self, out: Counter) -> int:
+        """The part that holds the file the program starts in; 0 when no file name says one."""
+        for pattern in PAGE["starts_in"]:
+            found = [
+                n
+                for n, names in enumerate(self.read.parts, 1)
+                if any(fnmatchcase(f, pattern) or fnmatchcase(f, "*/" + pattern) for f in names)
+            ]
+            if found:
+                return max(found, key=lambda n: (out[n], -n))
+        return 0
 
     def diagram(self) -> str:
         """The parts as boxes; an arrow only where one part uses at least half of the others."""
@@ -147,8 +183,8 @@ class _Page:
             return ""
         uses = fronts.part_uses(self.read)
         out = Counter(a for a, _ in uses)
-        top = max(out, key=lambda a: (out[a], -a), default=0)
-        if not (top and n > 2 and 2 * out[top] >= n - 1):
+        top = self.start_part(out)
+        if not (top and n > 2 and out[top]):
             top = 0
         others = [p for p in range(1, n + 1) if p != top]
         width, bw, bh, gap = 640, 196, 62, 16
@@ -183,8 +219,11 @@ class _Page:
             row, col = divmod(k, 3)
             body.append(box(10 + col * (bw + 16), head + row * (bh + gap), part, bw))
         if top:
-            many = "all" if out[top] == len(others) else f"{out[top]} of the {len(others)}"
-            said = f"The arrow means: the first part uses {many} in the frame. Each part's page says which parts it uses."
+            many = f"all {len(others)}" if out[top] == len(others) else f"{out[top]} of the {len(others)}"
+            said = (
+                f"The part on top is where the program starts. It uses {many} in the frame. "
+                "Each part's page says which parts it uses."
+            )
         elif uses:
             said = "Each part's page says which parts it uses."
         else:
@@ -269,7 +308,6 @@ class _Page:
     def touches_view(self) -> str:
         with Blobs(self.read.repo) as blobs:
             out = [_p(esc(PAGE["looked"]), "quiet"), _p(esc(PAGE["not_shown"]), "quiet")]
-            out.append(self.packages())
             lines: dict[str, list[str]] = {}
             oids = self.oids()
 
@@ -280,14 +318,10 @@ class _Page:
                 have = lines[file]
                 return _e(have[line - 1].strip(), PAGE["source_chars"]) if 0 < line <= len(have) else ""
 
-            for door, title in PAGE["door_titles"].items():
+            def section(title: str, places: list[tuple[str, int]]) -> str:
                 by: dict[str, list[int]] = {}
-                for file, found, line in self.scan.doors:
-                    if found == door and door != "new-package":
-                        by.setdefault(file, []).append(line)
-                if not by:
-                    continue
-                total = sum(map(len, by.values()))
+                for file, line in places:
+                    by.setdefault(file, []).append(line)
                 folds = "".join(
                     _fold(
                         _name(file),
@@ -298,7 +332,19 @@ class _Page:
                     )
                     for file, found in by.items()
                 )
-                out.append(_sec(f"{title} ({total})", folds))
+                return _sec(f"{title} ({len(places)})", folds)
+
+            for kind, title in PAGE["act_titles"].items():
+                if places := [(file, line) for file, k, line in self.scan.acts if k == kind]:
+                    out.append(section(title, places))
+            if self.scan.acts_not_read:
+                names = [f"<code>{_name(f)}</code>" for f, _ in self.scan.acts_not_read]
+                out.append(_sec(f"{PAGE['acts_not_read']} ({len(names)})", _folded(names, "Files")))
+            out.append(self.packages())
+            for door, title in PAGE["door_titles"].items():
+                places = [(file, line) for file, found, line in self.scan.doors if found == door]
+                if places and door != "new-package":
+                    out.append(section(title, places))
         if self.scan.doors_more:
             out.append(
                 _p(
@@ -310,7 +356,7 @@ class _Page:
 
     def oids(self) -> dict[str, str]:
         """The blob of each file the doors name."""
-        wanted = {file for file, _, _ in self.scan.doors}
+        wanted = {file for file, _, _ in self.scan.doors + self.scan.acts}
         return {
             shown(name): oid
             for _, oid, _, name in tree(self.read.repo, self.scan.commit)
