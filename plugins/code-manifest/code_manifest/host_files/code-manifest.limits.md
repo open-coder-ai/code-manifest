@@ -13,3 +13,4 @@ under **Not explained**; a Windows checkout with `core.fileMode=false` records n
 nothing new. Other languages with braces are read under the same limits as a whole repository; past them, a
 file's changed lines are named by their numbers, with a warning that says why. What changed and no entry of the report names
 is listed there too, with its lines; a comment or docstring edit alone is not.
+The page of a whole repository quotes the first full paragraph of its README, which nothing checks.

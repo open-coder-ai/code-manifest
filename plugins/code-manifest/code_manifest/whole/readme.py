@@ -1,4 +1,4 @@
-"""The first paragraph of a project's README, quoted on the page as its authors' words.
+"""The first full paragraph of a project's README, quoted on the page as its authors' words.
 
 Only the page reads it: no helper is given a word of it, so nothing written there can change a sentence.
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import re
+from itertools import islice
 
 from ..render import esc, fill
 from ..visible import written
@@ -14,6 +15,10 @@ from .scan import Blobs, run_git
 from .settings import RULES, printable
 
 QUOTE_CHARS = 300
+# A paragraph that says nothing about anything is passed over when one of these first ones does better.
+_PARAGRAPHS = 8
+_ASIDE_WORDS = 6
+_ROW_WORDS = 4
 # The paragraph is looked for this far into the file; what stands before it is headings and pictures.
 _LOOKED_AT = 100_000
 # The first of these kinds that the top folder holds as a file is read.
@@ -31,6 +36,15 @@ _SUBSTITUTION = re.compile(r"\|[^|\s](?:[^|\n]*[^|\s])?\|_{0,2}")
 _ADDRESS = re.compile(r"<(?:[a-z][a-z0-9+.-]*:|[^<>\s@]+@)[^<>\s]*>", re.IGNORECASE)
 _TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 _TAG_FIRST = re.compile(r"\s*<[!?/A-Za-z]")
+# One "*" or "_" on each side of words, not inside a name and not standing alone as a sign.
+_EMPHASIS = [
+    re.compile(rf"(?<![\w{mark}]){mark}(?=[^\s{mark}])([^{mark}\n]*?[^\s{mark}]){mark}(?![\w{mark}])")
+    for mark in (r"\*", "_")
+]
+# The whole of a paragraph in emphasis or in brackets.
+_WRAPPED = re.compile(
+    r"(?:(\*{1,3}|_{1,3})(?:(?!\1).)+\1|\([^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\[\]]*\]|（[^（）]*）)\Z"
+)
 
 
 def _without(text: str, opening: str, closing: str) -> str:
@@ -70,32 +84,64 @@ def _blocks(text: str) -> list[list[str]]:
     return [block for block in blocks if block]
 
 
-def _prose(block: list[str]) -> str:
-    """The words of a block when it is a paragraph, else nothing."""
+def _prose(block: list[str]) -> tuple[str, bool]:
+    """The words of a block when it is a paragraph, else none; and whether all of it is set aside."""
     under = next((n for n in range(len(block) - 1, -1, -1) if _LINE_UNDER.match(block[n])), -1)
     block = block[under + 1 :]
     while block and _HEADING.match(block[0]):
         block = block[1:]
     # Indented text is code or belongs to a directive; a block that starts with a tag is a piece of HTML.
     if not block or block[0].startswith(("    ", "\t", "  ..")) or _NOT_PROSE.match(block[0]):
-        return ""
+        return "", False
     if _TAG_FIRST.match(block[0]) and not _ADDRESS.match(block[0].strip()):
-        return ""
+        return "", False
     text = "\n".join(re.sub(r"^\s{0,3}>\s?", "", line) for line in block)
     text = _LINK.sub(r"\1", _IMAGE.sub("", text))
     text = _RST_LINK.sub(r"\1", _SUBSTITUTION.sub("", text))
     text = _TAG.sub("", _ADDRESS.sub("", text))
-    text = html.unescape(text.replace("**", "").replace("`", ""))
     text = re.sub(r"[ \t\r\n]+", " ", text).strip(" ")
-    return text if any(c.isalnum() for c in text) else ""
+    wrapped = bool(_WRAPPED.match(text))
+    text = text.replace("**", "").replace("`", "")
+    for emphasis in _EMPHASIS:
+        text = emphasis.sub(r"\1", text)
+    text = re.sub(r" +", " ", html.unescape(text)).strip(" ")
+    return (text, wrapped) if any(c.isalnum() for c in text) else ("", False)
+
+
+def _words(text: str) -> int:
+    return sum(any(c.isalnum() for c in word) for word in text.split())
+
+
+def _row(text: str) -> bool:
+    """A row of links or of languages: short pieces between bars or dots, none of them a sentence."""
+    pieces = [piece.strip() for piece in re.split(r"[|·]", text) if piece.strip()]
+    if len(pieces) < 2:
+        return False
+    return all(
+        _words(piece) <= _ROW_WORDS and (piece.endswith("...") or not piece.endswith((".", "!", "?", "。")))
+        for piece in pieces
+    )
+
+
+def _says_little(text: str, wrapped: bool) -> bool:
+    """A short aside, a row, or a lead-in to what follows."""
+    aside = wrapped and _words(text) < _ASIDE_WORDS
+    return aside or _row(text) or text.endswith((":", "："))
+
+
+def _chosen(paragraphs: list[tuple[str, bool]]) -> str:
+    """The first paragraph that is a sentence about something; else the first that is no row."""
+    better = (text for text, wrapped in paragraphs if not _says_little(text, wrapped))
+    return next(better, "") or next((text for text, _ in paragraphs if not _row(text)), "")
 
 
 def first_paragraph(text: str) -> str:
-    """The first paragraph of a README as plain text, cut at a word when long; empty when it has none."""
+    """The first full paragraph of a README as plain text, cut at a word when long; empty when it has none."""
     text = text[:_LOOKED_AT].replace("\r\n", "\n").replace("\r", "\n")
     for opening, closing in (("<!--", "-->"), ("<script", "</script>"), ("<style", "</style>")):
         text = _without(text, opening, closing)
-    found = next((words for block in _blocks(text) if (words := _prose(block))), "")
+    paragraphs = (said for block in _blocks(text) if (said := _prose(block))[0])
+    found = _chosen(list(islice(paragraphs, _PARAGRAPHS)))
     if len(found) <= QUOTE_CHARS:
         return found
     cut = found[: QUOTE_CHARS + 1]

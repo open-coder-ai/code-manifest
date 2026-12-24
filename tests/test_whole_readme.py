@@ -60,13 +60,71 @@ def test_what_counts_as_the_first_paragraph(text, paragraph):
     assert first_paragraph(text) == paragraph
 
 
+SAID = "A tool that sorts the shelves of a small library."
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "*(A temporary name.)*",
+        "(work in progress)",
+        "_Not ready yet_",
+        "Website | Configure ... | Rules",
+        "[Docs](d) · [Chat](c) · [Blog](b)",
+        "简体中文 | 日本語 | [Español](es.md)",
+        "As a shelf module:",
+        "One of the following versions must be installed on your shelf:",
+    ],
+)
+def test_what_says_little_is_passed_over_for_the_sentence_after_it(before):
+    assert first_paragraph(f"# shelf\n\n{before}\n\n{SAID}\n") == SAID
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Match books using the patterns the shelf uses.",
+        "Going where no librarian has gone before.",
+        "*A profile of the whole shelf, in one page.*",
+        "Sorts books by author | by title, and says which of the two it did.",
+        "(Shelf is a tool that sorts the books of a small library.)",
+    ],
+)
+def test_a_real_sentence_stays_the_quote(said):
+    found = first_paragraph(f"{said}\n\nLater words.\n")
+    assert found == said.strip("*")
+
+
+def test_when_nothing_does_better_the_first_that_is_no_row_is_quoted():
+    assert first_paragraph("A | B\n\nAs a module:\n\n*(soon)*\n") == "As a module:"
+    assert first_paragraph("Docs | Chat\n\nEnglish · Deutsch\n") == ""
+    assert first_paragraph("*(soon)*\n\n" * 8 + SAID) == "(soon)"  # only the first eight are looked at
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("A profile of *your* craft and _our_ shelf.", "A profile of your craft and our shelf."),
+        (
+            "Keeps snake_case, a_b_c and __init__ as they are.",
+            "Keeps snake_case, a_b_c and __init__ as they are.",
+        ),
+        ("Says 2 * 3 * 4, and reads *.py and *.md files.", "Says 2 * 3 * 4, and reads *.py and *.md files."),
+    ],
+)
+def test_single_marks_around_words_are_markup(text, shown):
+    assert first_paragraph(text) == shown
+
+
 def test_a_long_paragraph_is_cut_at_a_word():
     found = first_paragraph("word " * 500)
     assert found.endswith("word …") and len(found) <= QUOTE_CHARS + 2
     assert first_paragraph("x" * 500) == "x" * QUOTE_CHARS + " …"
 
 
-@pytest.mark.parametrize("unit", ["<!--", "<script", "[", "![a](", "<a", "`a ", "|a", "- ", "> "])
+@pytest.mark.parametrize(
+    "unit", ["<!--", "<script", "[", "![a](", "<a", "`a ", "|a", "- ", "> ", "*a ", "_a ", "(", "*(x)*\n\n"]
+)
 def test_a_hostile_readme_is_read_at_once(unit):
     assert isinstance(first_paragraph(unit * 300_000), str)
 
