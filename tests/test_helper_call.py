@@ -250,3 +250,24 @@ def test_only_a_verdict_in_the_form_asked_for_is_kept(repo, capsys, monkeypatch,
     assert (cli.main(["check", "--repo", str(path), "--result"]) == 0) is taken
     assert cli.main(["check", "--repo", str(path)]) == 0  # a new check starts without the old verdict
     assert not (run_dir(path) / "check-notes.json").exists()
+
+
+def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, capsys, monkeypatch):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    reply = json.dumps({"verdict": "revise", "notes": [{"field": "summary", "problem": "p"}]}).encode()
+    ends = []
+    for given in (reply, reply + b"\n"):  # the checker's own input, and its reply as the lead passes it on
+        _, file = called(capsys, "check", "--repo", path)
+        assert "read-only, reply with the JSON itself and nothing else" in held(file)
+        monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(given)))
+        printed(capsys, "check", "--repo", path, "--notes")
+        ends.append(printed(capsys, "check", "--repo", path, "--result"))
+    assert ends == ["Notes: 1.\n", "Notes: 1.\n"]
+
+
+@pytest.mark.parametrize("skill", SKILLS[1::2], ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_the_lead_hands_on_a_read_only_checkers_verdict(skill):
+    said = " ".join(skill.read_text(encoding="utf-8").split())
+    step = said.split("Start exactly one fresh checker")[1].split(" 4. ")[0]
+    assert "give it unchanged on standard input to `code-manifest check --repo REPO --notes`" in step

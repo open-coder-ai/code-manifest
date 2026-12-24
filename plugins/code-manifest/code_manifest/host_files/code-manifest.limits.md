@@ -13,7 +13,8 @@ under **Not explained**; a Windows checkout with `core.fileMode=false` records n
 nothing new. Other languages with braces are read under the same limits as a whole repository; past them, a
 file's changed lines are named by their numbers, with a warning that says why.
 A helper is called with two lines that name it and the file holding its instructions, and replies with one fixed
-line: nothing of the change stands in either. The instructions, a check's notes and the report stand in
+line: nothing of the change stands in either. Only where a check's helper is read-only does its answer hold the
+notes, with their words. The instructions, a check's notes and the report stand in
 `.code-manifest/run/`, and a helper reads them and the code. A workplace that wants its filter to see that has
 to have it look at what helpers read and write; if it then refuses, this plugin stops and says so. Run from
 outside the repository, the call holds the repository's full path, so its folder's name. The writers of a whole
