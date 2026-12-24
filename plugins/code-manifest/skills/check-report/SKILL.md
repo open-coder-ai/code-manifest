@@ -48,8 +48,10 @@ The `references/` files named below lie in this skill's folder, beside this file
    Only when the named subagent is not installed, start the host's fresh general-purpose subagent with the same prompt
    (Cursor `generalPurpose`, OpenCode `general`, Antigravity `self`). If no fresh subagent can be started, or
    it replies anything but `Saved.` or the JSON verdict itself, say that the report was not checked, with its reply,
-   and stop. A checker that is read-only replies with the JSON: give it unchanged on standard input to
-   `code-manifest check --repo REPO --notes`, then go on with step 4.
+   and stop. A checker that is read-only replies with the JSON: write it unchanged, with your file-writing tool, to
+   `REPO/.code-manifest/run/check-reply.json`, run
+   `code-manifest check --repo REPO --notes --from REPO/.code-manifest/run/check-reply.json`, then go on with
+   step 4. Never put the reply into a shell command.
 
    If a hook or a permission rule refuses the call, or a step the helper takes: stop. Tell the person the
    hook's own words and that nothing was sent another way; they can ask whoever keeps the rule to allow this

@@ -53,6 +53,7 @@
   "launch_running": "code-manifest: this range was started less than 60 minutes ago and has no saved report. If you are the explainer, write the report yourself. To start over, run launch --again.",
   "helper_call": "Code manifest __ROLE__.\nRead \"__PATH__\" and do what is written there.",
   "notes_saved": "Saved.",
+  "reply_outside": "__PATH__ is not read; a reply is read only from a .json file in .code-manifest/run.",
   "notes_form": "Not saved: the verdict is not the JSON asked for.",
   "notes_none": "The checker left no verdict: the report was not checked.",
   "notes_count": "Notes: __COUNT__.",

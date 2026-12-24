@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from pathlib import Path
 
 from . import __version__, folders, outfile
@@ -86,7 +87,9 @@ def prompt(repo: str, run: Path, base: str, head: str) -> str:
         raise CheckError(str(exc)) from exc
     _write(run / BEFORE_FILE, (run / "report.json").read_bytes(), outfile.report)
     text = (_PACKAGE / "prompt_templates" / "checker.md").read_text(encoding="utf-8")
-    return substitute(text, repo=Path(repo).resolve(), base=base, head=head)
+    # A word of its own for each check: no line of a quoted file can end the text given to the command early.
+    end = "EOF_" + secrets.token_hex(8)
+    return substitute(text, repo=Path(repo).resolve(), base=base, head=head, end=end)
 
 
 def _verdict(data: bytes) -> list | None:
@@ -113,6 +116,18 @@ def take_notes(run: Path, data: bytes) -> None:
     if _verdict(data) is None:
         raise CheckError(say("notes_form"))
     _write(run / NOTES_FILE, data, _NOTES)
+
+
+def reply(run: Path, path: str) -> bytes:
+    """A checker's reply that the lead wrote to a file of the run folder, read up to the limit."""
+    given = Path(path)
+    try:
+        if given.is_symlink() or given.resolve().parent != run or given.suffix != ".json":
+            raise CheckError(say("reply_outside", path=path))
+        with given.open("rb") as handle:
+            return handle.read(NOTES_BYTES + 1)
+    except OSError as exc:
+        raise CheckError(say("reply_outside", path=path)) from exc
 
 
 def notes(run: Path) -> list:
