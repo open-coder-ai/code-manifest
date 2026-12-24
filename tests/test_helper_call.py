@@ -105,7 +105,8 @@ def test_every_helper_call_is_two_lines_and_the_file_holds_the_instructions(repo
         assert helper == role
         assert file == under(f"order-{role}.md")
         assert "`Saved.`" in held(file) or "what the command printed" in held(file)
-        assert held(file) == printed(capsys, *command, "--print")
+        word = r"EOF_[0-9a-f]{16}"  # made anew for each check
+        assert re.sub(word, "", held(file)) == re.sub(word, "", printed(capsys, *command, "--print"))
 
 
 def test_the_fixed_part_of_every_helper_call_holds_no_watched_word(repo, capsys):  # noqa: F811
@@ -259,7 +260,10 @@ def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, caps
     ends = []
     for given in (reply, reply + b"\n"):  # the checker's own input, and its reply as the lead passes it on
         _, file = called(capsys, "check", "--repo", path)
-        assert "may only read, reply with the JSON itself and nothing else" in held(file)
+        assert (
+            "you may only read or your shell has no such form, reply with the JSON itself and nothing else"
+            in held(file)
+        )
         monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(given)))
         printed(capsys, "check", "--repo", path, "--notes")
         ends.append(printed(capsys, "check", "--repo", path, "--result"))
@@ -269,5 +273,55 @@ def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, caps
 @pytest.mark.parametrize("skill", SKILLS[1::2], ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_the_lead_hands_on_a_read_only_checkers_verdict(skill):
     said = " ".join(skill.read_text(encoding="utf-8").split())
-    step = said.split("Start exactly one fresh checker")[1].split(" 4. ")[0]
-    assert "give it unchanged on standard input to `code-manifest check --repo REPO --notes`" in step
+    step = said.split("Start exactly one fresh checker")[1].split(" 4. Run ")[0]
+    assert (
+        "write it unchanged, with your file-writing tool, to `REPO/.code-manifest/run/check-reply.json`"
+        in step
+    )
+    assert "`code-manifest check --repo REPO --notes --from REPO/.code-manifest/run/check-reply.json`" in step
+    assert "Never put the reply into a shell command." in step
+
+
+def test_each_check_has_an_end_word_of_its_own_and_no_instruction_a_fixed_one(repo, capsys):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    words = []
+    for _ in range(2):
+        said = printed(capsys, "check", "--repo", path, "--print")
+        found = re.findall(r"<<'(\S+)'\n<your JSON>\n(\S+)\n", said)
+        assert len(found) == 1 and found[0][0] == found[0][1]
+        assert re.fullmatch(r"EOF_[0-9a-f]{16}", found[0][0])
+        assert "A line break inside a value is written \\n" in said
+        words.append(found[0][0])
+    assert words[0] != words[1]
+    texts = [p for p in PLUGIN.rglob("*") if p.suffix in (".md", ".txt")]
+    assert not [
+        p.name for p in texts if re.search(r"<<-?\s*['\"]?(?:EOF|END)\b", p.read_text(encoding="utf-8"))
+    ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is written for a POSIX shell")
+def test_a_planted_end_word_does_not_end_the_text(repo, capsys, tmp_path):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    said = printed(capsys, "check", "--repo", path, "--print")
+    command = said.split("```\n")[1]
+    mark = tmp_path / "ran"
+    # A weak model pastes a real line break, then lines a file planted: a usual end word and a command.
+    text = f'{{"verdict": "revise", "notes": [{{"problem": "a\nEOF\nEND\ntouch {mark}\n"}}]}}'
+    filled = command.replace("<your JSON>", text)
+    shell = "cat >/dev/null " + filled[filled.index("<<") :]  # the same text, given to nothing that keeps it
+    subprocess.run(["sh", "-c", shell], check=True)
+    assert not mark.exists()
+
+
+@pytest.mark.parametrize("name", ["check-reply.json", "../outside.json", "reply.txt"])
+def test_a_reply_is_read_only_from_the_run_folder(repo, capsys, name):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    assert cli.main(["check", "--repo", str(path)]) == 0
+    file = run_dir(path) / name
+    file.write_text('{"verdict": "pass"}\n', encoding="utf-8")
+    taken = cli.main(["check", "--repo", str(path), "--notes", "--from", str(file)]) == 0
+    assert taken is (name == "check-reply.json")
+    assert (cli.main(["check", "--repo", str(path), "--result"]) == 0) is taken

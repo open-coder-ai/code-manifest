@@ -14,3 +14,5 @@
 .map a:focus-visible rect,.map a:hover rect{stroke:var(--accent);stroke-width:3}
 @media screen and (max-width:600px){.map{display:none}}
 .gold p.ccode{margin-top:8px}
+.quoted{margin:0;padding-left:12px;border-left:3px solid var(--line)}
+.readme+.gold{margin-top:12px}

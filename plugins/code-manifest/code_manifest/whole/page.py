@@ -16,6 +16,7 @@ from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
 from ..visible import written
 from . import front as fronts
+from . import readme
 from .batch import by_session, sentence
 from .needs import needed as needed_by
 from .scan import Blobs, decoded, tree
@@ -294,7 +295,7 @@ class _Page:
                 else _plural(functions, "function") + " in " + _plural(len(names), "file")
             )
             parts.append(fill("whole_part.html", n=str(n), name=_name(self.part_name(n)), does=_e(does)))
-        body = self.gold()
+        body = readme.box(self.read.repo, self.scan.commit) + self.gold()
         if self.front:
             body += _sec("What it is for", self.claims("purpose"))
             if self.front.get("who"):

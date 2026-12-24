@@ -244,6 +244,10 @@ def _described(read: _Read) -> dict:
         "doors_held": sorted(HELD),
         "doors_not_read": read.scan.doors_not_read,
         "price": _price(read, to_ask) if helpers else None,
+        "other_language": any(
+            f.language not in PRICE["writers"][PRICE["other_languages"]["writer"]]["languages"]
+            for f in read.scan.explained
+        ),
     }
 
 
@@ -320,6 +324,9 @@ def _plan(a: argparse.Namespace) -> int:
         out.append(f"  measured {price['date']} on {price['measured_on']}")
     else:
         out.append("cost: unmeasured")
+        other = PRICE["other_languages"]
+        if found["helpers"] and found["writer"] == other["writer"] and found["other_language"]:
+            out.append("  " + other["text"])
     print("\n".join(out))
     return 0
 

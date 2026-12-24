@@ -4,5 +4,9 @@
   "writers": {
     "small": {"usd_per_function": 0.00035, "helper_seconds_per_function": 1.1, "at_once": 8, "languages": ["python"]}
   },
+  "other_languages": {
+    "writer": "small",
+    "text": "measured once on a project in Java, not Python: 59 functions, 3 helpers, 28,133 tokens in, 16,034 out, 0.04 USD at list price, 42 s. One case, not a price for yours."
+  },
   "front": {"usd": 0.031, "seconds": 17}
 }

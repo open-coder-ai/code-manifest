@@ -38,6 +38,10 @@ _SAYS = _DATA["says"] | {
 }
 _HOST = re.compile(r"(?:https?|wss?)://([^/\s'\"`)?#]{1,200})")
 _TOLD = 60
+# Anything on a line that could say where to: a URL, user@host:, a number address, or a quoted name with a dot.
+_MAY_BE_ADDRESS = re.compile(
+    r"""://|[\w.-]@[\w.-]+:|\b\d{1,3}(?:\.\d{1,3}){3}\b|["'`][^"'`\s]*(?:\.[A-Za-z]{2}|localhost)[^"'`\s]*["'`]"""
+)
 _UNUSUAL = re.compile(_DATA["package_keys"]["unusual"])
 _PATHS = {s["name"]: re.compile(s["pattern"]) for s in _DATA["python"] if "pattern" in s}
 _COMMENTS = tuple(_DATA["comment_starts"])
@@ -60,6 +64,8 @@ class Hit:
     key: tuple
     line: int
     about: str = ""
+    # For a use of the network: its line holds nothing that could be an address.
+    unaddressed: bool = False
 
 
 def kind_of(file: str) -> str | None:
@@ -213,7 +219,9 @@ def said(hit: Hit, file: str) -> str:
     if len(about) > _TOLD:
         about = about[:_TOLD] + "…"
     phrase = _SAYS.get(name, SENTENCES[hit.door])
-    return f"{phrase}: {about}" if about else phrase
+    if about:
+        return f"{phrase}: {about}"
+    return f"{phrase}; the address is not in this line" if hit.unaddressed else phrase
 
 
 def hidden_hits(text: str) -> list[Hit]:
@@ -732,6 +740,10 @@ def hits(text: str, file: str) -> tuple[list[Hit], bool]:
         out = [each for h in out for each in _rights(h, text, file)]
     if is_test_file(file):
         out = [h for h in out if h.door not in _DATA["test_files"]["kinds"]]
+    lines = text.split("\n")
+    for at, h in enumerate(out):
+        if h.door == "net-out" and not h.about and not _MAY_BE_ADDRESS.search(lines[h.line - 1]):
+            out[at] = replace(h, unaddressed=True)
     return out, by_lines
 
 
