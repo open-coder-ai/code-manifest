@@ -598,7 +598,7 @@ class _Python:
             elif kind == "keyword":
                 for k in node.keywords:
                     want = rule["keywords"].get(k.arg or "")
-                    if want is None:
+                    if want is None or _other_commands(k.value, rule.get("commands")):
                         continue
                     if (
                         want == "*"
@@ -674,6 +674,13 @@ def _loopback(node: ast.Call) -> bool:
         for part in given
         for n in ast.walk(part)
     )
+
+
+def _other_commands(node: ast.expr, commands: list | None) -> bool:
+    """True for a table written out whose every key names a command that does not run at install or build."""
+    if not (commands and isinstance(node, ast.Dict)):
+        return False
+    return all(isinstance(k, ast.Constant) and k.value not in commands for k in node.keys)
 
 
 def _true(node: ast.expr) -> bool:

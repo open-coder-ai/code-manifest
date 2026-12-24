@@ -203,6 +203,7 @@
   {"door": "outside-in", "name": "listens on every address", "says": "listens on every network address", "type": "keyword", "keywords": {"host": "0.0.0.0"},
    "hit": "app.run(host='0.0.0.0')", "pass": "app.run(host='127.0.0.1')"},
   {"door": "runs-at-install", "name": "runs at install", "says": "runs its own code at install", "type": "keyword", "keywords": {"cmdclass": "*"},
+   "commands": ["install", "develop", "build", "build_py", "build_ext", "build_clib", "build_scripts", "install_lib", "install_scripts", "egg_info", "sdist", "bdist_wheel", "editable_wheel"],
    "hit": "setup(cmdclass={'install': Run})", "pass": "setup(name='x')"},
   {"door": "download-run", "name": "runs what it downloads", "says": "runs code it has just downloaded", "type": "fetch-run", "calls": ["eval", "exec", "builtins.eval", "builtins.exec"],
    "hit": "import urllib.request\nexec(urllib.request.urlopen(u).read())", "pass": "import urllib.request\njson.load(urllib.request.urlopen(u))"}
