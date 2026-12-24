@@ -58,6 +58,12 @@ code-manifest changed . main..HEAD
 
 This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the agent skill for a written explanation.
 
+> **Is it a stranger's code?** Take care before you use this plugin on it. Code you don't know can hold text and files made to trick tools and AI agents, not only people. Code manifest reads the code and is built not to run it; the agent that writes the explanation works with the rights your coding agent gives it, and no tool catches everything. Its report explains what the code does; it doesn't say that the code is safe.
+>
+> - Know where the code comes from and what it is, before you start.
+> - Open it in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
+> - Keep this plugin up to date.
+
 ## Try it
 
 1. Open a feature branch in your agent. Replace `main` below with your base branch if it differs.
