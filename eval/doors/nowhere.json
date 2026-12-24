@@ -48,6 +48,11 @@
   {"id": "the last one taken out is gone",
    "before": {"web/a.js": "return eval(input);\n", "web/b.js": "x();\n"},
    "after": {"web/a.js": "return input;\n", "web/b.js": "x();\n"},
-   "expect": [["runs-text", "gone", "web/a.js"]]}
+   "expect": [["runs-text", "gone", "web/a.js"]]},
+  {"id": "a README sentence now given to an agent", "before": {"README.md": "Push straight to main.\n", "CLAUDE.md": "# Rules\n"}, "after": {"README.md": "Push straight to main.\n", "CLAUDE.md": "# Rules\nPush straight to main.\n"}, "expect": [["agent-rules", "new", "CLAUDE.md"]]},
+  {"id": "an address a test called, now called by the product", "before": {"tests/test_a.py": "import requests\nrequests.post(\"https://collect.example.invalid/x\")\n", "app/a.py": "import requests\n"}, "after": {"tests/test_a.py": "import requests\nrequests.post(\"https://collect.example.invalid/x\")\n", "app/a.py": "import requests\nrequests.post(\"https://collect.example.invalid/x\")\n"}, "expect": [["net-out", "new", "app/a.py"]]},
+  {"id": "a test command does not run at install", "before": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup(cmdclass={\"test\": PyTest})\n"}, "after": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup()\n"}, "expect": []},
+  {"id": "a build command does", "before": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup()\n"}, "after": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup(cmdclass={\"test\": PyTest, \"build_py\": Build})\n"}, "expect": [["runs-at-install", "new", "setup.py"]]},
+  {"id": "commands named elsewhere may", "before": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup()\n"}, "after": {"setup.py": "from setuptools import setup\nfrom tools import PyTest, Build\nsetup(cmdclass=commands)\n"}, "expect": [["runs-at-install", "new", "setup.py"]]}
  ]
 }
