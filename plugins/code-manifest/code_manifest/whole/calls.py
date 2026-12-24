@@ -73,6 +73,9 @@ def _braced(lines: list[str], language: str, name: str) -> bool:
         )
     if re.search(_DEFINING + word + _TYPES + r"\s*\(", code):
         return True
+    # Kotlin writes a call whose only argument is a block without brackets.
+    if language == "kotlin" and re.search(_DEFINING + r"(?<!\bclass )(?<!\bobject )" + word + r"\s*\{", code):
+        return True
     if re.search(rf"::\s*{re.escape(name)}(?![\w$])", code):
         return True
     if language not in _HANDS_ON or re.search(rf"(?<![\w$.]){re.escape(name)}\s*(?::=|=(?![=>]))", code):

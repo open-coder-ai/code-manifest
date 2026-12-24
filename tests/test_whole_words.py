@@ -56,6 +56,8 @@ def test_a_call_and_a_method_reference_are_calls(line):
         ("python", "def f(job):\n    report(job.testing)\n    testing = False\n    report(testing)\n", False),
         ("python", 'def f():\n    """testing()"""\n    if not testing:\n        pass  # testing()\n', False),
         ("python", "@testing\ndef f():\n    pass\n", True),
+        ("kotlin", "fun f() {\n  testing { it }\n}", True),
+        ("kotlin", "fun f() {\n  class testing { }\n}", False),
         ("shell", "f() {\n  testing --all\n}", True),
         ("shell", 'f() {\n  testing=1\n  echo "testing"\n}', False),
     ],
