@@ -123,7 +123,7 @@ def test_instructions_of_another_making_are_left_alone(repo, capsys):  # noqa: F
     run_dir(path).mkdir(parents=True)
     mine = run_dir(path) / "order-checker.md"
     assert save(path, make_draft(), base, head) == 0
-    mine.write_text("mine\n", encoding="utf-8")
+    mine.write_bytes(b"mine\n")
     assert cli.main(["check", "--repo", str(path)]) == 1
     assert "order-checker.md" in capsys.readouterr().err and held(mine) == "mine\n"
 

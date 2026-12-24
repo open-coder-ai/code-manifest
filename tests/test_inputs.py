@@ -68,6 +68,20 @@ def odd_pair(repo, name, skipped):
 # ---------------------------------------------------------------- any name is read and shown
 
 
+@pytest.mark.parametrize(
+    ("windows", "name", "passed"),
+    [
+        (True, "back\\slash.py", None),
+        (True, "src/plain.py", "src/plain.py"),
+        (False, "back\\slash.py", b"back\\slash.py"),
+        (False, "src/plain.py", b"src/plain.py"),
+    ],
+)
+def test_a_name_git_would_read_as_another_is_no_argument(monkeypatch, windows, name, passed):
+    monkeypatch.setattr(names, "_WINDOWS", windows)
+    assert names.argument(name) == passed
+
+
 @pytest.mark.parametrize("skipped", [True, False], ids=["beside-a-skipped-file", "alone"])
 @pytest.mark.parametrize("kind", ODD)
 def test_every_name_is_read_and_shown(tmp_path, capsys, kind, skipped):
