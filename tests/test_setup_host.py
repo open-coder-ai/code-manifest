@@ -21,7 +21,7 @@ SKILLS = ["skills/code-manifest/SKILL.md", "skills/code-manifest-check-report/SK
 REFERENCES = [
     f"skills/{folder}/references/{name}.md"
     for folder, names in (
-        ("code-manifest", ("hosts", "limits", "two-versions")),
+        ("code-manifest", ("hosts", "limits", "two-versions", "whole")),
         ("code-manifest-check-report", ("two-versions",)),
     )
     for name in names

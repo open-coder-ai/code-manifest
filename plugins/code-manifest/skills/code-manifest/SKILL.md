@@ -1,6 +1,6 @@
 ---
 name: code-manifest
-description: Explain what a change does, in plain English, per changed function and text-file region, with citations. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, or when asked what a diff does.
+description: Explain what a change does, in plain English, per changed function and text-file region, with citations; or a whole repository, every function in one sentence. Launches an independent explainer agent with a fresh context and shows the rendered report. Use for a big or AI-written pull request, when asked what a diff does, or what a repository does.
 ---
 
 # /code-manifest
@@ -26,7 +26,10 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
-1. Settle two inputs and nothing else:
+1. No range given: ask once, "The change on this branch, or the whole repository?" If there is no change on
+   this branch, say so and offer the whole repository. For the whole repository, before you run anything, read
+   `references/whole.md` and follow it in place of the steps here. For a change, settle two inputs and
+   nothing else:
    - `REPO`: the absolute repository path;
    - `RANGE`: `BASE..HEAD`, the commits the change covers.
    If the `REPO` path the person gave does not exist, or is not a git repository, stop and ask the person

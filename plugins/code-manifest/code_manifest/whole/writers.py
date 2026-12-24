@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -59,6 +60,14 @@ class Spent:
             "tokens_out": self.tokens_out,
             "models": sorted(self.models),
         }
+
+
+def models(small: str | None, middle: str | None) -> tuple[str, str]:
+    """The two model names, refused when one is missing or is not a plain name."""
+    plain = re.compile(CLIENT["model_name"])
+    if not (small and middle and plain.fullmatch(small) and plain.fullmatch(middle)):
+        raise WholeError(message("no_models"))
+    return small, middle
 
 
 def find_client(repo: str) -> str | None:

@@ -52,6 +52,12 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         if name == "write":
             p.add_argument("--at-once", type=int, default=CLIENT["at_once"], help="helpers side by side")
             p.add_argument("--max-usd", type=float, help="start no new helper once this much is used")
+            p.add_argument(
+                "--small", help="the client's name of its smallest model, which writes the sentences"
+            )
+            p.add_argument(
+                "--middle", help="the client's name of a middle model, which writes the front page"
+            )
         if name == "page":
             p.add_argument("--out", help="write the page here instead of .code-manifest/whole")
         p.add_argument("--json", action="store_true")
@@ -269,10 +275,8 @@ def _helper_lines(found: dict) -> list[str]:
     """Who would write the sentences, and how many side by side."""
     if not found["helpers"]:
         return ["helpers: none found on this machine; this session answers the batches one after the other"]
-    return [
-        f"helpers: one for each batch, at most {found['at_once']} side by side, on the {found['writer']} model; "
-        "then one for the front page on the middle model"
-    ]
+    batch = f"helpers: one for each batch, at most {found['at_once']} side by side, on the {found['writer']} model"
+    return [batch + "; then one for the front page on the middle model"]
 
 
 def _plan(a: argparse.Namespace) -> int:
@@ -430,7 +434,7 @@ def _write(a: argparse.Namespace) -> int:
     client = writers.find_client(read.repo)
     if not client:
         raise writers.no_client()
-    model = CLIENT["models"].get(read.writer, read.writer)
+    model, middle = writers.models(a.small, a.middle)
     at_once = max(1, min(a.at_once, CLIENT["at_once"]))
     total = sum(len(read.waiting(b)) for b in read.batches)
     said = {"kept": 0}
@@ -445,7 +449,7 @@ def _write(a: argparse.Namespace) -> int:
 
     print(f"writing {total} sentences, at most {at_once} helpers side by side", file=sys.stderr)
     spent, failures = writers.write(read, client, model, at_once, a.max_usd, progress)
-    front_said = _write_front(a, client, at_once, spent, failures)
+    front_said = _write_front(a, client, middle, spent, failures)
     now = _counts(_Read(a.repo, a.at, a.writer))
     out = {**now, "front": front_said, "used": spent.said(), "helpers_failed": failures[:5]}
     if a.json:
@@ -463,7 +467,7 @@ def _write(a: argparse.Namespace) -> int:
     return 1 if now["waiting"] else 0
 
 
-def _write_front(a: argparse.Namespace, client: str, at_once: int, spent, failures: list) -> str:
+def _write_front(a: argparse.Namespace, client: str, middle: str, spent, failures: list) -> str:
     """The front page by one helper on the middle model, asked once more when nothing of it holds."""
     read = _Read(a.repo, a.at, a.writer)
     if any(x.state == "waiting" for x in read.items):
@@ -475,7 +479,7 @@ def _write_front(a: argparse.Namespace, client: str, at_once: int, spent, failur
     with tempfile.TemporaryDirectory() as empty:
         for _ in range(2):
             try:
-                reply = writers.ask(client, CLIENT["models"]["middle"], front.prompt(read), empty)
+                reply = writers.ask(client, middle, front.prompt(read), empty)
             except writers.HelperFailed as exc:
                 failures.append(str(exc))
                 continue

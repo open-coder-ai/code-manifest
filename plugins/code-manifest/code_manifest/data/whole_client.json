@@ -1,7 +1,7 @@
 {
   "program": "claude",
   "windows_names": ["claude.exe", "claude.cmd"],
-  "models": {"small": "haiku", "middle": "sonnet"},
+  "model_name": "[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]{0,79}",
   "args": [
     "-p",
     "--model", "__MODEL__",
