@@ -181,14 +181,17 @@ BAD = {
 }
 
 
-@pytest.mark.parametrize("why", BAD)
-def test_a_bad_sentence_is_asked_once_more_and_no_third_time(tmp_path, run, why):
-    repo = commit(tmp_path / "repo", {"m.py": functions("f", 1)})
+def test_a_bad_sentence_is_asked_once_more_and_no_third_time(tmp_path, run):
+    repo = commit(tmp_path / "repo", {"m.py": functions("f", len(BAD))})
+    reply = tmp_path / "a.json"
     for where, title in (("again", "waiting"), ("not_explained", "not_explained")):
-        prompt = told(run, "next", repo)["prompt"]
-        result = told(run, "take", repo, answer(prompt, tmp_path / "a.json", **BAD[why]))
-        assert result["kept"] == 0 and result[where] == [{"id": 1, "why": why}]
-        assert told(run, "state", repo)[title] == 1
+        answer(told(run, "next", repo)["prompt"], reply)
+        entries = json.loads(reply.read_text(encoding="utf-8"))["functions"]
+        wrong = [{**entry, **change} for entry, change in zip(entries, BAD.values(), strict=True)]
+        reply.write_text(json.dumps({"functions": wrong}), encoding="utf-8")
+        result = told(run, "take", repo, reply)
+        assert result["kept"] == 0 and [row["why"] for row in result[where]] == list(BAD)
+        assert told(run, "state", repo)[title] == len(BAD)
     assert told(run, "next", repo)["batch"] is None
 
 
