@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import ast
-
 from .changes import Changes, inspect_range, overlaps
 from .ids import git, norm_file
 from .impact_names import parse_functions
+from .pyparse import parse
 from .text import say
 
 
@@ -120,7 +119,7 @@ def unparsed_warnings(repo: str, range_: str, changes: Changes | None = None) ->
             if text is None:
                 continue  # the file is absent at this commit
             try:
-                ast.parse(text)
+                parse(text)
             except SyntaxError:
                 out.append(say("warn_unparsed", file=file, side=side))
     return out

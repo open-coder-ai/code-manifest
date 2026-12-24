@@ -5,13 +5,13 @@ from __future__ import annotations
 import ast
 import json
 import re
-import sys
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .changes import Changes
 from .ids import git, read_source
+from .pyparse import parse
 
 _DATA = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
 SENTENCES: dict[str, str] = _DATA["sentences"]
@@ -352,8 +352,8 @@ def _setup_cfg(text: str) -> list[Hit]:
 def _setup_py(text: str) -> list[Hit]:
     """Packages a setup.py hands to setup(), read by its tree."""
     try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = parse(text)
+    except SyntaxError:
         return []
     named: dict[str, list[ast.expr]] = {}
     for node in tree.body:
@@ -689,12 +689,8 @@ def _true(node: ast.expr) -> bool:
 
 def python_hits(text: str) -> list[Hit] | None:
     """What the syntax tree of a Python file holds; None when it cannot be read as one."""
-    # Before 3.11 a very long chain of operators ends the whole program inside ast.parse: it is not asked.
-    chained = sum(map(text.count, ".+-*/%|&^~<>([")) + text.count("not ")
-    if sys.version_info < (3, 11) and chained > _LIMITS["old_python_chain"]:
-        return None
     try:
-        return _Python(ast.parse(text)).hits()
+        return _Python(parse(text)).hits()
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
 
