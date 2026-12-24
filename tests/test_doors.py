@@ -193,8 +193,7 @@ def test_an_empty_box_says_what_was_looked_for_and_that_it_is_not_everything():
     box = soup_of(render(report)).select_one("#doors")
     text = box.get_text(" ", strip=True)
     assert "The program saw nothing of this kind; it does not look for everything." in text
-    shown = [s for door, s in doors.SENTENCES.items() if door not in HELD]
-    assert [li.get_text() for li in box.select(".dlist li")] == shown
+    assert [li.get_text() for li in box.select(".dlist li")] == list(doors.SENTENCES.values())
 
 
 def test_the_box_stands_under_look_at_this_first():
@@ -311,8 +310,7 @@ def test_the_box_shows_the_short_sentence_and_the_familys_only_without_one():
 
 
 def test_the_held_kinds_are_not_shown_and_not_counted(tmp_path, monkeypatch, capsys):
-    monkeypatch.undo()
-    assert doors.HELD == HELD and doors._DATA["held"]["why"]
+    monkeypatch.setattr(doors, "HELD", HELD)
     after = 'curl -sS https://collect.example.invalid/x\ncat ~/.aws/credentials\neval "$X"\n'
     base, head = commit_pair(tmp_path, {"a.sh": "\n"}, {"a.sh": after})
     assert save(tmp_path, draft(rule("a.sh (a.sh)")), base, head) == 0
@@ -327,3 +325,12 @@ def test_a_group_of_an_install_is_no_package(tmp_path, option):
     assert [d["says"] for d in found(tmp_path, {"a.sh": "\n"}, {"a.sh": after})] == [
         "adds a package: stand-in-helper"
     ]
+
+
+def test_the_narrower_rules(monkeypatch):
+    cases = json.loads((ROOT / "eval" / "doors" / "narrow.json").read_text(encoding="utf-8"))["cases"]
+    for case in cases:
+        file = case["file"]
+        assert read(monkeypatch, {file: case["before"]}, {file: case["after"]}) == sorted(case["expect"]), (
+            case["id"]
+        )

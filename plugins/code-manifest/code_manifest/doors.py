@@ -19,7 +19,14 @@ SENTENCES: dict[str, str] = _DATA["sentences"]
 # Kinds that are read and tested but not shown; the data says why.
 HELD = frozenset(_DATA["held"]["kinds"])
 _LIMITS = _DATA["limits"]
-_SIGNALS = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["signals"]]
+_SIGNALS = [
+    {**s, "regex": re.compile(s["pattern"]), **{k: re.compile(s[k]) for k in ("origin", "unless") if k in s}}
+    for s in _DATA["signals"]
+]
+_SCRIPT_ADDRESS = re.compile(_DATA["script_address"])
+# A redirect that writes to what follows it, and where one command of a line ends.
+_INTO = re.compile(r">\s{0,9}[\"']?[^\s;&|<>]{0,120}$")
+_PARTS = re.compile(r"[;&|]")
 _HIDDEN = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["hidden"]]
 _LOCAL = re.compile(_DATA["local_address"])
 _ADDRESS = re.compile(_DATA["address"])
@@ -111,6 +118,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
     runs = _in_run(lines) if kind == "workflow" else None
     signals = [s for s in _SIGNALS if kind in s["kinds"] and (only is None or s["door"] in only)]
     plain = kind not in ("instructions", "command")
+    addressed = set(_SCRIPT_ADDRESS.findall(text)) if kind in ("code", "html") else set()
     for n, line in enumerate(lines, 1):
         if not line.strip() or (plain and line.lstrip().startswith(_COMMENTS)):
             continue
@@ -118,7 +126,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
             for s in signals:
                 if s.get("in_run") and not runs[n - 1]:
                     continue
-                for found in s["regex"].finditer(part):
+                for found in _matches(s, part, addressed):
                     what = found.groupdict().get("what") or found[0]
                     out.append(Hit(s["door"], (s["name"], _squeeze(what)), n, _about(s, found)))
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
@@ -128,6 +136,28 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
     # Downloading and running is the stronger word for the same line.
     piped = {h.line for h in out if h.door == "download-run"}
     return [h for h in out if not (h.door == "net-out" and h.line in piped)]
+
+
+def _matches(signal: dict, part: str, addressed: set):
+    """Where a signal holds on one piece of a line."""
+    seen = set()
+    for found in signal["regex"].finditer(part):
+        seen.add(found.start())
+        if "unless" not in signal or not _only_written(signal["unless"], part, found.start()):
+            yield found
+    if addressed and "origin" in signal:
+        # A value the file gives an address to is one, whatever it is called.
+        for found in signal["origin"].finditer(part):
+            if found.start() not in seen and found["arg"] in addressed:
+                yield found
+
+
+def _only_written(unless: re.Pattern, part: str, at: int) -> bool:
+    """True when the command around this place deletes or writes what it names, and reads nothing."""
+    start = max((m.end() for m in _PARTS.finditer(part, 0, at)), default=0)
+    stop = _PARTS.search(part, at)
+    command = part[start : stop.start() if stop else len(part)]
+    return bool(unless.search(command) or _INTO.search(part[start:at]))
 
 
 def _about(signal: dict, found: re.Match) -> str:
@@ -272,6 +302,7 @@ class _Python:
 
     def __init__(self, tree: ast.Module):
         self.nodes = list(ast.walk(tree))
+        self.written: set[int] = set()
         self.names: dict[str, str] = {}
         for node in self.nodes:
             if isinstance(node, ast.Import):
@@ -315,16 +346,39 @@ class _Python:
             root += part if part == "()" else "." + part
         return root
 
+    def _writes(self) -> None:
+        """Every node that only names what is deleted or written, so that it is not taken for a read."""
+        rule = _DATA["writes"]
+        for node in self.nodes:
+            if not isinstance(node, ast.Call):
+                continue
+            name = self.dotted(node.func)
+            parts: list[ast.AST] = []
+            if name in rule["calls"]:
+                parts = [*node.args]
+            elif name in ("open", "io.open"):
+                modes = [*node.args[1:2], *(k.value for k in node.keywords if k.arg == "mode")]
+                if any(isinstance(m, ast.Constant) and set("wax") & set(str(m.value)) for m in modes):
+                    parts = [node]
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in rule["methods"]:
+                parts = [node.func.value]
+            self.written.update(id(n) for part in parts for n in ast.walk(part))
+
     def hits(self) -> list[Hit]:
         out: list[Hit] = []
+        self._writes()
         for node in self.nodes:
+            if id(node) in self.written:
+                continue
             if isinstance(node, ast.Call):
                 self._call(node, out)
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 self._routes(node, out)
             elif isinstance(node, ast.Assign):
                 self._assign(node, out)
-            elif isinstance(node, ast.Subscript) and self.dotted(node.value) == "os.environ":
+            elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+                if self.dotted(node.value) != "os.environ":
+                    continue
                 self._environ(node.slice, node, out)
             elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
                 self._joined(node, out)
@@ -338,14 +392,64 @@ class _Python:
             out.append(Hit("keys-read", ("a key from the environment", name), node.lineno, name))
 
     def _addresses(self, out: list[Hit]) -> None:
-        """The outside hosts a file that can talk to a network names, however the call gets them."""
+        """The outside addresses something calls: not one that only stands in the file."""
         modules = _DATA["network_modules"]
         if not any(name == m or name.startswith(m + ".") for name in self.names.values() for m in modules):
             return
+        takers = {*_DATA["address_takers"]}
+        for rule in _DATA["python"]:
+            if rule["door"] == "net-out" and rule["type"] == "call":
+                takers.update(rule["calls"])
+        senders = self._senders(takers)
+        bound = self._bound()
+        # An address is counted once where it is written, however many calls use it.
+        called: dict[tuple[str, int], None] = {}
         for node in self.nodes:
-            text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+            if not isinstance(node, ast.Call):
+                continue
+            if self.dotted(node.func) in takers:
+                given = [*node.args[:2], *(k.value for k in node.keywords if k.arg == "url")]
+            elif _last(node.func) in senders:
+                given = [*node.args, *(k.value for k in node.keywords)]
+            else:
+                continue
+            for part in given:
+                called.update(dict.fromkeys(_strings_of(part, bound)))
+        for text, line in called:
             if " " not in text and (found := _ADDRESS.match(text)) and not _LOCAL.search(text):
-                out.append(Hit("net-out", ("an address", found[0]), node.lineno, _host(found[0])))
+                out.append(Hit("net-out", ("an address", found[0]), line, _host(found[0])))
+
+    def _senders(self, takers: set[str]) -> set[str]:
+        """The names of this file's functions that send, themselves or through another of them."""
+        defs = [n for n in self.nodes if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        calls = {
+            d: [(self.dotted(c.func), _last(c.func)) for c in ast.walk(d) if isinstance(c, ast.Call)]
+            for d in defs
+        }
+        found: set[str] = set()
+        for _ in range(4):
+            found |= {
+                d.name for d in defs if any(full in takers or short in found for full, short in calls[d])
+            }
+        return found
+
+    def _bound(self) -> dict[str, list[tuple[str, int]]]:
+        """The texts each name of the file is given: by an assignment or as a parameter's default."""
+        pairs: list[tuple[str, ast.expr]] = []
+        for node in self.nodes:
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                pairs += [(_last(t), node.value) for t in targets]
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                args = [*node.args.posonlyargs, *node.args.args]
+                last = args[len(args) - len(node.args.defaults) :]
+                pairs += [(a.arg, v) for a, v in zip(last, node.args.defaults, strict=True)]
+        bound: dict[str, list[tuple[str, int]]] = {}
+        for _ in range(2):
+            for name, value in pairs:
+                if name:
+                    bound[name] = list(dict.fromkeys([*bound.get(name, []), *_strings_of(value, bound)]))[:20]
+        return bound
 
     def _joined(self, node: ast.expr, out: list[Hit], reads: bool = False) -> None:
         """A key file that is opened, or a path to one from a home folder; any other mention is silent."""
@@ -457,6 +561,28 @@ def _host(url: str) -> str:
     return found[1] if found else ""
 
 
+def _last(node: ast.expr) -> str:
+    """The last part of a name: what a function or a value is called where it stands."""
+    if isinstance(node, ast.Name):
+        return node.id
+    return node.attr if isinstance(node, ast.Attribute) else ""
+
+
+def _strings_of(node: ast.expr, bound: dict) -> list[tuple[str, int]]:
+    """The texts an expression is made of, with their lines; a list, set or table is not looked into."""
+    out, todo = [], [node]
+    while todo:
+        part = todo.pop()
+        if isinstance(part, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
+            continue
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            out.append((part.value, part.lineno))
+        elif isinstance(part, (ast.Name, ast.Attribute)) and _last(part) in bound:
+            out += bound[_last(part)]
+        todo.extend(n for n in ast.iter_child_nodes(part) if isinstance(n, (ast.expr, ast.keyword)))
+    return out
+
+
 def _loopback(node: ast.Call) -> bool:
     """True when a server is given this computer's own address."""
     given = [*node.args[:2], *(k.value for k in node.keywords if k.arg == "host")]
@@ -483,6 +609,13 @@ def python_hits(text: str) -> list[Hit] | None:
         return None
 
 
+def is_test_file(file: str) -> bool:
+    """True for a file that only tries the code, by the folder it is in or by its name."""
+    rule = _DATA["test_files"]
+    *folders, name = file.split("/")
+    return any(f in rule["folders"] for f in folders) or any(fnmatchcase(name, g) for g in rule["names"])
+
+
 def hits(text: str, file: str) -> tuple[list[Hit], bool]:
     """Everything seen in one version of a file, and whether a Python file was read by its lines only."""
     kind = kind_of(file)
@@ -502,6 +635,8 @@ def hits(text: str, file: str) -> tuple[list[Hit], bool]:
         out += _manifest(text, kind)
     elif kind:
         out += line_hits(text, kind)
+    if is_test_file(file):
+        out = [h for h in out if h.door not in _DATA["test_files"]["kinds"]]
     return out, by_lines
 
 
