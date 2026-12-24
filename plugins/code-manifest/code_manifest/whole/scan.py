@@ -11,25 +11,20 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from ..defs import code_only, defines, definitions, language_of
+from ..defs import defines, definitions, language_of
 from ..folders import shown
 from ..ids import git_command
 from ..pyparse import parse, too_chained
+from ..readable import LIMITS, braced_code
 from .acts import acts
 from .doors import doors, too_long
-from .needs import manifest, needs, read_by_us
+from .needs import gradle, manifest, needs, read_by_us
+from .network import own_only, without_clients
 from .settings import RULES, WholeError, message
 from .special import braced_cases, special_cases
 
-LIMITS = RULES["limits"]
 _SKIP = json.loads((Path(__file__).parent.parent / "data" / "skip_files.json").read_text(encoding="utf-8"))
 _COMMENT_STARTS = {"python": ("#",), "shell": ("#",), "php": ("#", "//", "/*")}
-# A string or a comment on one line; one that does not end takes the rest of the line.
-_LITERAL = re.compile(
-    r"""(?P<comment>//[^\n]*|/\*(?:(?!\*/)[^\n])*(?:\*/)?)|(?P<q>["'`])(?:\\.|(?!(?P=q))[^\\\n])*(?P<end>(?P=q))?"""
-)
-# Where JavaScript may start a regular expression.
-_SLASH = re.compile(r"[=(,:!&|?{;\[][ \t]*/")
 _SHEBANGS = [(re.compile(pattern), language) for pattern, language in RULES["shebangs"]]
 
 
@@ -90,6 +85,8 @@ class Scan:
     # By manifest, the packages the program needs; and the manifests of kinds that are not read.
     needs: dict[str, list[str]] = field(default_factory=dict)
     needs_not_read: list[str] = field(default_factory=list)
+    # Files that use the network and write no address but this computer's own.
+    own_address: set[str] = field(default_factory=set)
 
     def code(self) -> list[File]:
         """The files that are grouped into parts."""
@@ -182,66 +179,6 @@ def _shebang(data: bytes) -> str | None:
     return next((language for pattern, language in _SHEBANGS if pattern.search(first)), None)
 
 
-def _unclosed(text: str, language: str) -> tuple[int, int]:
-    """(comments, strings): how many openings have no end after them.
-
-    Each one makes the reader of braces look through the rest of the file, so many of them take very long.
-    """
-    comments = text[text.rfind("*/") + 1 :].count("/*") if language != "shell" else 0
-    closer = 0
-    for found in re.finditer(r'(?<!\\)\\*"', text):
-        if len(found[0]) % 2:
-            closer = found.end()
-    strings = text.count('"', closer)
-    if language in ("javascript", "typescript"):
-        closer = 0
-        for found in re.finditer(r"(?<!\\)\\*`", text):
-            if len(found[0]) % 2:
-                closer = found.end()
-        strings += text.count("`", closer)
-    if language == "rust":
-        ends: dict[str, int] = {}
-        for found in re.finditer(r'r(#+)"', text):
-            end = ends.setdefault(found[1], text.rfind('"' + found[1]))
-            strings += found.end() > end
-    return comments, strings
-
-
-def _long_line(line: str) -> str | None:
-    """Why a long line is not read: it stays long without its strings, or reading it could take very long."""
-    limit = LIMITS["braced_line_chars"]
-    escaped = 0
-
-    def emptied(found: re.Match) -> str:
-        nonlocal escaped
-        if found["q"] and not found["end"]:
-            escaped += found[0].count("\\" + found["q"])
-        return "_"
-
-    short = len(_LITERAL.sub(emptied, line)) <= limit
-    if not short or escaped > LIMITS["unclosed_strings"]:
-        return f"a line over {limit} characters"
-    if len(_SLASH.findall(line)) > LIMITS["long_line_slashes"]:
-        return "a long line with very many slashes"
-    return None
-
-
-def _braced_code(text: str, language: str) -> tuple[str, str | None]:
-    """The text without comments and strings, or why its braces are not read."""
-    comments, strings = _unclosed(text, language)
-    if comments > LIMITS["unclosed_comments"] or strings > LIMITS["unclosed_strings"]:
-        return "", "too many comments or strings that do not end"
-    for line in text.split("\n"):
-        if len(line) > LIMITS["braced_line_chars"] and (why := _long_line(line)):
-            return "", why
-    code = code_only(text, language)
-    lines = code.split("\n")
-    # Each line is held against every definition and pair of braces found so far.
-    if len(lines) * (code.count("{") + sum(defines(n, language) for n in lines)) > LIMITS["braced_work"]:
-        return "", "too many lines, braces and definitions together"
-    return code, None
-
-
 def _braces_pair(code: str) -> bool:
     """False when the braces outside comments and strings do not pair up."""
     depth = 0
@@ -258,7 +195,7 @@ def read_functions(text: str, name: str, language: str) -> tuple[list[Function],
     if language == "python" and too_chained(text):
         return [], "it chains too many operators to be read", ""
     if language != "python":
-        code, why = _braced_code(text, language)
+        code, why = braced_code(text, language, defines)
         if why:
             return [], why, ""
         if not _braces_pair(code):
@@ -353,6 +290,10 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     if not why and manifest(name):
         if read_by_us(name):
             result.needs[name] = needs(text, name)
+            if name.endswith((".gradle", ".gradle.kts")):
+                _, named, unread = gradle(text)
+                result.packages += [(name, package, line) for package, line in named]
+                result.needs_not_read += [name] if unread else []
         else:
             result.needs_not_read.append(name)
     if too_long(text, name):
@@ -361,6 +302,9 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     found, packages, rights = doors(text, name)
     result.rights += [(name, line, what) for line, what in rights]
     result.packages += [(name, package, line) for package, line in packages]
+    found = without_clients(found, text)
+    if any(door == "net-out" for door, _ in found) and own_only(text):
+        result.own_address.add(name)
     most = LIMITS["doors_per_file"]
     result.doors += [(name, door, line) for door, line in found[:most]]
     result.doors_more += max(len(found) - most, 0)

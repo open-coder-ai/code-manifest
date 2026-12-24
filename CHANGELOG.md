@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.5.2
+
+**The page holds what the program knows and saw**
+
+- A link on the page is made by the program from the `origin` repository, the commit, the file and the line. A web
+  address in a draft is shown as words.
+- What changed and no entry names stands under **Not explained**, with its file and line. A long list is written
+  in part and says how many more.
+- Quoted conditions that differ are never folded as "Behaviour unchanged"; the page shows before and now. A renamed
+  variable counts as different.
+- A sentence that judges the code is not kept for a whole repository, as for a change.
+- Characters that cannot be seen, or that turn the reading direction, are written out.
+
+**The page of a whole repository says what was read**
+
+- A step of a way stands only where one function calls the next, or hands it on to be called.
+  A way starts with a person only at something a person can start.
+- Java's `File.delete()` and `deleteOnExit()` are shown with the other places that remove files.
+- The page says "uses the network", and where the only address found in a file is this computer's own, it says so
+  and that the file can still get others.
+- "Uses" is said of parts where the imports are read, which is Python; elsewhere the page says that once.
+- The plain dependency lines of `build.gradle` and `build.gradle.kts` are read. Where a file was not read, the page
+  does not say that no file names a package.
+- `whole plan` says in words what it saw in the files.
+
+**Every file is read, or the page says why**
+
+- Any file name git can hold is read, and stays on its line wherever it is shown.
+- Large and unusual files are read in step with their size. Past a limit, a file's changed lines are named by
+  their numbers, and the page says why.
+- A change of file mode alone, such as a file that becomes runnable or a link that becomes a file, is on the page.
+- "Files not looked at" counts only the files whose content was not read.
+
+**Helpers are called with less**
+
+- A helper is called with two lines that name it and the file holding its instructions, and replies with one fixed
+  line. Only where a check's helper may only read does its answer hold the notes.
+- A check's notes are kept in the program's own file and are passed on as quoted data.
+- When a hook or a permission rule refuses a step, the skill stops and tells you its words.
+
+**Once, after updating**
+
+- A kept sentence of a whole repository now counts only when it was written on this computer. **Sentences kept by
+  an earlier version are all asked for again, once**, and so is the front page. The first run says how many. By the
+  price table that is about $0.21 and two minutes for 500 functions (measured on Python with the small writer).
+
 ## 0.5.1
 
 **Updating is advised**, above all before you run Code manifest on a project from someone you do not know.

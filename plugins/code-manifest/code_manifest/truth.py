@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 
 from .changes import Changes
 from .defs import Definition, definitions, language_of
 from .ids import norm_file, read_source
 from .impact import entry_identity
+from .missed import unnamed
+from .pagelinks import ours, without_links
 from .pairing import code_lines, expression, local_names, places, still_at, substantial
 from .settings import BLOCKS, LINES, bare, is_settings, list_item, proves_little, ranked_key
 
@@ -34,7 +37,14 @@ def _items(rule: dict):
 
 
 def strip_floor_fields(report: dict) -> None:
-    """Take out of a draft every field that is save's to write."""
+    """Take out of a draft every field that is save's to write, and every address it gives.
+
+    repo and page.header_link stay until mark, which keeps only what the program can make itself.
+    """
+    report.pop("unnamed", None)
+    for key, value in list(report.items()):
+        if key not in ("repo", "page"):
+            report[key] = without_links(value)
     for rule in report.get("rules") or []:
         if isinstance(rule, dict):
             for key in _RULE_FIELDS:
@@ -387,6 +397,23 @@ def _version_only(versions: _Versions, file: str) -> bool:
     )
 
 
+def _conditions_differ(rule: dict) -> bool:
+    """True when the quoted conditions before and now are not the same words, whatever their spacing.
+
+    A line quoted on one side only that the other version holds untouched is not a difference.
+    """
+    sides = [(rule.get("before") or {}).get("decisions") or [], rule.get("decisions") or []]
+    words = [[tuple(expression(d.get("condition") or "")) for d in side] for side in sides]
+    for side, (mine, theirs) in enumerate((words, words[::-1])):
+        spare = Counter(theirs)
+        for item, said in zip(sides[side], mine, strict=True):
+            if spare[said]:
+                spare[said] -= 1
+            elif "found" not in item or item.get("replaced") is not False:
+                return True
+    return False
+
+
 def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> None:
     """Add to a checked report what the page needs from the two versions."""
     versions = _Versions(repo, base, head, changes.renamed, changes)
@@ -395,3 +422,8 @@ def mark(report: dict, repo: str, base: str, head: str, changes: Changes) -> Non
         for before, kind, item in _items(rule):
             _mark_item(versions, before, kind, item)
             _mark_replaced(versions, before, item)
+        if rule.get("behaviour") == "unchanged" and _conditions_differ(rule):
+            rule["behaviour"] = "changed"
+    ours(report, repo, base, head)
+    if found := unnamed(report, repo, base, head, changes):
+        report["unnamed"] = found

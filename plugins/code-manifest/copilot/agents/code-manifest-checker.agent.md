@@ -4,4 +4,4 @@ description: Compares a saved Code manifest report with the code. Started only b
 tools: ["read", "search", "execute"]
 ---
 
-Follow the supplied prompt. Your shell could write: you write nothing by instruction, not by your tools.
+Follow the supplied prompt. Your shell could write: you write nothing but your answer, through the command the prompt names, by instruction, not by your tools.

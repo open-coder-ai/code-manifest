@@ -14,6 +14,7 @@ from .. import __version__
 from .. import flow as flows
 from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
+from ..visible import written
 from . import front as fronts
 from .batch import by_session, sentence
 from .needs import needed as needed_by
@@ -23,7 +24,7 @@ from .settings import PAGE, PROMPT, RULES, printable
 
 def _e(value: object, most: int = 0) -> str:
     """Text safe for the page, cut to most characters when given."""
-    text = printable(str(value))
+    text = written(printable(str(value)), keep="")
     if most and len(text) > most:
         text = text[:most] + "…"
     return esc(text)
@@ -171,7 +172,10 @@ class _Page:
         for group in PAGE["gold"]:
             n = sum(counts[d] for d in group["doors"])
             if n:
-                rows.append((group["title"], _plural(n, "place")))
+                meta = _plural(n, "place")
+                if group["doors"] == ["net-out"] and self.only_own():
+                    meta += "; " + PAGE["own_addresses"]
+                rows.append((group["title"], meta))
             elif group["unseen"]:
                 unseen.append(group["unseen"])
         items = "".join(
@@ -187,6 +191,15 @@ class _Page:
             languages = ", ".join(sorted({language for _, language in self.scan.acts_not_read}))
             notes.append(f"{PAGE['acts_not_read']}: {languages}.")
         return fill("whole_gold.html", items=items, notes="".join(_p(esc(n), "ccode") for n in notes))
+
+    def only_own(self) -> bool:
+        """True when every file that uses the network writes no address but this computer's own."""
+        files = {file for file, door, _ in self.scan.doors if door == "net-out"}
+        return files <= self.scan.own_address
+
+    def read_uses(self, names: list[str]) -> bool:
+        """True when what these files use is read: from Python imports only."""
+        return all(self.files[name].language == "python" for name in names if name in self.files)
 
     def start_part(self, out: Counter) -> int:
         """The part that holds the file the program starts in; 0 when no file name says one."""
@@ -259,6 +272,9 @@ class _Page:
             said = (
                 "Which part uses which is read from Python imports only; none were found between these parts."
             )
+        if uses and not all(self.read_uses(names) for names in self.read.parts):
+            said = said.replace("Each part's page says which parts it uses.", "").rstrip()
+            said += " " + PAGE["uses_read"]
         return fill(
             "whole_diagram.html",
             said=esc(said),
@@ -347,7 +363,7 @@ class _Page:
                 have = lines[file]
                 return _e(have[line - 1].strip(), PAGE["source_chars"]) if 0 < line <= len(have) else ""
 
-            def section(title: str, places: list[tuple[str, int]]) -> str:
+            def section(title: str, places: list[tuple[str, int]], own: set[str] = frozenset()) -> str:
                 by: dict[str, list[int]] = {}
                 for file, line in places:
                     by.setdefault(file, []).append(line)
@@ -357,7 +373,8 @@ class _Page:
                         str(len(found)),
                         _list(
                             [_li(f"<code>{source(file, n)}</code> {_cite(file, n)}") for n in found], "hits"
-                        ),
+                        )
+                        + (_p(esc(PAGE["own_address"]), "quiet") if file in own else ""),
                     )
                     for file, found in by.items()
                 )
@@ -373,7 +390,7 @@ class _Page:
             for door, title in PAGE["door_titles"].items():
                 places = [(file, line) for file, found, line in self.scan.doors if found == door]
                 if places and door != "new-package":
-                    out.append(section(title, places))
+                    out.append(section(title, places, self.scan.own_address if door == "net-out" else set()))
         if self.scan.doors_more:
             out.append(
                 _p(
@@ -406,6 +423,9 @@ class _Page:
         for file, name, line in self.scan.packages:
             by.setdefault(file, []).append((name, line))
         if not by:
+            if unread := sorted({*self.scan.needs_not_read, *self.scan.doors_not_read}):
+                said = PAGE["no_package_read"].replace("__FILES__", ", ".join(unread[: PAGE["lines_shown"]]))
+                return _sec("Packages", _p(_e(said)))
             return _sec("Packages", _p("No file names a package."))
         total = len({name for _, name, _ in self.scan.packages})
         folds = "".join(
@@ -450,7 +470,8 @@ class _Page:
             facts.append(("Comes in", _e(said["in"])))
         if said.get("out"):
             facts.append(("Goes out", _e(said["out"])))
-        facts.append(("Uses", ", ".join(map(self.part_link, uses)) or "no other part seen"))
+        if uses or self.read_uses(self.read.parts[n - 1]):
+            facts.append(("Uses", ", ".join(map(self.part_link, uses)) or "no other part seen"))
         body = fill("whole_title.html", text=_name(self.part_name(n)))
         body += _p(_e(said["does"])) if said else ""
         body += fill("facts.html", items="".join(fill("fact.html", label=k, text=v) for k, v in facts))

@@ -16,6 +16,7 @@ from . import flow as flows
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
 from .text import say
+from .visible import written
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 _TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
@@ -40,6 +41,9 @@ DOORS_SHOWN = _DOORS["limits"]["shown"]
 RESERVED_IDS = ("all", "start", "flow", "summary", "doors")
 _TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[cm]?[jt]sx?)$")
 SKIPPED_SHOWN = 5
+# The most changed places, and the most line ranges of one, that are written out under Not explained.
+UNNAMED_WRITTEN = 200
+RANGES_WRITTEN = 50
 
 
 class ReportError(ValueError):
@@ -82,8 +86,8 @@ def fill(_template_name: str, **values: str) -> str:
 
 
 def esc(value: object) -> str:
-    """HTML-escape a value for text or a quoted attribute."""
-    return html.escape("" if value is None else str(value), quote=True)
+    """HTML-escape a value for text or a quoted attribute, with every unseen character written out."""
+    return html.escape("" if value is None else written(str(value)), quote=True)
 
 
 def safe_href(href: object) -> str | None:
@@ -163,7 +167,7 @@ def cite_url(c: dict, repo: dict) -> str | None:
     template = repo.get("url_template")
     if not template or not re.fullmatch(r"[0-9a-f]{7,40}", str(c.get("commit") or "")):
         return None
-    if c.get("start_line") is None:
+    if c.get("start_line") is None or {".", ".."} & set(str(c["file"]).split("/")):
         return None
     start, end = c["start_line"], c.get("end_line")
     anchor = f"L{start}" if end in (None, start) else f"L{start}-L{end}"
@@ -1656,15 +1660,38 @@ def folders_text(compared: dict) -> str:
     )
 
 
-def coverage_html(skipped: list[dict]) -> str:
-    """The files the report does not explain: a visible heading with their count, then the list."""
-    if not skipped:
+_UNNAMED = {
+    "changed": "changed; no entry describes it",
+    "added": "new; no entry describes it",
+    "removed": "removed, shown as it was before; no entry describes it",
+}
+
+
+def unnamed_item(item: dict, repo: dict) -> str:
+    """One changed place no entry names, with its lines."""
+    name = item.get("name")
+    cites = [cite({**c, "function": name or None}, repo) for c in item["at"][:RANGES_WRITTEN]]
+    at = ", ".join(cites)
+    if more := len(item["at"]) - len(cites):
+        at += esc(f" and {more:,} more")
+    return fill("unnamed_item.html", at=at, reason=esc(_UNNAMED[item["change"]]))
+
+
+def coverage_html(skipped: list[dict], unnamed: list[dict] | None = None, repo: dict | None = None) -> str:
+    """What the report does not explain: a visible heading with its count, then the list."""
+    unnamed = unnamed or []
+    if not (skipped or unnamed):
         return ""
-    count = _plural(len(skipped), "file")
+    files = len({item["file"] for item in skipped})
+    count = " and ".join(
+        _plural(n, word) for n, word in ((files, "file"), (len(unnamed), "changed place")) if n
+    )
     items = "".join(
         fill("skipped_item.html", file=esc(item["file"]), reason=esc(item["reason"])) for item in skipped
-    )
-    template = "skipped.html" if len(skipped) <= SKIPPED_SHOWN else "skipped_fold.html"
+    ) + "".join(unnamed_item(item, repo or {}) for item in unnamed[:UNNAMED_WRITTEN])
+    if (more := len(unnamed) - UNNAMED_WRITTEN) > 0:
+        items += fill("unnamed_more.html", count=esc(f"{more:,}"))
+    template = "skipped.html" if len(skipped) + len(unnamed) <= SKIPPED_SHOWN else "skipped_fold.html"
     return fill(template, count=esc(count), items=items)
 
 
@@ -1697,7 +1724,9 @@ def render_one(
     rules, files = rule_views(report, repo, 2 if flow is None else 3)
     flowing = [] if flow is None else [View("flow", "How it runs", "flow", flow_view(report, 2))]
     skipped = ((report.get("run") or {}).get("skipped") or []) if show_skipped else []
-    doors = doors_html(report.get("doors"), repo, len(skipped))
+    # Only a row with no kind is of a file whose content was not read; one file may have two rows.
+    unread = len({item["file"] for item in skipped if "kind" not in item})
+    doors = doors_html(report.get("doors"), repo, unread)
     start = start_view(
         report,
         repo,
@@ -1706,7 +1735,7 @@ def render_one(
             notice(report.get("sections") or []),
         ),
         doors=doors,
-        coverage=coverage_html(skipped),
+        coverage=coverage_html(skipped, report.get("unnamed") if show_skipped else None, repo),
         others=bool(flowing or rules),
     )
     views = [start, *flowing, *rules]
@@ -1786,6 +1815,7 @@ def file_page(report: dict, name: str, rules: list[dict]) -> dict:
         "flow_notes": None,
         "doors": None,
         "flow_omitted": False,
+        "unnamed": [],
         "rules": rules,
         "sections": [{"type": "functions", "heading": name}],
         "rail": [],

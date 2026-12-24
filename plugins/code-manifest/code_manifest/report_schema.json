@@ -42,6 +42,10 @@
        },
        "reason": {
         "type": "string"
+       },
+       "kind": {
+        "enum": ["mode", "unlisted"],
+        "description": "Set when the file's content was read; absent when it was not."
        }
       },
       "required": [
@@ -325,6 +329,21 @@
   "doors": {
    "type": "object",
    "description": "Set by save only: what the change opens or closes, read from the diff."
+  },
+  "unnamed": {
+   "type": "array",
+   "description": "Set by save only: what changed that no entry names.",
+   "items": {
+    "type": "object",
+    "properties": {
+     "file": {"type": "string"},
+     "name": {"type": "string"},
+     "change": {"enum": ["changed", "added", "removed"]},
+     "at": {"type": "array", "items": {"$ref": "#/$defs/citation"}}
+    },
+    "required": ["file", "name", "change", "at"],
+    "additionalProperties": false
+   }
   },
   "flow_omitted": {
    "type": "boolean",

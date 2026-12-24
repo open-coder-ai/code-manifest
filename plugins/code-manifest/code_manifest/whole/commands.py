@@ -82,6 +82,14 @@ def _top(repo: str) -> str:
     return top.decode("utf-8", "surrogateescape").rstrip("\r\n")
 
 
+def _say_earlier(store: Store, found: list) -> None:
+    """Say why sentences kept by an earlier version are asked for again, until the first new one is kept."""
+    if any(x.state == "explained" for x in found):
+        return
+    if n := sum(map(store.earlier, {x.key for x in found})):
+        print(message("earlier_records", n=n), file=sys.stderr)
+
+
 class _Read:
     """One commit of a repository, read and matched with what is kept."""
 
@@ -95,6 +103,7 @@ class _Read:
         self.scan: Scan = scan(self.repo, commit)
         self.parts = parts(self.scan.code())
         self.items = items(self.repo, self.scan, self.parts, self.store, self.writer)
+        _say_earlier(self.store, self.items)
         self.batches = batches(self.items)
 
     def waiting(self, batch: list) -> list:
@@ -297,11 +306,12 @@ def _plan(a: argparse.Namespace) -> int:
     out += _coverage_lines(found["coverage"])
     out += _file_lines(found["files"])
     doors = Counter(d["id"] for d in found["doors"])
-    listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
-    more = f" and {found['doors_more']} more" if found["doors_more"] else ""
-    out.append(f"doors: {listed}{more} (not counted, held back: {', '.join(found['doors_held'])})")
+    listed = "; ".join(f"{PAGE['door_titles'][door]}: {n}" for door, n in sorted(doors.items()))
+    more = f"; and {found['doors_more']} more lines" if found["doors_more"] else ""
+    out.append(f"lines worth a look, by kind: {listed or 'none seen'}{more}")
+    out.append(PAGE["not_shown"])
     if unread := found["doors_not_read"]:
-        out.append(f"doors not read, too long: {len(unread)} ({_named(unread)})")
+        out.append(f"too long to be looked through for these: {len(unread)} ({_named(unread)})")
     out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
     out += [message("sent"), *_helper_lines(found)]
     price = found["price"]
