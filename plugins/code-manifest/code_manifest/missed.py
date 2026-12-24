@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 from .changes import Changes, overlaps
 from .ids import norm_file, read_source
 from .impact import named_functions, rule_citations
+from .pyparse import parse
 
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -17,8 +18,8 @@ _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 def _functions(text: str) -> dict[str, list[tuple[int, int, str]]]:
     """By qualified name, (first line, last line, what it does) of each function; empty when unreadable."""
     try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = parse(text)
+    except SyntaxError:
         return {}
     found: dict[str, list[tuple[int, int, str]]] = {}
     pending = [(tree.body, "")]
@@ -45,8 +46,8 @@ def _statements(text: str) -> list[tuple[int, int, str]] | None:
     name stands for itself, so that imports merged or wrapped say nothing new. A docstring says nothing.
     """
     try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = parse(text)
+    except SyntaxError:
         return None
     found, pending = [], [tree]
     while pending:

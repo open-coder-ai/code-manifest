@@ -14,8 +14,8 @@ from pathlib import Path
 from ..defs import code_only, defines, definitions, language_of
 from ..folders import shown
 from ..ids import git_command
+from ..pyparse import parse, too_chained
 from .acts import acts
-from .chain import too_chained
 from .doors import doors, too_long
 from .needs import manifest, needs, read_by_us
 from .settings import RULES, WholeError, message
@@ -271,7 +271,7 @@ def read_functions(text: str, name: str, language: str) -> tuple[list[Function],
             key=lambda d: (d.line, -d.end),
         )
         if not found and language == "python":
-            ast.parse(text)
+            parse(text)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return [], "it cannot be read as " + language, ""
     out = []
@@ -310,8 +310,8 @@ def coverage(text: str, code: str, language: str, functions: list[Function]) -> 
 def python_imports(text: str, name: str) -> list[str]:
     """The module names a Python file imports, a dotted-relative one written from the root."""
     try:
-        nodes = list(ast.walk(ast.parse(text)))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        nodes = list(ast.walk(parse(text)))
+    except SyntaxError:
         return []
     here = name[:-3].split("/")
     out = []

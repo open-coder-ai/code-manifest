@@ -17,13 +17,13 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
-1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range RANGE` below only
+1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range "RANGE"` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO --skill-version 0.5.0`. This also checks that the plugin and the
+2. Run `code-manifest check --repo REPO --skill-version 0.5.1`. This also checks that the plugin and the
    `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
    person, start no checker, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.0. Before you
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.1. Before you
      answer the person, read `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
@@ -71,5 +71,5 @@ Then give the path of `REPO/.code-manifest/run/code-manifest-report.html`. Say n
 
 ## Limits
 
-The checker is told to edit nothing and never to run the repository's code. It needs a shell for `git diff`, so
+The checker is told to edit nothing and never to run the repository's code. It needs a shell for `code-manifest diff`, so
 this holds by instruction, not by its tools. It can miss a fault or name one that is not there.

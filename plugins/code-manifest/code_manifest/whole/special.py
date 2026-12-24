@@ -8,6 +8,8 @@ from __future__ import annotations
 import ast
 import re
 
+from ..pyparse import parse
+
 _DEFINES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 _WORD = re.compile(r"[{}]|(?<![.\w$])(return|throw|catch|continue|break|switch|for|while|do)(?![\w$])")
 _PANIC = re.compile(_WORD.pattern + r"|(?<![.\w$])(panic)(?=\()")
@@ -66,8 +68,8 @@ def _own(function: ast.AST) -> list[tuple[int, str]]:
 def special_cases(text: str) -> dict[tuple[int, int], list[tuple[int, str]]] | None:
     """By (first line, last line) of each function, its other outcomes; None when the text cannot be read."""
     try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = parse(text)
+    except SyntaxError:
         return None
     return {
         (min([n.lineno, *(d.lineno for d in n.decorator_list)]), n.end_lineno): _own(n)

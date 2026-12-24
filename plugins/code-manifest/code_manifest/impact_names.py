@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import ast
 
+from .pyparse import parse
+
 
 def parse_functions(text: str, file: str) -> list[dict]:
     """Every function and method in a source text: qualified name, file and line span."""
     try:
-        tree = ast.parse(text)
+        tree = parse(text)
     except SyntaxError:
         return []
     out: list[dict] = []
@@ -19,7 +21,7 @@ def parse_functions(text: str, file: str) -> list[dict]:
 def exclusive(text: str, one: int, other: int) -> bool:
     """True when two lines stand in different branches of one if, so no run passes both."""
     try:
-        tree = ast.parse(text)
+        tree = parse(text)
     except SyntaxError:
         return False
 
