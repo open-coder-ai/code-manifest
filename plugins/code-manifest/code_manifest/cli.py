@@ -706,7 +706,10 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--done", action="store_true", help="say whether the report changed")
     step.add_argument("--undo", action="store_true", help="put back the report from before the check")
     step.add_argument(
-        "--take-notes", action="store_true", help="keep the checker's verdict, read from standard input"
+        "--notes",
+        action="store_true",
+        dest="take_notes",
+        help="keep the checker's verdict, read from standard input",
     )
     step.add_argument("--result", action="store_true", help="say how many notes the checker left")
     for name in ("launch", "check"):  # the commands a skill starts with

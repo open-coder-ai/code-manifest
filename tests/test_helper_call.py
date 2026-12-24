@@ -57,6 +57,7 @@ MARKS = {
     "code": "vantablue_limit",
     "folder": "harrowgate_vault",
     "report": "kestrel_wording",
+    "note": "ossuary_remark",
 }
 CALL = re.compile(r'\ACode manifest (explainer|checker)\.\nRead "(.+)" and do what is written there\.\n\Z')
 
@@ -92,6 +93,7 @@ def steps(path, base, head):
     yield "explainer", ("launch", "--repo", path, "--range", range_, "--again")
     assert save(path, make_draft(), base, head) == 0
     yield "checker", ("check", "--repo", path)
+    (run_dir(path) / "check-notes.json").write_text('{"verdict": "pass"}', encoding="utf-8")
     yield "explainer", ("check", "--repo", path, "--fix")
 
 
@@ -212,7 +214,7 @@ def test_nothing_of_the_change_is_in_a_call_or_in_what_the_program_answers(tmp_p
     note = {"field": "summary", "problem": " ".join(MARKS.values()), "where": MARKS["file"] + ".py:2"}
     verdict = json.dumps({"verdict": "revise", "notes": [note]}).encode()
     monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(verdict)))
-    call("check", "--repo", path, "--take-notes")
+    call("check", "--repo", path, "--notes")
     call("check", "--repo", path, "--result")
     call("check", "--repo", path, "--fix")
     assert crossed[2:4] == ["Saved.\n", "Notes: 1.\n"]
@@ -244,7 +246,7 @@ def test_only_a_verdict_in_the_form_asked_for_is_kept(repo, capsys, monkeypatch,
     assert cli.main(["check", "--repo", str(path)]) == 0
     assert cli.main(["check", "--repo", str(path), "--result"]) == 1  # none yet
     monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(given)))
-    assert (cli.main(["check", "--repo", str(path), "--take-notes"]) == 0) is taken
+    assert (cli.main(["check", "--repo", str(path), "--notes"]) == 0) is taken
     assert (cli.main(["check", "--repo", str(path), "--result"]) == 0) is taken
     assert cli.main(["check", "--repo", str(path)]) == 0  # a new check starts without the old verdict
     assert not (run_dir(path) / "check-notes.json").exists()

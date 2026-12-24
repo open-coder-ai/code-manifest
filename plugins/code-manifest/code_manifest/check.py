@@ -127,11 +127,8 @@ def notes(run: Path) -> list:
 def fix_lines(repo: str, run: Path) -> str:
     """What follows the explainer prompt when it is asked to fix: what to do, then the checker's notes."""
     text = (_PACKAGE / "templates" / "check_fix.txt").read_text(encoding="utf-8")
-    path = run / NOTES_FILE
-    left = notes(run) if path.is_file() else []
-    return (
-        "\n" + substitute(text, repo=repo) + "".join(json.dumps(n, ensure_ascii=False) + "\n" for n in left)
-    )
+    # One note to a line, every character that could break one written out.
+    return "\n" + substitute(text, repo=repo) + "".join(json.dumps(note) + "\n" for note in notes(run))
 
 
 def _before(run: Path) -> bytes:

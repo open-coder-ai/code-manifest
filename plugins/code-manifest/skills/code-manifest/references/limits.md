@@ -16,5 +16,6 @@ A helper is called with two lines that name it and the file holding its instruct
 line: nothing of the change stands in either. The instructions, a check's notes and the report stand in
 `.code-manifest/run/`, and a helper reads them and the code. A workplace that wants its filter to see that has
 to have it look at what helpers read and write; if it then refuses, this plugin stops and says so. Run from
-outside the repository, the call holds the repository's full path. The writers of a whole repository are started
-by the command without tools, so the code of the functions is what they are sent.
+outside the repository, the call holds the repository's full path, so its folder's name. The writers of a whole
+repository are started by the command itself, without tools: it sends the code of the functions to your client's
+model.
