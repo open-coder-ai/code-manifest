@@ -18,7 +18,7 @@
  "test_files": {"kinds": ["net-out", "outside-in", "keys-read", "hidden-text"],
   "folders": ["tests", "test", "__tests__", "testdata", "fixtures"],
   "names": ["conftest.py", "test_*.py", "*_test.py", "*_test.go", "*.test.js", "*.test.jsx", "*.test.mjs", "*.test.cjs", "*.test.mts", "*.spec.jsx", "*.test.ts", "*.test.tsx", "*.spec.js", "*.spec.ts", "*.spec.tsx"]},
- "limits": {"file_chars": 1048576, "change_chars": 4194304, "line_chars": 2000, "overlap": 200, "shown": 30, "kept": 300, "project_chars": 33554432, "needles": 100, "old_python_chain": 10000},
+ "limits": {"file_chars": 1048576, "change_chars": 4194304, "line_chars": 2000, "overlap": 200, "shown": 30, "kept": 300, "project_chars": 33554432, "needles": 100},
  "kinds": [
   ["settings", [".claude/settings*.json", "*/.claude/settings*.json", "hooks.json", "*/hooks.json", ".mcp.json", "*/.mcp.json", ".cursor/*.json", "*/.cursor/*.json", ".codex/*.toml", "*/.codex/*.toml"]],
   ["instructions", ["CLAUDE.md", "*/CLAUDE.md", "AGENTS.md", "*/AGENTS.md", "GEMINI.md", "*/GEMINI.md", "SKILL.md", "*/SKILL.md", "agents/*.md", "*/agents/*.md", ".claude/*.md", "*/.claude/*.md", "*/skills/*.md", "skills/*.md", ".cursorrules", "*/.cursorrules", "*.mdc", ".github/copilot-instructions.md", ".github/instructions/*.md", ".agents/*.md", "*/.agents/*.md"]],

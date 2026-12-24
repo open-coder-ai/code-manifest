@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import re
 
+from ..pyparse import parse
 from .settings import ACTS
 
 _PATTERNS = {
@@ -83,8 +84,8 @@ def _writing_mode(node: ast.Call, name: str) -> bool:
 def _python(text: str) -> set[tuple[str, int]] | None:
     """The calls of a Python file that start a program, or write or remove."""
     try:
-        nodes = list(ast.walk(ast.parse(text)))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        nodes = list(ast.walk(parse(text)))
+    except SyntaxError:
         return None
     names: dict[str, str] = {}
     for node in nodes:

@@ -15,6 +15,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import outfile
 from .ids import STORE_WORK, Store, git, git_command, resolve
 from .links import is_link, within
 from .text import say
@@ -343,6 +344,12 @@ def _left(old: set[str], new: set[str]) -> dict[str, str]:
     }
 
 
+def _mark(repo: str, made: Path, record: dict) -> None:
+    """Write the record that says this tool made a store."""
+    data = json.dumps(record).encode("utf-8")
+    outfile.write(made / MARK, data, below=repo, ours=outfile.record(*_OWN))
+
+
 def build(
     repo: str, before: str, after: str, names: tuple[str | None, str | None]
 ) -> tuple[Path | None, dict]:
@@ -370,10 +377,10 @@ def build(
     manifest.mkdir(exist_ok=True)
     made = Path(tempfile.mkdtemp(prefix=STORE + ".new-", dir=manifest))
     try:
-        (made / MARK).write_text(json.dumps(record), encoding="utf-8")
+        _mark(repo, made, record)
         eol, differs = _fill(Store(str(made)), sides)
         record["line_endings_only"] = [shown(name) for name in eol]
-        (made / MARK).write_text(json.dumps(record), encoding="utf-8")
+        _mark(repo, made, record)
     except BaseException:
         remove(made)
         raise

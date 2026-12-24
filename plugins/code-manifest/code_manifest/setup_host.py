@@ -9,15 +9,13 @@ below the folder it sets up. In the person's own folders a link at or above that
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from . import __version__
+from . import __version__, outfile
 from .gitexe import GitMissing
 from .ids import git_command
 from .links import is_link
@@ -179,17 +177,10 @@ def _read_record(root: Path, files: dict[str, bytes]) -> tuple[dict[str, list[st
         raise SetupError(f"{path} cannot be read as the record of an earlier setup: {exc}") from exc
 
 
-def _write(path: Path, data: bytes) -> None:
+def _write(base: Path, path: Path, data: bytes) -> None:
     """Replace path with data in one step."""
-    fd, temp = tempfile.mkstemp(prefix=".cm-", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        os.chmod(temp, 0o644)
-        os.replace(temp, path)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temp)
+    # Which files are setup's is settled by its record before anything is written (_foreign, _as_written).
+    outfile.write(path, data, below=base, ours=outfile.any_content, mode=0o644)
 
 
 def _as_written(path: Path, texts: list[str]) -> bool:
@@ -197,10 +188,10 @@ def _as_written(path: Path, texts: list[str]) -> bool:
     return path.read_bytes() in [text.encode("utf-8") for text in texts]
 
 
-def _write_record(root: Path, wrote: dict[str, list[str]], folders: list[str]) -> None:
+def _write_record(base: Path, root: Path, wrote: dict[str, list[str]], folders: list[str]) -> None:
     record = {"files": wrote, "folders": folders, "place": str(root)}
     text = json.dumps(record, indent=2, sort_keys=True) + "\n"
-    _write(root / RECORD, text.encode("utf-8"))
+    _write(base, root / RECORD, text.encode("utf-8"))
 
 
 def _check_all(base: Path, root: Path, files: dict[str, bytes]) -> None:
@@ -259,7 +250,7 @@ def install(host: str, base: Path, root: Path) -> int:
     # The record names the new content before it is written, so a run that stops half way can be run again.
     wanted = {name: data.decode("utf-8") for name, data in files.items() if name not in changed}
     both = {n: sorted({*wrote.get(n, []), text}) for n, text in wanted.items()}
-    _write_record(root, {**wrote, **both}, folders)
+    _write_record(base, root, {**wrote, **both}, folders)
     for name, data in files.items():
         path = root / name
         if name in changed:
@@ -268,9 +259,9 @@ def install(host: str, base: Path, root: Path) -> int:
             print(f"unchanged: {path}")
         else:
             _check_path(base, path)
-            _write(path, data)
+            _write(base, path, data)
             print(f"wrote: {path}")
-    _write_record(root, {**wrote, **{n: [text] for n, text in wanted.items()}}, folders)
+    _write_record(base, root, {**wrote, **{n: [text] for n, text in wanted.items()}}, folders)
     print(f"record of these files: {root / RECORD}")
     if changed:
         print("Move the changed files away and run this again to get the current ones.", file=sys.stderr)
@@ -297,7 +288,7 @@ def remove(host: str, base: Path, root: Path) -> int:
             kept[name] = wrote[name]
             print(f"left alone, you changed it: {path}")
     if kept:
-        _write_record(root, kept, folders)
+        _write_record(base, root, kept, folders)
     else:
         (root / RECORD).unlink()
         print(f"removed: {root / RECORD}")

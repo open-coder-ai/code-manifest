@@ -11,6 +11,7 @@ import json
 import posixpath
 import re
 
+from ..pyparse import parse
 from .settings import RULES
 
 _NAME = re.compile(r"[A-Za-z0-9@][\w./@-]*")
@@ -70,7 +71,7 @@ def _array(lines: list[str]) -> list[str]:
         if bare.count("[") and bare.count("[") <= bare.count("]"):
             break
     try:
-        found = ast.literal_eval(collected[collected.index("[") : collected.rindex("]") + 1])
+        found = ast.literal_eval(parse(collected[collected.index("[") : collected.rindex("]") + 1], "eval"))
     except (ValueError, SyntaxError, RecursionError, MemoryError):
         return []
     return [x for x in found if isinstance(x, str)]

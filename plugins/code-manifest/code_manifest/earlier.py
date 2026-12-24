@@ -9,6 +9,7 @@ import time
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from . import outfile
 from .text import say
 
 OWN_FILES = (  # report.html and report-*.html are not here: another tool may have written them
@@ -131,7 +132,8 @@ def mark_started(manifest: Path, key: str) -> None:
     try:
         if marker.is_symlink():
             marker.unlink()
-        marker.write_text(json.dumps({"range": key, "time": time.time()}) + "\n", encoding="utf-8")
+        data = (json.dumps({"range": key, "time": time.time()}) + "\n").encode("utf-8")
+        outfile.write(marker, data, below=manifest.parent, ours=outfile.record("range"))
     except OSError:
         pass
 

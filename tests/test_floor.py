@@ -438,7 +438,7 @@ def test_skill_and_agent_files():
     """The skill passes two inputs; the explainer has read tools, a scoped Write and the floor; no verdict."""
     skill = (PLUGIN / "skills" / "code-manifest" / "SKILL.md").read_text(encoding="utf-8")
     assert skill.startswith("---\nname: code-manifest\n")
-    assert "never by this session" in skill and "code-manifest launch --repo REPO --range RANGE" in skill
+    assert "never by this session" in skill and 'code-manifest launch --repo REPO --range "RANGE"' in skill
     assert "Never write or edit a\n  draft or a report yourself" in skill
     for gone in ("baseline", "slot", "combine", "Hold", "Block"):
         assert gone not in skill and gone not in (PLUGIN / "agents" / "explainer.md").read_text(
@@ -456,7 +456,7 @@ def test_skill_and_agent_files():
     ]
     assert "model:" not in head
     for needed in (
-        "code-manifest changed REPO RANGE",
+        'code-manifest changed REPO "RANGE"',
         "code-manifest schema",
         "--from",
         "best effort",

@@ -3,7 +3,7 @@ Your final reply is the only output; call no messaging tool.
 You check one saved report about a code change.
 
 Repository: __REPO__
-Change: `git -C __REPO__ diff __BASE__ __HEAD__`
+Change: `code-manifest diff "__REPO__" "__BASE__..__HEAD__"`; run no git command yourself.
 Report: __REPO__/.code-manifest/run/report.json
 
 Read the change and the files around it, then the report.

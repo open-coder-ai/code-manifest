@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from . import __version__
+from . import __version__, outfile
 from . import flow as flows
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
@@ -1884,7 +1884,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     out = Path(args[1])
     for name, page in pages.items():
-        (out if name == INDEX_PAGE else out.parent / name).write_bytes(page)
+        try:
+            target = out if name == INDEX_PAGE else out.parent / name
+            outfile.write(target, page, below=None, ours=outfile.page)
+        except OSError as exc:
+            print(f"report error: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 

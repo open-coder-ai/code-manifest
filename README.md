@@ -58,6 +58,12 @@ code-manifest changed . main..HEAD
 
 This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the agent skill for a written explanation.
 
+> **Is it a stranger's code?** Take care before you use this plugin on it. Code you don't know can hold text and files made to trick tools and AI agents, not only people. Code manifest reads the code and is built not to run it; the agent that writes the explanation works with the rights your coding agent gives it, and no tool catches everything. Its report explains what the code does; it doesn't say that the code is safe.
+>
+> - Know where the code comes from and what it is, before you start.
+> - Open it in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
+> - Keep this plugin up to date.
+
 ## Try it
 
 1. Open a feature branch in your agent. Replace `main` below with your base branch if it differs.
@@ -90,7 +96,7 @@ When a change matters to you, say "check this report", or use `/code-manifest:ch
 
 In one test with a smaller model on 2026-12-22, on 28 small changes, it took about 107,000 tokens and 230 seconds more. All 7 marked faults were named; 26 of the 52 notes were trifling or wrong, and of 25 fixed reports 20 got better, 4 stayed the same and 1 got worse.
 
-How to ask: `/code-manifest:check-report` in Claude Code and Devin, `/skill:code-manifest:check-report` in Kimi Code, `/check-report` in Cursor, Factory Droid and GitHub Copilot; in Codex, select the skill; in OpenCode and Google Antigravity, the skill is `code-manifest-check-report` (run `setup` again after an update). The check has not yet been run inside any of these agents, so these forms are untried. It does not check a comparison of two folders. The agent that checks needs a shell for `git diff`: it writes nothing by instruction, not by its tools.
+How to ask: `/code-manifest:check-report` in Claude Code and Devin, `/skill:code-manifest:check-report` in Kimi Code, `/check-report` in Cursor, Factory Droid and GitHub Copilot; in Codex, select the skill; in OpenCode and Google Antigravity, the skill is `code-manifest-check-report` (run `setup` again after an update). The check has not yet been run inside any of these agents, so these forms are untried. It does not check a comparison of two folders. The agent that checks needs a shell for `code-manifest diff`: it writes nothing by instruction, not by its tools.
 
 ## The whole repository
 

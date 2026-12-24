@@ -6,9 +6,9 @@ import hashlib
 import os
 import re
 import subprocess
-from pathlib import Path
 
 from .gitexe import git_exe
+from .revs import inside, plain
 
 
 def flat(text: str) -> str:
@@ -26,10 +26,28 @@ class Store(str):
     """The git folder of a two-folder comparison: read with no setting of the person or of the folders."""
 
 
-# Also keeps a name Windows or macOS treats as special (git~1, aux) in a store that is never checked out.
-_STORE_SETTINGS = (
+# What a repository's own settings may not do on a call of this program: start a program they name.
+# Said on the command line, these win over every settings file, an included one too.
+_SAFE_SETTINGS = (
     "core.hooksPath=" + os.devnull,
     "core.fsmonitor=false",
+    "core.sshCommand=",
+    "core.askPass=",
+    "credential.helper=",
+    "log.showSignature=false",
+    "diff.submodule=short",
+)
+# The commands that would start a diff program or text converter named in settings, unless told not to.
+_NO_CONVERTERS = ("--no-ext-diff", "--no-textconv")
+_CONVERTS = {
+    "diff": _NO_CONVERTERS,
+    "show": _NO_CONVERTERS,
+    "log": _NO_CONVERTERS,
+    "grep": _NO_CONVERTERS[1:],
+}
+# Also keeps a name Windows or macOS treats as special (git~1, aux) in a store that is never checked out.
+_STORE_SETTINGS = (
+    *_SAFE_SETTINGS,
     "core.longpaths=true",
     "core.protectNTFS=false",
     "core.protectHFS=false",
@@ -51,15 +69,31 @@ def _store_env(store: str) -> dict[str, str]:
     return env
 
 
+def _unconverted(args: tuple[str, ...]) -> list[str]:
+    """The arguments with the no-converter options put right after the command's name."""
+    at = 0
+    while at < len(args) and args[at].startswith("-"):
+        at += 2 if args[at] == "-c" else 1
+    extra = _CONVERTS.get(args[at], ()) if at < len(args) else ()
+    return [*args[: at + 1], *extra, *args[at + 1 :]]
+
+
+def _options(pairs: tuple[str, ...]) -> list[str]:
+    """The options every call starts with."""
+    return ["--no-pager", *(part for setting in pairs for part in ("-c", setting))]
+
+
 def git_command(repo: str, *args: str) -> tuple[list[str], dict[str, str]]:
     """The command and environment that run git on a repository, or on a folder comparison's store.
 
     A store is named outright, so a broken one never makes git look for a repository around it. Its work
     folder stays empty: git reads .gitattributes from the index only when a repository has a work folder.
     """
+    args = tuple(_unconverted(args))
     if not isinstance(repo, Store):
-        return [git_exe(repo), "-C", repo, *args], {**os.environ, **NO_FETCH}
-    settings = [part for setting in _STORE_SETTINGS for part in ("-c", setting)]
+        env = {**os.environ, **NO_FETCH, "GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0"}
+        return [git_exe(repo), "-C", repo, *_options(_SAFE_SETTINGS), *args], env
+    settings = _options(_STORE_SETTINGS)
     work = os.path.join(repo, STORE_WORK)
     exe = git_exe(os.path.dirname(os.path.dirname(repo)))  # a store is REPO/.code-manifest/NAME
     return [exe, "-C", work, "--git-dir=" + repo, "--work-tree=.", *settings, *args], _store_env(repo)
@@ -81,14 +115,15 @@ def read_source(repo: str, commit: str | None, file: str) -> str | None:
     """File text at a commit when one is given, else from the working tree; None if unreadable."""
     file = norm_file(file)
     if commit:
-        return git(repo, "show", commit + ":" + file)
-    path = Path(repo) / file
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+        return git(repo, "show", "--end-of-options", commit + ":" + file) if plain(commit) else None
+    path = inside(repo, file)
+    return path.read_text(encoding="utf-8", errors="replace") if path and path.is_file() else None
 
 
 def resolve(repo: str, rev: str | None) -> str | None:
     """The full commit id a revision names in repo; None when it names no commit."""
-    out = git(repo, "rev-parse", "--verify", "--quiet", rev + "^{commit}") if rev else None
+    ask = ("rev-parse", "--verify", "--quiet", "--end-of-options")
+    out = git(repo, *ask, rev + "^{commit}") if rev and plain(rev) else None
     return out.strip() if out else None
 
 
