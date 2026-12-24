@@ -322,3 +322,20 @@ def test_something_new_beside_something_old_on_one_line_is_listed(tmp_path):
     base, head = commit_pair(tmp_path, {"m.py": before}, {"m.py": after})
     said = not_explained(saved(tmp_path, empty_draft(), base, head))
     assert "m.py:1-2" in said
+
+
+def test_sentences_of_an_earlier_version_are_said_to_be_asked_again_until_one_is_new(tmp_path, run):
+    repo = commit(tmp_path / "repo", SOURCE)
+    next_batch(run, repo, tmp_path, "Gives back what it was given.")
+    assert "earlier version" not in run("state", repo)[2]
+    for path in kept_files(repo):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record.pop("seal")
+        path.write_text(json.dumps(record))
+    said = "2 kept sentences from an earlier version are asked for again, since they carry no mark of this computer."
+    assert said in run("plan", repo)[2]
+    _, out, err = run("next", repo, "--json")
+    assert said in err
+    found = json.loads(out)
+    told(run, "take", repo, answer(found["prompt"], tmp_path / "answer.json", text="Hands its input back."))
+    assert "earlier version" not in run("state", repo)[2]

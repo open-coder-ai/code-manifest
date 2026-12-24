@@ -82,6 +82,14 @@ def _top(repo: str) -> str:
     return top.decode("utf-8", "surrogateescape").rstrip("\r\n")
 
 
+def _say_earlier(store: Store, found: list) -> None:
+    """Say why sentences kept by an earlier version are asked for again, until the first new one is kept."""
+    if any(x.state == "explained" for x in found):
+        return
+    if n := sum(map(store.earlier, {x.key for x in found})):
+        print(message("earlier_records", n=n), file=sys.stderr)
+
+
 class _Read:
     """One commit of a repository, read and matched with what is kept."""
 
@@ -95,6 +103,7 @@ class _Read:
         self.scan: Scan = scan(self.repo, commit)
         self.parts = parts(self.scan.code())
         self.items = items(self.repo, self.scan, self.parts, self.store, self.writer)
+        _say_earlier(self.store, self.items)
         self.batches = batches(self.items)
 
     def waiting(self, batch: list) -> list:
