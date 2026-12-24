@@ -259,7 +259,7 @@ def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, caps
     ends = []
     for given in (reply, reply + b"\n"):  # the checker's own input, and its reply as the lead passes it on
         _, file = called(capsys, "check", "--repo", path)
-        assert "read-only, reply with the JSON itself and nothing else" in held(file)
+        assert "may only read, reply with the JSON itself and nothing else" in held(file)
         monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(given)))
         printed(capsys, "check", "--repo", path, "--notes")
         ends.append(printed(capsys, "check", "--repo", path, "--result"))

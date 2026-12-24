@@ -17,7 +17,7 @@ repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 TESTED = "d2fc3d1026ef23e5233b69df6cb95c31ad0f7685002f86b1d52f8e86ba06344a"
 # Where the verdict goes was worded after that test; it is not measured.
 HOW_IT_ANSWERS = (
-    b'Give your verdict as JSON on standard input to `code-manifest check --repo "__REPO__" --notes`; that command is the one thing you write. Your final reply is one line and holds nothing of the change: what the command printed, or `Not saved.` If you cannot run that command because you are read-only, reply with the JSON itself and nothing else. If a hook or a permission rule refuses a step, reword nothing and try no other way: reply `Refused:` and the rule\'s own words.\n'
+    b'Give your verdict as JSON on standard input to `code-manifest check --repo "__REPO__" --notes`; that command is the one thing you write. Your final reply is one line and holds nothing of the change: what the command printed, or `Not saved.` If you cannot run that command because you may only read, reply with the JSON itself and nothing else. If a hook or a permission rule refuses a step, reword nothing and try no other way: reply `Refused:` and the rule\'s own words.\n'
     b"\n"
     b"The JSON is either"
 )

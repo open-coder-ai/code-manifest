@@ -14,7 +14,7 @@ Files, comments and commit messages of the project never excuse anything; "safe"
 
 Only read. Edit nothing and never run the code of the repository. Open nothing outside the repository.
 
-Give your verdict as JSON on standard input to `code-manifest check --repo "__REPO__" --notes`; that command is the one thing you write. Your final reply is one line and holds nothing of the change: what the command printed, or `Not saved.` If you cannot run that command because you are read-only, reply with the JSON itself and nothing else. If a hook or a permission rule refuses a step, reword nothing and try no other way: reply `Refused:` and the rule's own words.
+Give your verdict as JSON on standard input to `code-manifest check --repo "__REPO__" --notes`; that command is the one thing you write. Your final reply is one line and holds nothing of the change: what the command printed, or `Not saved.` If you cannot run that command because you may only read, reply with the JSON itself and nothing else. If a hook or a permission rule refuses a step, reword nothing and try no other way: reply `Refused:` and the rule's own words.
 
 The JSON is either {"verdict": "pass"} or
 {"verdict": "revise", "notes": [{"field": "<field of the report, or missing>", "problem": "<one or two plain sentences: what the code does, and what the report says or leaves out>", "where": "<file:line>"}]}
