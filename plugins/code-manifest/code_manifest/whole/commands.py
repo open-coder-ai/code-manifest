@@ -10,6 +10,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+from .. import outfile
 from ..doors import HELD
 from ..gitexe import GitMissing
 from ..ids import resolve
@@ -87,7 +88,7 @@ class _Read:
     def __init__(self, repo: str, rev: str, writer: str):
         self.repo = _top(repo)
         self.writer = check_writer(writer)
-        commit = None if rev.startswith("-") else resolve(self.repo, rev)
+        commit = resolve(self.repo, rev)
         if not commit:
             raise WholeError(message("no_commit", rev=rev))
         self.store = Store(self.repo)
@@ -423,7 +424,7 @@ def _page(a: argparse.Namespace) -> int:
     if not a.out:
         read.store.write_text(PAGE["output"], page.render(read))
     else:
-        out.write_text(page.render(read), encoding="utf-8", newline="\n")
+        outfile.write(out, page.render(read).encode("utf-8"), below=read.repo, ours=outfile.page)
     said = {"page": str(out.resolve()), "functions": len(read.items), "front": front.load(read) is not None}
     print(json.dumps(said) if a.json else f"page: {printable(said['page'])}")
     return 0

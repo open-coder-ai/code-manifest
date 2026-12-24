@@ -12,7 +12,7 @@ from code_manifest import cli, setup_host
 
 repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 # The checker's text as it was tested; another wording is an untested one.
-TESTED = "7cd9e55f6494a5e577f462b8503badefd40e616b642d99694bd8137266e999e6"
+TESTED = "d2fc3d1026ef23e5233b69df6cb95c31ad0f7685002f86b1d52f8e86ba06344a"
 CHECK_WORDS = re.compile(r"check[- ]report|checker|code-manifest check\b|check this report", re.IGNORECASE)
 MAIN_SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
 CHECK_SKILL = PLUGIN / "skills" / "check-report" / "SKILL.md"

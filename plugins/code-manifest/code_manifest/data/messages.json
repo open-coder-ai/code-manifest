@@ -29,6 +29,9 @@
   "warn_uncovered_region": "No rule cites the __CHANGE__ region __NAME__ (__FILE__ lines __LINES__).",
   "warn_skipped": "Skipped __FILE__ (__REASON__).",
   "warn_unread": "Definitions not read in __FILE__ (__REASON__); its changed lines are named by their numbers.",
+  "unlisted_large": "too large to list its functions; its changes are named by line number",
+  "unlisted": "its functions are not listed: __REASON__; its changes are named by line number",
+  "source_dashes": "Write -- before a file name that starts with -: code-manifest source REPO REV -- FILE",
   "mode_runnable": "became runnable; its content did not change",
   "mode_not_runnable": "is no longer runnable; its content did not change",
   "mode_was_link": "was a link and is now a file",
@@ -81,7 +84,7 @@
   "folders_work_inside": "The working folder is inside __FOLDER__, and nothing is written in the two folders. Run from another folder.",
   "folders_unreadable": "Cannot read __PATH__ in the __SIDE__ folder.",
   "folders_resolved": "code-manifest: __GIVEN__ is read as __USED__.",
-  "partial_clone": "This clone leaves out file contents and code-manifest never fetches them: if you trust this repository's git settings, run __COMMANDS__ in __REPO__, then try again.",
+  "partial_clone": "This clone leaves out file contents and code-manifest never fetches them: a person who trusts this repository's git settings can run __COMMANDS__ in __REPO__, then try again.",
   "git_missing": "git was not found on an absolute PATH entry outside the project.",
   "folders_git": "git __COMMAND__ failed on the folder comparison: __REASON__",
   "folders_gone": "There is no folder comparison here. Run launch with --before and --after.",
@@ -97,5 +100,11 @@
   "foot_folders": "Two folders compared: __BEFORE__ files read in __BEFORE_NAME__, __AFTER__ in __AFTER_NAME__. Left out: __LINKS__ links, __OTHERS__ special files, __CONTROL__ control folders.",
   "problem_folder_id": "__PATH__: uses a made-up commit id of the folder comparison; write __NAME__.",
   "problem_folder_path": "__PATH__: holds the full path of a folder on this computer; write the path inside the two folders.",
-  "input_launch": "launch takes either --range, or --before and --after; names go with --before and --after, and --continue with --range."
+  "input_launch": "launch takes either --range, or --before and --after; names go with --before and --after, and --continue with --range.",
+  "out_link": "code-manifest: __PATH__ is a link; nothing is written through a link. Remove it, then try again.",
+  "out_not_ours": "code-manifest: __PATH__ is there already and Code manifest did not write it; it is left as it is. Move it away, or name another file.",
+  "report_tracked": "code-manifest: git keeps .code-manifest/run/report.json with the project, so it is not taken for a report saved here. To look at it anyway: code-manifest show .code-manifest/run --tracked. To make your own: git rm --cached .code-manifest/run/report.json, then ask for a new report.",
+  "input_plain": "code-manifest: a range may not start with - or hold a character a shell reads, such as $ ( ) ; & | < > or a quote. Give the two commit ids instead, as BASE..HEAD; git log shows them.",
+  "input_rev": "code-manifest: that revision names no commit here, starts with -, or holds a character a shell reads. Give the commit id instead; git log shows it.",
+  "input_file": "code-manifest: __FILE__ is outside the repository; name a file inside it, or a revision."
 }

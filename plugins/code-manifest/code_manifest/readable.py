@@ -10,6 +10,7 @@ from pathlib import Path
 from .blanking import blank
 
 LIMITS = json.loads((Path(__file__).parent / "data" / "whole.json").read_text(encoding="utf-8"))["limits"]
+TOO_LARGE = "too many lines, braces and definitions together"
 # A string or a comment on one line; one that does not end takes the rest of the line.
 _LITERAL = re.compile(
     r"""(?P<comment>//[^\n]*|/\*(?:(?!\*/)[^\n])*(?:\*/)?)|(?P<q>["'`])(?:\\.|(?!(?P=q))[^\\\n])*(?P<end>(?P=q))?"""
@@ -76,5 +77,5 @@ def braced_code(text: str, language: str, defines) -> tuple[str, str | None]:
     lines = code.split("\n")
     # Each line is held against every definition and pair of braces found so far.
     if len(lines) * (code.count("{") + sum(defines(n, language) for n in lines)) > LIMITS["braced_work"]:
-        return "", "too many lines, braces and definitions together"
+        return "", TOO_LARGE
     return code, None

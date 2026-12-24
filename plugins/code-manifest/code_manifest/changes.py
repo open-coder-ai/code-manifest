@@ -21,6 +21,7 @@ from .holders import Holders
 from .ids import Store, git, git_command, git_names, norm_file, read_source
 from .names import argument, printable, shown
 from .pairing import tokens
+from .readable import TOO_LARGE
 from .text import say
 
 _DATA = Path(__file__).parent / "data"
@@ -54,6 +55,15 @@ class Changes:
     renamed: dict[str, str] = field(default_factory=dict)
     # Files whose definitions are not read, each with the reason.
     unread: list[dict] = field(default_factory=list)
+
+    def not_explained(self) -> list[dict]:
+        """The page's rows: the files left out, and those whose functions are not listed."""
+        rows = list(self.skipped)
+        for item in self.unread:
+            large = item["reason"] == TOO_LARGE
+            reason = say("unlisted_large") if large else say("unlisted", reason=item["reason"])
+            rows.append({"file": item["file"], "reason": reason})
+        return rows
 
     def warnings(self) -> list[str]:
         found = [say("warn_skipped", **item) for item in self.skipped]

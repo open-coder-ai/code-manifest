@@ -32,7 +32,7 @@ def real(name: str) -> str:
     )
 
 
-def plain(name: str) -> bool:
+def unchanged(name: str) -> bool:
     """True when the name shown is the name git holds and short enough to be an argument."""
     return len(name) <= LONGEST_ARGUMENT // 4 and not _SHOWN_BYTE.search(name)
 

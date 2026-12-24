@@ -9,6 +9,7 @@ from test_floor import make_draft, run_dir, save
 
 from code_manifest import changes, cli, names
 from code_manifest.defs import code_only, definitions
+from code_manifest.ids import resolve
 
 FILE, RUNNABLE, LINK = "100644", "100755", "120000"
 BEFORE = b"def guard(user):\n    if user.active:\n        return 1\n    return 0\n"
@@ -249,3 +250,30 @@ def test_many_functions_taken_out_and_added_are_told_in_time(tmp_path, capsys):
     started = time.perf_counter()
     run("changed", tmp_path, base, head, capsys)
     assert time.perf_counter() - started < 60
+
+
+@pytest.mark.parametrize(("functions", "listed"), [(6000, True), (50, False)], ids=["too-large", "small"])
+def test_the_page_says_when_a_file_is_too_large_to_list_its_functions(tmp_path, capsys, functions, listed):
+    text = "".join(f"function f{n}(a) {{\n  return a + {n};\n}}\n" for n in range(functions)).encode()
+    after = text.replace(b"a + 1;", b"a - 1;")
+    base, head = pair(tmp_path, {b"a.js": (FILE, text)}, {b"a.js": (FILE, after)})
+    assert save(tmp_path, make_draft(), base, head) == 0
+    page = (run_dir(tmp_path) / "code-manifest-report.html").read_text(encoding="utf-8")
+    assert ("too large to list its functions" in page) is listed
+
+
+def test_a_file_name_that_starts_with_a_dash_is_asked_for_after_two_dashes(tmp_path, capsys):
+    _, head = pair(tmp_path, {b"-x.py": (FILE, BEFORE)}, {b"-x.py": (FILE, AFTER)})
+    with pytest.raises(SystemExit):
+        cli.main(["source", str(tmp_path), head, "-x.py"])
+    assert "code-manifest source REPO REV -- FILE" in capsys.readouterr().err
+    assert cli.main(["source", str(tmp_path), head, "--", "-x.py"]) == 0
+    with pytest.raises(SystemExit):
+        cli.main(["source", str(tmp_path)])
+    assert "REV -- FILE" not in capsys.readouterr().err
+
+
+def test_a_revision_is_still_checked_before_git_reads_it(tmp_path):
+    _, head = pair(tmp_path, {b"a.py": (FILE, BEFORE)}, {b"a.py": (FILE, AFTER)})
+    assert resolve(str(tmp_path), head) == head
+    assert resolve(str(tmp_path), head + "^{/c}") is None

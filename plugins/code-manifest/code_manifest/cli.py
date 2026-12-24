@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, check, folders, setup_host, whole
+from . import __version__, check, folders, outfile, setup_host, whole
 from .changes import InspectionError, inspect_range
 from .cite import (
     check_flow,
@@ -37,6 +37,7 @@ from .render import (
     plain_words_text,
     render_pages,
 )
+from .revs import inside, plain_range
 from .schema_check import schema_errors
 from .text import say
 from .truth import mark, strip_floor_fields
@@ -264,6 +265,8 @@ def input_problems(repo: str, range_: str) -> list[str]:
     """Reasons the launch inputs are refused: not a git repository, or a range that does not resolve."""
     if range_ != folders.RANGE and (not Path(repo).is_dir() or git(repo, "rev-parse", "--git-dir") is None):
         return [say("input_repo", repo=repo)]
+    if range_ != folders.RANGE and not plain_range(range_):
+        return [say("input_plain")]
     try:
         found = folders.locate(repo, range_)
     except folders.FolderError as exc:
@@ -289,24 +292,13 @@ def ensure_output_gitignore(manifest_dir: Path) -> None:
     path = Path(manifest_dir) / ".gitignore"
     if path.is_symlink() or path.exists():
         return
-    Path(manifest_dir).mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    if hasattr(os, "O_BINARY"):
-        flags |= os.O_BINARY
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    try:
-        fd = os.open(path, flags, 0o644)
-    except FileExistsError:
-        return
-    except OSError:
-        if path.is_symlink() or path.exists():
-            return
-        raise
-    try:
-        os.write(fd, OUTPUT_GITIGNORE.encode("utf-8"))
-    finally:
-        os.close(fd)
+    data = OUTPUT_GITIGNORE.encode("utf-8")
+    outfile.write(path, data, below=path.parents[1], ours=outfile.any_content)  # only when absent
+
+
+def repo_of(run: Path) -> Path | None:
+    """The repository whose run folder this is; None for any other folder."""
+    return run.parents[1] if run.parts[-2:] == (".code-manifest", "run") else None
 
 
 def out_problem(out: str, repo: str) -> str | None:
@@ -374,11 +366,12 @@ def counts(report: dict) -> list[dict]:
     return found + ([{"label": "Renamed", "value": len(renamed)}] if renamed else [])
 
 
-def write_report(path: Path, report: dict) -> None:
-    """Write a report as UTF-8 with LF line endings on every platform."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ensure_output_gitignore(path.parent.parent)
-    path.write_bytes((json.dumps(report, indent=1) + "\n").encode("utf-8"))
+def write_report(path: Path, report: dict, ours: outfile.Ours = outfile.report) -> None:
+    """Write a file of the run folder as JSON in UTF-8 with LF line endings on every platform."""
+    data = (json.dumps(report, indent=1) + "\n").encode("utf-8")
+    outfile.write(path, data, below=repo_of(path.parent), ours=ours)
+    if repo_of(path.parent):
+        ensure_output_gitignore(path.parent.parent)
 
 
 def flow_problems(report: dict, flow: object, repo: str, base: str, head: str) -> list[str]:
@@ -450,6 +443,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     if bad := out_problem(out, repo) or ("\n".join(input_problems(repo, range_)) or None):
         print(bad, file=sys.stderr)
         return 1
+    out = str(run_dir(repo))
     where, base_rev, head_rev = folders.locate(repo, range_)
     record = folders.info(where) if isinstance(where, Store) else None
     base, head = (resolve(where, r) for r in (base_rev, head_rev))
@@ -511,8 +505,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             run["usage"] = used
         report["run"] = run
         # Only Git can tell us what was excluded from this range.
-        if changes.skipped:
-            run["skipped"] = changes.skipped
+        if rows := changes.not_explained():
+            run["skipped"] = rows
         else:
             run.pop("skipped", None)
     for p in problems + flow_found + marked + hints:
@@ -541,12 +535,13 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         return 1
     write_report(Path(out) / "report.json", report)
     with contextlib.suppress(OSError, check.CheckError):  # without it only a later check is refused
-        check.write_range(Path(out).resolve(), range_, base, head)
+        check.write_range(Path(out), range_, base, head)
     if retry:
         state = {key: failed + 1, "refused": refused or bool(flow_found)}
-        tries_file.write_text(json.dumps(state) + "\n", encoding="utf-8")
+        data = (json.dumps(state) + "\n").encode("utf-8")
+        outfile.write(tries_file, data, below=repo, ours=outfile.record())
     else:
-        tries_file.unlink(missing_ok=True)
+        outfile.remove(tries_file, below=repo, ours=outfile.record())
     print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
     print(doors_line(report["doors"]))
     status = show(out)
@@ -576,17 +571,20 @@ def schema_text() -> str:
 
 def show(out: str) -> int:
     """Render the saved report.json to the INDEX_PAGE beside it, and a page per file when it is large."""
+    run = Path(os.path.abspath(out))
+    repo = repo_of(run)
     try:
-        pages = render_pages(json.loads((Path(out) / "report.json").read_text(encoding="utf-8")))
+        pages = render_pages(json.loads((run / "report.json").read_text(encoding="utf-8")))
+        for old in run.glob("code-manifest-report-*.html"):  # file pages left by an earlier, larger run
+            if old.name not in pages:
+                outfile.remove(old, below=repo, ours=outfile.page)
+        for name, page in pages.items():
+            outfile.write(run / name, page.encode("utf-8"), below=repo, ours=outfile.page)
+        if repo:
+            ensure_output_gitignore(run.parent)
     except (OSError, ReportError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    for old in Path(out).glob("code-manifest-report-*.html"):  # file pages left by an earlier, larger run
-        if old.name not in pages:
-            old.unlink()
-    ensure_output_gitignore(Path(out).resolve().parent)
-    for name, page in pages.items():
-        (Path(out) / name).write_bytes(page.encode("utf-8"))
     print(INDEX_PAGE + (f" and {len(pages) - 1} file pages" if len(pages) > 1 else ""), "written")
     return 0
 
@@ -603,7 +601,11 @@ def _used(out: Path) -> dict:
 
 def usage(out: str, measured: dict) -> int:
     """Record the explainer's own use in report.json and render the pages again."""
-    path = Path(out) / "report.json"
+    run_at = Path(os.path.abspath(out))
+    if repo_of(run_at) and check.tracked(run_at):
+        print(say("report_tracked"), file=sys.stderr)
+        return 1
+    path = run_at / "report.json"
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -621,7 +623,7 @@ def usage(out: str, measured: dict) -> int:
         print("\n".join(problems), file=sys.stderr)
         return 1
     write_report(path, report)
-    write_report(Path(out) / USAGE_FILE, given)
+    write_report(run_at / USAGE_FILE, given, outfile.record())
     return show(out)
 
 
@@ -698,14 +700,18 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("source", help="print a file at a revision, with line numbers")
     p.add_argument("repo")
     p.add_argument("rev")
-    p.add_argument("file")
+    p.add_argument("file", help="the file; write -- before a name that starts with -")
+    if any(word.startswith("-") for word in (sys.argv[1:] if argv is None else argv)):
+        p.error = lambda message, usual=p.error: usual(f"{message}. {say('source_dashes')}")
     sub.add_parser("schema", help="print the report schema and its docs")
     p = sub.add_parser("save", help="check a draft report.json and save it")
     p.add_argument("out")
     p.add_argument("--repo", required=True)
     p.add_argument("--range", required=True)
     p.add_argument("--from", dest="source", required=True, help="the draft, a draft-*.json in the run folder")
-    sub.add_parser("show").add_argument("out")
+    p = sub.add_parser("show", help="draw the pages of the saved report again")
+    p.add_argument("out")
+    p.add_argument("--tracked", action="store_true", help="draw a report that git keeps with the project")
     p = sub.add_parser("usage", help="record the explainer's token use, tool calls, time and cost")
     p.add_argument("out")
     p.add_argument("--total-tokens", type=int, dest="total_tokens")
@@ -718,7 +724,7 @@ def main(argv: list[str] | None = None) -> int:
     whole.add_parser(sub)
     try:
         return _dispatch(ap.parse_args(argv))
-    except (InspectionError, folders.FolderError, GitMissing, check.CheckError) as exc:
+    except (InspectionError, folders.FolderError, GitMissing, check.CheckError, outfile.OutputError) as exc:
         print(exc, file=sys.stderr)
         return 1
 
@@ -808,17 +814,17 @@ def _print_folders(repo: str) -> None:
 
 def _inspect(a: argparse.Namespace) -> int:
     """The changed and diff commands."""
-    where, base, head = folders.locate(a.repo, a.range) or (a.repo, "", "")
-    commits = [resolve(where, r) for r in (base, head)]
-    if None not in commits and (refused := left_out(where, *commits)):
-        raise InspectionError(refused)
+    if bad := input_problems(a.repo, a.range):
+        raise InspectionError("\n".join(bad))
+    where, *revs = folders.locate(a.repo, a.range)
+    base, head = (resolve(where, r) for r in revs)
     changes = inspect_range(where, base, head, show_diff=a.cmd == "diff")
     for warning in changes.warnings():
         print(warning, file=sys.stderr)
     if a.cmd == "diff":
         print(changes.patch, end="")
         return 0
-    shas = {k: (git(where, "rev-parse", v) or "").strip() for k, v in (("base", base), ("head", head))}
+    shas = {"base": base, "head": head}
     range_ = base + ".." + head
     functions = changed_functions(where, range_, changes)
     found = {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped}
@@ -840,8 +846,13 @@ def _dispatch(a: argparse.Namespace) -> int:
         return _inspect(a)
     elif a.cmd == "source":
         where, rev = folders.locate_rev(a.repo, a.rev)
-        text = read_source(where, rev, a.file)
-        if text is None and rev and (commit := resolve(where, rev)) and (refused := left_out(where, commit)):
+        commit = resolve(where, rev) if rev else None
+        if rev and not commit:
+            raise InspectionError(say("input_rev"))
+        if not rev and inside(where, a.file) is None:
+            raise InspectionError(say("input_file", file=a.file))
+        text = read_source(where, commit, a.file)
+        if text is None and commit and (refused := left_out(where, commit)):
             raise InspectionError(refused)
         text = text or ""
         print("".join(str(n) + "\t" + line + "\n" for n, line in enumerate(text.splitlines(), 1)), end="")
@@ -873,6 +884,10 @@ def _dispatch(a: argparse.Namespace) -> int:
         keys = ("total_tokens", "tool_uses", "duration_ms", "cost_usd")
         return usage(a.out, {k: getattr(a, k) for k in keys})
     else:
+        run = Path(os.path.abspath(a.out))
+        if not a.tracked and repo_of(run) and check.tracked(run):
+            print(say("report_tracked"), file=sys.stderr)
+            return 1
         return show(a.out)
     return 0
 
