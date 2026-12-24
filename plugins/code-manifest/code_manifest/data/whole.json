@@ -12,7 +12,8 @@
     "unclosed_strings": 16,
     "answer_bytes": 1048576,
     "writer_chars": 80,
-    "names_shown": 20
+    "names_shown": 20,
+    "special_listed": 50
   },
   "aside_folders": {
     "tests": "tests",

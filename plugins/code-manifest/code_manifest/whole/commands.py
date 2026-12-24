@@ -103,6 +103,38 @@ def _files(found: Scan) -> dict:
     }
 
 
+def _function_list(read: _Read) -> list[dict]:
+    """Every function with its part, state and special cases; `special` is null where not counted."""
+    files = {f.name: f for f in read.scan.explained}
+    most = RULES["limits"]["special_listed"]
+    out = []
+    for item in read.items:
+        fn = item.function
+        counted = files[fn.file].special
+        found = None if counted is None else counted.get((fn.line, fn.end))
+        out.append(
+            {
+                "file": fn.file,
+                "name": fn.name,
+                "line": fn.line,
+                "end": fn.end,
+                "part": item.part,
+                "state": item.state,
+                "special": None if found is None else [{"line": n, "kind": k} for n, k in found[:most]],
+                "special_more": 0 if found is None else max(len(found) - most, 0),
+            }
+        )
+    return out
+
+
+def _special_line(listed: list[dict]) -> str:
+    """The special cases of all functions in one line."""
+    counted = [f for f in listed if f["special"] is not None]
+    total = sum(len(f["special"]) + f["special_more"] for f in counted)
+    having = sum(bool(f["special"]) for f in counted)
+    return f"special cases: {total} in {having} functions; not counted for {len(listed) - len(counted)} functions"
+
+
 def _price(read: _Read, to_ask: int) -> dict | None:
     """What asking would cost by the measured table; None where nothing was measured."""
     measured = PRICE["writers"].get(read.writer)
@@ -138,6 +170,7 @@ def _described(read: _Read) -> dict:
         "writer": read.writer,
         "parts": described,
         **_counts(read),
+        "function_list": _function_list(read),
         "to_ask": to_ask,
         "batches": sum(bool(read.waiting(b)) for b in read.batches),
         "files": _files(read.scan),
@@ -196,6 +229,7 @@ def _plan(a: argparse.Namespace) -> int:
         for p in found["parts"]
     ]
     out.append(_function_line(found))
+    out.append(_special_line(found["function_list"]))
     out += _file_lines(found["files"])
     doors = Counter(d["id"] for d in found["doors"])
     listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
@@ -282,13 +316,14 @@ def _take(a: argparse.Namespace) -> int:
 def _state(a: argparse.Namespace) -> int:
     """Print what is explained, waiting and not explained."""
     read = _Read(a.repo, a.at, a.writer)
-    counts, files = _counts(read), _files(read.scan)
+    counts, files, listed = _counts(read), _files(read.scan), _function_list(read)
     if a.json:
-        print(json.dumps({"commit": read.scan.commit, "writer": read.writer, **counts, "files": files}))
+        said = {"commit": read.scan.commit, "writer": read.writer, **counts, "function_list": listed}
+        print(json.dumps({**said, "files": files}))
         return 0
     out = [f"code-manifest whole: state at commit {read.scan.commit[:12]}", _function_line(counts)]
     out += [f"  not explained, {printable(why)}: {n}" for why, n in counts["not_explained_why"].items()]
-    print("\n".join(out + _file_lines(files)))
+    print("\n".join([*out, _special_line(listed), *_file_lines(files)]))
     return 0
 
 

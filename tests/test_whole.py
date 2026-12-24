@@ -337,3 +337,59 @@ def test_comments_are_cut_only_when_the_switch_says_so(tmp_path, run, monkeypatc
     monkeypatch.setitem(PROMPT, "cut_comments", True)
     cut = told(run, "next", repo)["prompt"]
     assert comment not in cut and "return 1" in cut
+
+
+THREE = """def plain(a):
+    return a
+
+
+@cached
+def three(a):
+    if not a:
+        return 0
+    try:
+        a.go()
+    except ValueError:
+        raise
+    return a
+
+
+def outer(items):
+    def inner(x):
+        if x:
+            return 1
+        raise KeyError(x)
+
+    for item in items:
+        if item is None:
+            continue
+    assert items
+    return [inner(i) for i in items if i] if items else []
+
+
+def branches(a):
+    with a:
+        if a.x:
+            return 1
+        else:
+            return 2
+"""
+
+
+def test_the_other_outcomes_of_each_function_are_listed(tmp_path, run):
+    many = "def many(a):\n" + "    if a:\n        return 1\n" * 100 + "    return 0\n"
+    js = "function f(a) {\n  if (!a) return 0;\n  return a;\n}\n"
+    repo = commit(tmp_path / "repo", {"a.py": THREE, "b.py": many, "c.js": js})
+    listed = {f["name"]: f for f in told(run, "plan", repo)["function_list"]}
+    found = {name: [(s["line"], s["kind"]) for s in f["special"] or []] for name, f in listed.items()}
+    assert listed["plain"]["special"] == []
+    assert found["three"] == [(8, "early return"), (11, "except"), (12, "raise")]
+    assert found["outer.inner"] == [(19, "early return"), (20, "raise")]
+    assert found["outer"] == [(24, "skip"), (25, "assert"), (26, "either-or"), (26, "skip")]
+    assert found["branches"] == [(32, "early return")]
+    assert (len(found["many"]), listed["many"]["special_more"]) == (50, 50)
+    assert listed["f"]["special"] is None
+    assert told(run, "state", repo)["function_list"] == list(listed.values())
+    line = "special cases: 110 in 5 functions; not counted for 1 functions"
+    assert line in run("plan", repo)[1] and line in run("state", repo)[1]
+    assert "either-or" not in told(run, "next", repo)["prompt"]

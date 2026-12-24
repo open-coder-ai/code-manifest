@@ -16,6 +16,7 @@ from ..folders import shown
 from ..ids import git_command
 from .doors import doors
 from .settings import RULES, WholeError, message
+from .special import special_cases
 
 LIMITS = RULES["limits"]
 _SKIP = json.loads((Path(__file__).parent.parent / "data" / "skip_files.json").read_text(encoding="utf-8"))
@@ -49,6 +50,8 @@ class File:
     functions: list[Function] = field(default_factory=list)
     imports: list[str] = field(default_factory=list)
     doors: list[tuple[str, int]] = field(default_factory=list)
+    # By a function's (first, last) line; None where special cases are not counted.
+    special: dict | None = None
 
 
 @dataclass
@@ -301,4 +304,5 @@ def _sort(result: Scan, blobs: Blobs, mode: str, oid: str, size: int, raw: str) 
     found.doors = doors(text, language)
     if language == "python":
         found.imports = python_imports(text, name)
+        found.special = special_cases(text)
     (result.explained if functions else result.no_function).append(found)
