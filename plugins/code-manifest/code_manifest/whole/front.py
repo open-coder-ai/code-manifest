@@ -14,7 +14,7 @@ from fnmatch import fnmatchcase
 
 from ..text import substitute
 from .batch import Item, fault, sentence
-from .calls import calls
+from .calls import calls, startable
 from .parts import import_uses, label
 from .scan import Blobs, decoded
 from .settings import FRONT, printable
@@ -175,6 +175,12 @@ def _ways(value: object, read, names: dict, dropped: list) -> list[dict]:
         for s in (w.get("steps") if isinstance(w.get("steps"), list) else [])
         if isinstance(s, dict) and isinstance(s.get("from"), str)
     }
+    wanted |= {
+        s.get("to")
+        for w in ways
+        for s in (w.get("steps") if isinstance(w.get("steps"), list) else [])[:1]
+        if isinstance(s, dict) and s.get("from") == PERSON and isinstance(s.get("to"), str)
+    }
     bodies = _bodies(read, wanted & set(names))
     out = []
     for way in ways:
@@ -182,15 +188,18 @@ def _ways(value: object, read, names: dict, dropped: list) -> list[dict]:
         steps = way.get("steps") if isinstance(way.get("steps"), list) else []
         good = []
         lost = 0
-        for step in steps[: _LIMITS["steps"]]:
+        for number, step in enumerate(steps[: _LIMITS["steps"]]):
             if not isinstance(step, dict):
                 continue
             a, b, text = step.get("from"), step.get("to"), _text(step.get("text"), _LIMITS["title_chars"])
-            found = a == PERSON or (
-                isinstance(b, str)
-                and any(calls(*body, _called(b)) for body in bodies.get(a, []) if isinstance(a, str))
-            )
-            if text and isinstance(a, str) and b in names and found:
+            if not (isinstance(a, str) and isinstance(b, str)):
+                found = False
+            elif a == PERSON:
+                # A person starts a way, and only what a person can start.
+                found = number == 0 and any(startable(*body, _called(b)) for body in bodies.get(b, []))
+            else:
+                found = any(calls(*body, _called(b)) for body in bodies.get(a, []))
+            if text and found and b in names:
                 good.append({"from": a, "to": b, "text": text})
             else:
                 lost += 1

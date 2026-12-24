@@ -91,9 +91,57 @@ def _braced(lines: list[str], language: str, name: str) -> bool:
     return False
 
 
+def _body(code: str) -> str:
+    """A function's text without its own header, which holds its own name."""
+    depth = 0
+    for at, char in enumerate(code):
+        depth += (char == "(") - (char == ")")
+        if char == "{" and depth <= 0:
+            return code[at:]
+    # No braces: what follows the first "=>" or "=" outside the brackets, else the lines after the first.
+    depth = 0
+    for at, char in enumerate(code):
+        depth += (char == "(") - (char == ")")
+        if char == "=" and depth <= 0:
+            return code[at + 1 :].removeprefix(">")
+    return code.partition("\n")[2]
+
+
+# Words above or before a function that make it one a person can start: a command or a page's handler.
+_HANDLER = re.compile(r"command|group|route|callback|^(?:get|post|put|patch|delete)$|Mapping$", re.IGNORECASE)
+_ANNOTATION = re.compile(r"^\s*(?:@|#\[)[\w.]*?(\w+)\s*(?:\(|\]|$)", re.MULTILINE)
+
+
+def startable(text: str, language: str, first: int, last: int, name: str) -> bool:
+    """True when the code shows that a person can start this function: the program's own start, a command
+    or a page's handler."""
+    if name.lower() == "main":
+        return True
+    rows = text.split("\n")
+    top = first - 1
+    while top and rows[top - 1].lstrip().startswith(("@", "#[")):
+        top -= 1
+    head = "\n".join(rows[top : min(first + 3, last)])
+    if any(_HANDLER.search(word) for word in _ANNOTATION.findall(head)):
+        return True
+    if language != "python":
+        return False
+    try:
+        tree = parse(text)
+    except SyntaxError:
+        return False
+    return any(
+        isinstance(node, ast.If)
+        and "__main__" in ast.dump(node.test)
+        and any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == name for n in ast.walk(node))
+        for node in tree.body
+    )
+
+
 def calls(text: str, language: str, first: int, last: int, name: str) -> bool:
     """True when lines first to last of this file call `name`, or hand it on."""
     if language == "python":
         return _python(text, first, last, name)
     code = blank(text, language) if language in _BLANKED else text
-    return _braced(code.split("\n")[first - 1 : last], language, name)
+    body = _body("\n".join(code.split("\n")[first - 1 : last]))
+    return _braced(body.split("\n"), language, name)

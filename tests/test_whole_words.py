@@ -1,11 +1,14 @@
 """The page of a whole repository says of calls, the network, uses and packages no more than it read."""
 
+import json
+
 import pytest
 from bs4 import BeautifulSoup
 from test_whole import answer, commit, told
 from test_whole import run as run_fixture
 
-from code_manifest.whole.calls import calls
+from code_manifest.whole.acts import acts
+from code_manifest.whole.calls import calls, startable
 from code_manifest.whole.needs import gradle
 from code_manifest.whole.network import own_only, without_clients
 
@@ -133,3 +136,68 @@ def test_the_page_of_a_python_project_says_what_it_read(tmp_path, run):
     text = said(page_of(run, commit(tmp_path / "repo", files), tmp_path))
     assert "It uses the network" in text and "this computer's own" not in text
     assert "no other part seen" in text and "No file names a package." in text
+
+
+def test_a_functions_own_header_is_not_a_call():
+    assert not called("public static void main(String[] a) {\n  run();\n}", "java", "main")
+    assert called("public static void main(String[] a) {\n  B.main(a);\n}", "java", "main")
+    assert not called("fun testing() = other()", "kotlin")
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "name", "can"),
+    [
+        ("java", "public static void main(String[] a) {\n}", "main", True),
+        ("java", '@GetMapping("/x")\nString page() {\n}', "page", True),
+        ("python", "@cli.command()\ndef send():\n    pass\n", "send", True),
+        ("python", 'def serve():\n    pass\n\nif __name__ == "__main__":\n    serve()\n', "serve", True),
+        ("java", "void launch() {\n}", "launch", False),
+        ("python", "def post_request():\n    pass\n", "post_request", False),
+    ],
+)
+def test_what_a_person_can_start(language, text, name, can):
+    first = next(n for n, line in enumerate(text.split("\n"), 1) if name + "(" in line)
+    assert startable(text, language, first, len(text.split("\n")), name) is can
+
+
+def test_a_person_starts_a_way_and_only_what_can_be_started(tmp_path, run):
+    files = {"m.py": "def main():\n    send()\n\n\ndef send():\n    done()\n\n\ndef done():\n    pass\n"}
+    repo = commit(tmp_path / "repo", files)
+    found = told(run, "next", repo)
+    told(run, "take", repo, answer(found["prompt"], tmp_path / "answer.json", text="Does one small thing."))
+
+    def step(a, b):
+        return {"from": a, "to": b, "text": "goes on"}
+
+    way = [step("Person", "main"), step("main", "send"), step("Person", "send"), step("send", "done")]
+    other = [step("Person", "done"), step("main", "send"), step("send", "done")]
+    front = {
+        "purpose": [{"text": "It does a small thing.", "on": ["main"]}],
+        "ways": [{"title": "one", "steps": way}, {"title": "two", "steps": other}],
+    }
+    (tmp_path / "front.json").write_text(json.dumps(front), encoding="utf-8")
+    told(run, "take", "--front", repo, tmp_path / "front.json")
+    assert run("page", repo)[0] == 0
+    page = (repo / ".code-manifest" / "whole" / "code-manifest-whole.html").read_text(encoding="utf-8")
+    assert page.count("1 step left out") == 2 and page.count("goes on") >= 4
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "new File(dir, name).delete();",
+        "path.toFile().delete();",
+        "file.deleteOnExit();",
+        "File old = root; old.delete();",
+        "for (File f : root.listFiles()) { f.delete(); }",
+    ],
+)
+def test_a_java_file_that_is_removed_is_seen(line):
+    assert ("writes", 1) in acts(line, line, "java")
+
+
+@pytest.mark.parametrize(
+    "line", ["list.delete();", "repository.delete(order);", "Order file = get(); file.delete();"]
+)
+def test_a_delete_of_something_that_is_no_file_is_not(line):
+    assert acts(line, line, "java") == set()
