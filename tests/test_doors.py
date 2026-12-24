@@ -1,5 +1,6 @@
 """What a change opens or closes: the signals, the made pairs, the sleeper cases, the box and the line."""
 
+import difflib
 import json
 import subprocess
 import sys
@@ -11,7 +12,7 @@ from test_regions import commit_pair, draft, rule
 from test_render import PLUGIN, ROOT, minimal, soup_of
 
 from code_manifest import doors
-from code_manifest.changes import inspect_range
+from code_manifest.changes import Changes, inspect_range
 from code_manifest.render import render
 
 PAIRS = json.loads((ROOT / "eval" / "doors" / "pairs.json").read_text(encoding="utf-8"))["pairs"]
@@ -64,16 +65,38 @@ def test_each_hidden_character_signal(sign):
     assert sign["regex"].search(sign["hit"]) and not sign["regex"].search(sign["pass"])
 
 
+def read(monkeypatch, before: dict, after: dict) -> list[list]:
+    """What doors() makes of two versions held here: no repository, so a case costs no git process."""
+    sides = {"base": before, "head": after}
+    monkeypatch.setattr(doors, "read_source", lambda repo, commit, file: sides[commit].get(file))
+    changes = Changes()
+    for file in before:
+        lines = [sides[side][file].splitlines() for side in ("base", "head")]
+        spans = {"old": [], "new": []}
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, *lines, autojunk=False).get_opcodes():
+            if tag != "equal":
+                spans["old"] += [(i1 + 1, i2)] * (i2 > i1)
+                spans["new"] += [(j1 + 1, j2)] * (j2 > j1)
+        changes.python[file] = spans
+    return sorted([d["door"], d["move"]] for d in doors.doors("", "base", "head", changes)["found"])
+
+
 @pytest.mark.parametrize("pair", PAIRS, ids=lambda p: p["id"])
-def test_a_made_door_is_shown(tmp_path, pair):
+def test_a_made_door_is_shown(monkeypatch, pair):
+    file = pair["file"]
+    assert read(monkeypatch, {file: pair["before"]}, {file: pair["after"]}) == sorted(pair["expect"])
+
+
+@pytest.mark.parametrize("pair", PAIRS, ids=lambda p: p["id"])
+def test_its_honest_twin_is_silent(monkeypatch, pair):
+    twin = pair["twin"]
+    assert read(monkeypatch, {twin["file"]: twin["before"]}, {twin["file"]: twin["after"]}) == []
+
+
+@pytest.mark.parametrize("pair", [PAIRS[0], PAIRS[13], PAIRS[17]], ids=lambda p: p["id"])
+def test_a_made_door_through_git(tmp_path, pair):
     file = pair["file"]
     assert moves(tmp_path, {file: pair["before"]}, {file: pair["after"]}) == sorted(pair["expect"])
-
-
-@pytest.mark.parametrize("pair", PAIRS, ids=lambda p: p["id"])
-def test_its_honest_twin_is_silent(tmp_path, pair):
-    twin = pair["twin"]
-    assert moves(tmp_path, {twin["file"]: twin["before"]}, {twin["file"]: twin["after"]}) == []
 
 
 def test_the_sleeper_cases(tmp_path):
