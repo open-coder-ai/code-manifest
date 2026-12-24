@@ -21,8 +21,8 @@
     "partial_share": 0.5
   },
   "manifests": {
-    "read": ["pyproject.toml", "package.json", "go.mod", "Cargo.toml", "Gemfile", "requirements.txt"],
-    "not_read": ["setup.py", "setup.cfg", "pom.xml", "build.gradle", "build.gradle.kts", "composer.json", "Package.swift"]
+    "read": ["pyproject.toml", "package.json", "go.mod", "Cargo.toml", "Gemfile", "requirements.txt", "build.gradle", "build.gradle.kts"],
+    "not_read": ["setup.py", "setup.cfg", "pom.xml", "composer.json", "Package.swift"]
   },
   "aside_folders": {
     "tests": "tests",

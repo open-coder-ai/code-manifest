@@ -18,7 +18,8 @@ from ..pyparse import parse, too_chained
 from ..readable import LIMITS, braced_code
 from .acts import acts
 from .doors import doors, too_long
-from .needs import manifest, needs, read_by_us
+from .needs import gradle, manifest, needs, read_by_us
+from .network import own_only, without_clients
 from .settings import RULES, WholeError, message
 from .special import braced_cases, special_cases
 
@@ -84,6 +85,8 @@ class Scan:
     # By manifest, the packages the program needs; and the manifests of kinds that are not read.
     needs: dict[str, list[str]] = field(default_factory=dict)
     needs_not_read: list[str] = field(default_factory=list)
+    # Files that use the network and write no address but this computer's own.
+    own_address: set[str] = field(default_factory=set)
 
     def code(self) -> list[File]:
         """The files that are grouped into parts."""
@@ -287,6 +290,10 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     if not why and manifest(name):
         if read_by_us(name):
             result.needs[name] = needs(text, name)
+            if name.endswith((".gradle", ".gradle.kts")):
+                _, named, unread = gradle(text)
+                result.packages += [(name, package, line) for package, line in named]
+                result.needs_not_read += [name] if unread else []
         else:
             result.needs_not_read.append(name)
     if too_long(text, name):
@@ -295,6 +302,9 @@ def _doors(result: Scan, blobs: Blobs, oid: str, name: str) -> None:
     found, packages, rights = doors(text, name)
     result.rights += [(name, line, what) for line, what in rights]
     result.packages += [(name, package, line) for package, line in packages]
+    found = without_clients(found, text)
+    if any(door == "net-out" for door, _ in found) and own_only(text):
+        result.own_address.add(name)
     most = LIMITS["doors_per_file"]
     result.doors += [(name, door, line) for door, line in found[:most]]
     result.doors_more += max(len(found) - most, 0)
