@@ -538,6 +538,13 @@ def test_the_git_path_gives_the_same_bytes_as_before(tmp_path):
             )
             assert data.count(opened) == 1  # what the change opens or closes is newer too: here nothing
             data = data.replace(opened, b"")
+            # What no entry names is newer too: here the changed line of notes.txt, which the draft leaves out.
+            listed = json.loads(data)["unnamed"]
+            assert [(x["file"], x["change"], x["at"][0]["start_line"]) for x in listed] == [
+                ("notes.txt", "changed", 2)
+            ]
+            start = data.index(b'\n "unnamed": [')
+            data = data[:start] + data[data.index(b'\n "counts": [') :]
         assert data == (GOLDEN / name).read_bytes(), name
     assert sorted(p.name for p in GOLDEN.iterdir()) == sorted(FILES)
 

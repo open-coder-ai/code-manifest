@@ -112,7 +112,8 @@ def _text(value: object, most: int) -> str:
     if not isinstance(value, str):
         return ""
     value = value.strip()
-    if not value or len(value) > most or fault(value) in ("a hidden character or line break",):
+    refused = ("a hidden character or line break", "it judges the code; say what the code does")
+    if not value or len(value) > most or fault(value) in refused:
         return ""
     return value
 

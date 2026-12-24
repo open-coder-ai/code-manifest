@@ -14,6 +14,7 @@ from .. import __version__
 from .. import flow as flows
 from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
+from ..visible import written
 from . import front as fronts
 from .batch import by_session, sentence
 from .needs import needed as needed_by
@@ -23,7 +24,7 @@ from .settings import PAGE, PROMPT, RULES, printable
 
 def _e(value: object, most: int = 0) -> str:
     """Text safe for the page, cut to most characters when given."""
-    text = printable(str(value))
+    text = written(printable(str(value)), keep="")
     if most and len(text) > most:
         text = text[:most] + "…"
     return esc(text)
