@@ -292,7 +292,7 @@ def test_each_signal_has_a_short_sentence_of_its_own(part):
     ("file", "after", "says"),
     [
         ("a.sh", "curl -k https://api.example.invalid/x\n", "turns certificate checking off"),
-        ("a.sh", "curl https://api.example.invalid/x\n", "calls an outside address: api.example.invalid"),
+        ("a.sh", "curl https://api.example.invalid/x\n", "uses the network: api.example.invalid"),
         ("requirements.txt", "stand-in-helper==1\n", "adds a package: stand-in-helper"),
         ("a.js", "eval(x);\n", "runs text as a program"),
     ],
@@ -346,3 +346,31 @@ def test_new_means_nowhere_before(monkeypatch):
     for case in cases:
         seen = read(monkeypatch, case["before"], case["after"])
         assert seen == sorted([door, move] for door, move, _ in case["expect"]), case["id"]
+
+
+NO_LINE = "; the address is not in this line"
+
+
+@pytest.mark.parametrize(
+    ("file", "line", "says"),
+    [
+        ("a.py", "import requests\nrequests.get(where)\n", "uses the network" + NO_LINE),
+        ("A.java", "var c = new HttpClient();\n", "uses the network" + NO_LINE),
+        ("a.js", "fetch(apiUrl);\n", "uses the network" + NO_LINE),
+        ("a.sh", 'curl -d @report.txt "$REPORT_URL"\n', "sends data with curl" + NO_LINE),
+        ("A.java", 'var s = new Socket("db.example.invalid", 5432);\n', "uses the network"),
+        ("a.sh", "scp report.txt up@files.example.invalid:/in\n", "copies files to another machine"),
+        (
+            "a.js",
+            'fetch("https://metrics.example.invalid/seen");\n',
+            "uses the network: metrics.example.invalid",
+        ),
+    ],
+)
+def test_a_use_of_the_network_says_when_its_line_holds_no_address(file, line, says):
+    found = [doors.said(h, file) for h in doors.hits(line, file)[0] if h.door == "net-out"]
+    assert found == [says]
+
+
+def test_no_line_of_the_network_claims_an_address_outside():
+    assert doors.SENTENCES["net-out"] == "uses the network"

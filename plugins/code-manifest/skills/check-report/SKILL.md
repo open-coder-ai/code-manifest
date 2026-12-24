@@ -17,13 +17,16 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
+In every command, put `REPO`, and any path under it, in single quotes, so that nothing in a folder's name runs
+(a single quote inside the path is written `'\''`).
+
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range "RANGE"` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO --skill-version 0.5.2`. This also checks that the plugin and the
+2. Run `code-manifest check --repo REPO --skill-version 0.5.3`. This also checks that the plugin and the
    `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
    person, start no checker, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.2. Before you
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.3. Before you
      answer the person, read `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
@@ -48,8 +51,10 @@ The `references/` files named below lie in this skill's folder, beside this file
    Only when the named subagent is not installed, start the host's fresh general-purpose subagent with the same prompt
    (Cursor `generalPurpose`, OpenCode `general`, Antigravity `self`). If no fresh subagent can be started, or
    it replies anything but `Saved.` or the JSON verdict itself, say that the report was not checked, with its reply,
-   and stop. A checker that is read-only replies with the JSON: give it unchanged on standard input to
-   `code-manifest check --repo REPO --notes`, then go on with step 4.
+   and stop. A checker that is read-only replies with the JSON: write it unchanged, with your file-writing tool, to
+   `REPO/.code-manifest/run/check-reply.json`, run
+   `code-manifest check --repo REPO --notes --from REPO/.code-manifest/run/check-reply.json`, then go on with
+   step 4. Never put the reply into a shell command.
 
    If a hook or a permission rule refuses the call, or a step the helper takes: stop. Tell the person the
    hook's own words and that nothing was sent another way; they can ask whoever keeps the rule to allow this

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.3
+
+**The page of a whole repository**
+
+- It quotes the first full paragraph of the README at its top, as its authors' words, marked as not checked. No
+  helper is given them.
+- A `build.gradle` line whose version alone is computed is read for its group and name. While a manifest is not
+  read, or only in part, the page says "at least", and names the file with its folder.
+- For a language whose price is not measured, it tells the one case measured in Java, as one case.
+
+**What a change opens or closes**
+
+- The page says a change "uses the network", and says so when the line holds no address.
+
+**Checking a report**
+
+- Each check's command ends with a word of its own, so the checker's verdict reaches the program whole.
+- A read-only checker's reply is passed on through a file in the run folder.
+- The skills put the repository's path, and any path under it, in single quotes in every command.
+
 ## 0.5.2
 
 **The page holds what the program knows and saw**

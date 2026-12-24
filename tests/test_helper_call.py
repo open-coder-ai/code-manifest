@@ -12,6 +12,7 @@ import pytest
 from test_floor import make_draft, repo, run_dir, save  # noqa: F401  (repo is a fixture)
 
 from code_manifest import cli, setup_host
+from code_manifest.revs import quoted
 
 PLUGIN = Path(__file__).parent.parent / "plugins" / "code-manifest"
 # Words that a workplace's filter on prompts often looks for.
@@ -105,7 +106,8 @@ def test_every_helper_call_is_two_lines_and_the_file_holds_the_instructions(repo
         assert helper == role
         assert file == under(f"order-{role}.md")
         assert "`Saved.`" in held(file) or "what the command printed" in held(file)
-        assert held(file) == printed(capsys, *command, "--print")
+        word = r"EOF_[0-9a-f]{16}"  # made anew for each check
+        assert re.sub(word, "", held(file)) == re.sub(word, "", printed(capsys, *command, "--print"))
 
 
 def test_the_fixed_part_of_every_helper_call_holds_no_watched_word(repo, capsys):  # noqa: F811
@@ -259,7 +261,10 @@ def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, caps
     ends = []
     for given in (reply, reply + b"\n"):  # the checker's own input, and its reply as the lead passes it on
         _, file = called(capsys, "check", "--repo", path)
-        assert "may only read, reply with the JSON itself and nothing else" in held(file)
+        assert (
+            "you may only read or your shell has no such form, reply with the JSON itself and nothing else"
+            in held(file)
+        )
         monkeypatch.setattr("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(given)))
         printed(capsys, "check", "--repo", path, "--notes")
         ends.append(printed(capsys, "check", "--repo", path, "--result"))
@@ -269,5 +274,113 @@ def test_a_verdict_handed_on_by_the_lead_ends_as_one_the_checker_left(repo, caps
 @pytest.mark.parametrize("skill", SKILLS[1::2], ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_the_lead_hands_on_a_read_only_checkers_verdict(skill):
     said = " ".join(skill.read_text(encoding="utf-8").split())
-    step = said.split("Start exactly one fresh checker")[1].split(" 4. ")[0]
-    assert "give it unchanged on standard input to `code-manifest check --repo REPO --notes`" in step
+    step = said.split("Start exactly one fresh checker")[1].split(" 4. Run ")[0]
+    assert (
+        "write it unchanged, with your file-writing tool, to `REPO/.code-manifest/run/check-reply.json`"
+        in step
+    )
+    assert "`code-manifest check --repo REPO --notes --from REPO/.code-manifest/run/check-reply.json`" in step
+    assert "Never put the reply into a shell command." in step
+
+
+def test_each_check_has_an_end_word_of_its_own_and_no_instruction_a_fixed_one(repo, capsys):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    words = []
+    for _ in range(2):
+        said = printed(capsys, "check", "--repo", path, "--print")
+        found = re.findall(r"<<'(\S+)'\n<your JSON>\n(\S+)\n", said)
+        assert len(found) == 1 and found[0][0] == found[0][1]
+        assert re.fullmatch(r"EOF_[0-9a-f]{16}", found[0][0])
+        assert "A line break inside a value is written \\n" in said
+        words.append(found[0][0])
+    assert words[0] != words[1]
+    texts = [p for p in PLUGIN.rglob("*") if p.suffix in (".md", ".txt")]
+    assert not [
+        p.name for p in texts if re.search(r"<<-?\s*['\"]?(?:EOF|END)\b", p.read_text(encoding="utf-8"))
+    ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is written for a POSIX shell")
+def test_a_planted_end_word_does_not_end_the_text(repo, capsys, tmp_path):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    said = printed(capsys, "check", "--repo", path, "--print")
+    command = said.split("```\n")[1]
+    mark = tmp_path / "ran"
+    # A weak model pastes a real line break, then lines a file planted: a usual end word and a command.
+    text = f'{{"verdict": "revise", "notes": [{{"problem": "a\nEOF\nEND\ntouch {mark}\n"}}]}}'
+    filled = command.replace("<your JSON>", text)
+    shell = "cat >/dev/null " + filled[filled.index("<<") :]  # the same text, given to nothing that keeps it
+    subprocess.run(["sh", "-c", shell], check=True)
+    assert not mark.exists()
+
+
+@pytest.mark.parametrize("name", ["check-reply.json", "../outside.json", "reply.txt"])
+def test_a_reply_is_read_only_from_the_run_folder(repo, capsys, name):  # noqa: F811
+    path, base, head = repo
+    assert save(path, make_draft(), base, head) == 0
+    assert cli.main(["check", "--repo", str(path)]) == 0
+    file = run_dir(path) / name
+    file.write_text('{"verdict": "pass"}\n', encoding="utf-8")
+    taken = cli.main(["check", "--repo", str(path), "--notes", "--from", str(file)]) == 0
+    assert taken is (name == "check-reply.json")
+    assert (cli.main(["check", "--repo", str(path), "--result"]) == 0) is taken
+
+
+ODD_FOLDERS = ["a$(touch ran)b", "a`touch ran`b", "it's $(touch ran)", "with space", "it's here", "plain"]
+
+
+def commands(said):
+    """Every command the program wrote into these instructions, with its arguments read as a shell reads them."""
+    lines = re.findall(r"code-manifest (?:diff|check --repo) [^\n]*?(?=`; run| <<')", said)
+    assert len(lines) == 2
+    for line in lines:
+        yield line.replace("code-manifest", "printf '%s\\0'", 1)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="read by a POSIX shell; Git Bash reads these quotes the same way")
+@pytest.mark.parametrize("folder", ODD_FOLDERS)
+def test_a_folder_name_is_only_a_name_in_every_command(tmp_path, capsys, folder):
+    path = tmp_path / folder
+    path.mkdir()
+
+    def run(*args):
+        command = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+    run("init", "-q")
+    shas = []
+    for line in ("a = 1\n", "a = 2\n"):
+        (path / "m.py").write_text(line)
+        run("add", "-A")
+        run("commit", "-qm", "c")
+        shas.append(run("rev-parse", "HEAD"))
+    assert save(path, make_draft(), *shas) == 0
+    said = printed(capsys, "check", "--repo", path, "--print")
+    where = str(path.resolve())
+    for command in commands(said):
+        read = subprocess.run(["sh", "-c", command], check=True, capture_output=True, cwd=tmp_path)
+        assert where.encode() in read.stdout.split(b"\0")
+    explainer = printed(capsys, "launch", "--repo", path, "--range", "..".join(shas), "--again", "--print")
+    if folder in ("plain", "with space", "it's here"):  # held by double quotes: the order is as before
+        assert "In every command write the repository" not in explainer
+        assert f'--repo "{where}"' in said
+    else:
+        written = re.search(r"starting: (.+)", explainer)[1]
+        read = subprocess.run(
+            ["sh", "-c", f"printf %s {written}/x"], check=True, capture_output=True, cwd=tmp_path
+        )
+        assert read.stdout.decode() == str(path) + "/x"
+    assert not list(tmp_path.rglob("ran"))
+
+
+@pytest.mark.parametrize("skill", SKILLS, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_the_skills_say_to_quote_the_path(skill):
+    assert "In every command, put `REPO`, and any path under it, in single quotes" in skill.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_a_windows_path_stays_as_it_was():
+    assert quoted(r"C:\Users\a b\repo") == '"C:\\Users\\a b\\repo"'

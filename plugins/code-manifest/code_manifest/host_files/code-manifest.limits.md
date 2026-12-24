@@ -22,3 +22,4 @@ to have it look at what helpers read and write; if it then refuses, this plugin 
 outside the repository, the call holds the repository's full path, so its folder's name. The writers of a whole
 repository are started by the command itself, without tools: it sends the code of the functions to your client's
 model.
+The page of a whole repository quotes the first full paragraph of its README, which nothing checks.

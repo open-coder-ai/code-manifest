@@ -37,7 +37,7 @@ from .render import (
     plain_words_text,
     render_pages,
 )
-from .revs import inside, plain_range
+from .revs import inside, plain_range, quoted
 from .schema_check import schema_errors
 from .text import say
 from .truth import mark, strip_floor_fields
@@ -89,6 +89,9 @@ _FILLER = {
 def launch_prompt(repo: str, range_: str) -> str:
     """The whole explainer prompt, with only the repository and range as inputs."""
     prompt = fill("explainer_launch.txt", repo=repo, range=range_)
+    if (written := quoted(repo)) != f'"{repo}"':  # a name a shell would read as more than a name
+        head, gap, rest = prompt.partition("\n\n")
+        prompt = head + "\n" + say("quoted_repo", path=written) + gap + rest
     return prompt.replace("__PLAIN_WORDS__", plain_words_text())
 
 
@@ -712,6 +715,11 @@ def main(argv: list[str] | None = None) -> int:
         help="keep the checker's verdict, read from standard input",
     )
     step.add_argument("--result", action="store_true", help="say how many notes the checker left")
+    p.add_argument(
+        "--from",
+        dest="reply",
+        help="with --notes: read the verdict from this file of the run folder, not standard input",
+    )
     for name in ("launch", "check"):  # the commands a skill starts with
         sub.choices[name].add_argument("--skill-version", type=_numbers, help="the version of the skill")
         sub.choices[name].add_argument(
@@ -804,7 +812,9 @@ def _check(a: argparse.Namespace) -> int:
     """The steps of a check a person asked for; only --done and --undo take a report gone stale."""
     run = run_dir(a.repo)
     if a.take_notes:
-        check.take_notes(run, sys.stdin.buffer.read(check.NOTES_BYTES + 1))
+        check.take_notes(
+            run, check.reply(run, a.reply) if a.reply else sys.stdin.buffer.read(check.NOTES_BYTES + 1)
+        )
         print(say("notes_saved"))
         return 0
     if a.result:
