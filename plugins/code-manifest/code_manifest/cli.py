@@ -103,7 +103,11 @@ def _hand_over(repo: str, role: str, text: str, show: bool) -> None:
     root = Path(repo).resolve()
     path = root / ".code-manifest" / "run" / f"order-{role}.md"
     outfile.write(path, text.encode("utf-8"), below=root, ours=outfile.order)
-    print(say("helper_call", role=role, path=path))
+    # From inside the repository the path is given from the current folder, so no folder's name is in the call.
+    here = Path.cwd().resolve()
+    print(
+        say("helper_call", role=role, path=os.path.relpath(path, here) if here.is_relative_to(root) else path)
+    )
 
 
 def folders_prompt(record: dict) -> str:
@@ -701,6 +705,10 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--fix", action="store_true", help="print the explainer prompt that takes the notes")
     step.add_argument("--done", action="store_true", help="say whether the report changed")
     step.add_argument("--undo", action="store_true", help="put back the report from before the check")
+    step.add_argument(
+        "--take-notes", action="store_true", help="keep the checker's verdict, read from standard input"
+    )
+    step.add_argument("--result", action="store_true", help="say how many notes the checker left")
     for name in ("launch", "check"):  # the commands a skill starts with
         sub.choices[name].add_argument("--skill-version", type=_numbers, help="the version of the skill")
         sub.choices[name].add_argument(
@@ -792,6 +800,13 @@ def _launch(a: argparse.Namespace) -> int:
 def _check(a: argparse.Namespace) -> int:
     """The steps of a check a person asked for; only --done and --undo take a report gone stale."""
     run = run_dir(a.repo)
+    if a.take_notes:
+        check.take_notes(run, sys.stdin.buffer.read(check.NOTES_BYTES + 1))
+        print(say("notes_saved"))
+        return 0
+    if a.result:
+        print(say("notes_count", count=len(check.notes(run))))
+        return 0
     if a.done:
         print(say("check_changed" if check.changed(run) else "check_unchanged"))
         return 0
@@ -805,7 +820,7 @@ def _check(a: argparse.Namespace) -> int:
         print("\n".join(bad), file=sys.stderr)
         return 1
     if a.fix:
-        _hand_over(a.repo, "explainer", launch_prompt(a.repo, range_) + check.fix_lines(a.repo), a.print)
+        _hand_over(a.repo, "explainer", launch_prompt(a.repo, range_) + check.fix_lines(a.repo, run), a.print)
     else:
         _hand_over(a.repo, "checker", check.prompt(a.repo, run, base, head), a.print)
     return 0

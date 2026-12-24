@@ -63,6 +63,7 @@ The `references/` files named below lie in this skill's folder, beside this file
 
    `launch` prints two lines that send the explainer to its instructions in the run folder. Only for a helper
    that cannot read a file, use `launch --print`, which prints the instructions themselves.
+   Add nothing to those two lines, and name nothing of the change in the call's name or description.
    Only when the named subagent is not installed, start the host's fresh general-purpose subagent with the same
    `launch` output as its only prompt. A subagent in the background has only started when the call
    returns: wait for its report.

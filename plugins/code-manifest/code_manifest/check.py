@@ -12,6 +12,9 @@ from .text import say, substitute
 # The range a report was saved for, as given; the report itself keeps only the commit ids.
 RANGE_FILE = "range.json"
 BEFORE_FILE = "report.before-check.json"
+NOTES_FILE = "check-notes.json"
+NOTES_BYTES = 65536
+_NOTES = outfile.record("verdict")
 _PACKAGE = Path(__file__).parent
 
 
@@ -77,15 +80,58 @@ def saved(repo: str, run: Path, asked: str | None = None) -> tuple[str, str, str
 
 def prompt(repo: str, run: Path, base: str, head: str) -> str:
     """Keep the report as it is now, and give the checker's whole prompt."""
+    try:  # a verdict of an earlier check is not this one's
+        outfile.remove(run / NOTES_FILE, below=run.parents[1], ours=_NOTES)
+    except outfile.OutputError as exc:
+        raise CheckError(str(exc)) from exc
     _write(run / BEFORE_FILE, (run / "report.json").read_bytes(), outfile.report)
     text = (_PACKAGE / "prompt_templates" / "checker.md").read_text(encoding="utf-8")
     return substitute(text, repo=Path(repo).resolve(), base=base, head=head)
 
 
-def fix_lines(repo: str) -> str:
-    """What follows the explainer prompt when it is asked to fix; the checker's notes come after it."""
+def _verdict(data: bytes) -> list | None:
+    """The notes of a verdict in the form asked for (none for a pass); None for anything else."""
+    if len(data) > NOTES_BYTES:
+        return None
+    try:
+        found = json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(found, dict) or found.get("verdict") not in ("pass", "revise"):
+        return None
+    if found["verdict"] == "pass":
+        return []
+    listed = found.get("notes")
+    ok = isinstance(listed, list) and listed and all(isinstance(note, dict) for note in listed)
+    return listed if ok else None
+
+
+def take_notes(run: Path, data: bytes) -> None:
+    """Keep the checker's verdict in the run folder, when there is a check it can belong to."""
+    if not (run / BEFORE_FILE).is_file():
+        raise CheckError(say("check_no_before"))
+    if _verdict(data) is None:
+        raise CheckError(say("notes_form"))
+    _write(run / NOTES_FILE, data, _NOTES)
+
+
+def notes(run: Path) -> list:
+    """The notes the checker left; refused when it left none that can be read."""
+    path = run / NOTES_FILE
+    found = None if path.is_symlink() or not path.is_file() else _verdict(path.read_bytes())
+    if found is None:
+        raise CheckError(say("notes_none"))
+    return found
+
+
+def fix_lines(repo: str, run: Path) -> str:
+    """What follows the explainer prompt when it is asked to fix: what to do, then the checker's notes."""
     text = (_PACKAGE / "templates" / "check_fix.txt").read_text(encoding="utf-8")
-    return "\n" + substitute(text, repo=repo)
+    path = run / NOTES_FILE
+    left = notes(run) if path.is_file() else []
+    return (
+        "\n" + substitute(text, repo=repo) + "".join(json.dumps(n, ensure_ascii=False) + "\n" for n in left)
+    )
 
 
 def _before(run: Path) -> bytes:

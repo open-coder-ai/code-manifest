@@ -46,7 +46,10 @@ report = record("schema_version", "kind")
 
 def order(data: bytes) -> bool:
     """The instructions this program wrote for a helper."""
-    return data.startswith((b"Explain this change. Repository: ", b"You check one saved report "))
+    # The checker's first line is about its reply; who it is comes right after.
+    return (
+        data.startswith(b"Explain this change. Repository: ") or b"You check one saved report " in data[:200]
+    )
 
 
 def any_content(_: bytes) -> bool:

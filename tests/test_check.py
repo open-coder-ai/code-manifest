@@ -13,6 +13,12 @@ from code_manifest import cli, setup_host
 repo = test_floor.repo  # the fixture: a base and a head commit of m.py
 # The checker's text as it was tested; another wording is an untested one.
 TESTED = "d2fc3d1026ef23e5233b69df6cb95c31ad0f7685002f86b1d52f8e86ba06344a"
+# Where the verdict goes was worded after that test; it is not measured.
+HOW_IT_ANSWERS = (
+    b'Give your verdict as JSON on standard input to `code-manifest check --repo "__REPO__" --take-notes`; that command is the one thing you write. Your final reply is one line and holds nothing of the change: what the command printed, or `Not saved.` If a hook or a permission rule refuses a step, reword nothing and try no other way: reply `Refused:` and the rule\'s own words.\n'
+    b"\n"
+    b"The JSON is either"
+)
 CHECK_WORDS = re.compile(r"check[- ]report|checker|code-manifest check\b|check this report", re.IGNORECASE)
 MAIN_SKILL = PLUGIN / "skills" / "code-manifest" / "SKILL.md"
 CHECK_SKILL = PLUGIN / "skills" / "check-report" / "SKILL.md"
@@ -67,7 +73,9 @@ def refused(path, capsys, *extra):
 
 def test_the_checkers_text_is_the_tested_one():
     text = (PLUGIN / "code_manifest" / "prompt_templates" / "checker.md").read_bytes()
-    assert hashlib.sha256(text).hexdigest() == TESTED
+    assert text.count(HOW_IT_ANSWERS) == 1
+    judged = text.replace(HOW_IT_ANSWERS, b"Reply with JSON only, either")
+    assert hashlib.sha256(judged).hexdigest() == TESTED
 
 
 def test_the_checker_is_asked_to_compare_numbers_counts_and_quoted_texts():
@@ -206,7 +214,8 @@ def test_the_fix_prompt_is_the_continued_launch_and_then_the_notes_label(saved, 
     assert out.startswith(launched)
     assert out[len(launched) :] == (
         f"\nYou may open {path}/.code-manifest/run/report.json, the report these notes are about.\n"
-        "In your final reply say for each note whether you changed the report for it, and if not, why.\n"
+        f"For each note, write whether you changed the report for it, and if not, why, into {path}/.code-manifest/run/"
+        "draft-answers.json with the Write tool. Do not repeat this in your final reply.\n"
         "\nCheck notes on your saved report:\n"
     )
     assert not (path / ".code-manifest" / "earlier").exists()

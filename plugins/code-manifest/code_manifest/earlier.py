@@ -15,7 +15,7 @@ from .text import say
 OWN_FILES = (  # report.html and report-*.html are not here: another tool may have written them
     *("draft-*.json", "report.json", "code-manifest-report.html", "code-manifest-report-*.html"),
     *("flow-tries.json", "usage.json"),
-    *("range.json", "report.before-check.json", "order-*.md"),
+    *("range.json", "report.before-check.json", "check-notes.json", "order-*.md"),
 )
 LONG_TEXT = 5  # words
 MIN_SAME = 3  # one or two short facts can be worded alike by chance
