@@ -6,8 +6,12 @@ import json
 import re
 from pathlib import Path
 
+from .names import printable
+
 _MESSAGES = json.loads((Path(__file__).parent / "data" / "messages.json").read_text(encoding="utf-8"))
 _TOKEN = re.compile(r"__([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)__")
+# Values that come from a file name or from code: each stays on its line and steers no terminal.
+_NAMES = frozenset(["file", "files", "function", "name"])
 
 
 def substitute(template: str, **values: object) -> str:
@@ -21,4 +25,5 @@ def substitute(template: str, **values: object) -> str:
 
 def say(key: str, **values: object) -> str:
     """The message named key, filled with values."""
-    return substitute(_MESSAGES[key], **values)
+    named = {k: printable(str(v)) if k in _NAMES else v for k, v in values.items()}
+    return substitute(_MESSAGES[key], **named)

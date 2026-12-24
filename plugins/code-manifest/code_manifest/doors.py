@@ -10,7 +10,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .changes import Changes
-from .ids import git, read_source
+from .ids import git_names, read_source
+from .names import shown
 from .pyparse import parse
 
 _DATA = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))
@@ -769,8 +770,10 @@ def elsewhere(repo: str, commit: str, needles: list[str]) -> list[str]:
     size = _LIMITS["needles"]
     for start in range(0, len(needles), size):
         asked = [part for n in needles[start : start + size] for part in ("-e", n)]
-        listed = git(repo, "grep", "-a", "-i", "-l", "-z", "-F", "--no-textconv", *asked, commit, "--")
-        out.update(dict.fromkeys(name.partition(":")[2] for name in (listed or "").split("\0") if name))
+        listed = git_names(repo, "grep", "-a", "-i", "-l", "-z", "-F", "--no-textconv", *asked, commit, "--")
+        out.update(
+            dict.fromkeys(shown(name.partition(":")[2]) for name in (listed or "").split("\0") if name)
+        )
     return list(out)
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .changes import Changes, inspect_range, overlaps
-from .ids import git, norm_file
+from .ids import norm_file, read_source
 from .impact_names import parse_functions
 from .pyparse import parse
 from .text import say
@@ -29,7 +29,7 @@ def changed_functions(repo: str, range_: str, changes: Changes | None = None) ->
     found: dict[tuple[str, str], dict] = {}
     for file, sides in (changes or inspect_range(repo, base, head)).python.items():
         for rev, ranges, side in ((base, sides["old"], "base"), (head, sides["new"], "head")):
-            for fn in parse_functions(git(repo, "show", rev + ":" + file) or "", file):
+            for fn in parse_functions(read_source(repo, rev, file) or "", file):
                 if any(lo <= fn["end"] and hi >= fn["line"] for lo, hi in ranges):
                     found.setdefault((file, fn["name"]), {"name": fn["name"], "file": file})[side] = fn[
                         "line"
@@ -115,7 +115,7 @@ def unparsed_warnings(repo: str, range_: str, changes: Changes | None = None) ->
     out = []
     for file in sorted((changes or inspect_range(repo, base, head)).python):
         for rev, side in ((base, "base"), (head, "head")):
-            text = git(repo, "show", rev + ":" + file)
+            text = read_source(repo, rev, file)
             if text is None:
                 continue  # the file is absent at this commit
             try:

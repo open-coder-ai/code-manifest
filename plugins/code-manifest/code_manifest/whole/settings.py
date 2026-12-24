@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-import unicodedata
 from pathlib import Path
 
+from ..names import hidden, printable  # noqa: F401  (read from here by the page)
 from ..text import substitute
 
 _FOLDER = Path(__file__).parent.parent / "data"
@@ -32,15 +32,3 @@ class WholeError(RuntimeError):
 def message(key: str, **values: object) -> str:
     """The message named key, filled with values."""
     return substitute(RULES["messages"][key], **values)
-
-
-def hidden(char: str) -> bool:
-    """True for a character a person cannot see, or that moves or breaks the line it stands in."""
-    return char != " " and unicodedata.category(char)[0] in "CZ"
-
-
-def printable(text: str, keep: str = "") -> str:
-    """Text with every hidden character written out, so that it stays on its line and steers no terminal."""
-    if text.isascii() and text.isprintable():
-        return text
-    return "".join(c if c in keep or not hidden(c) else f"\\u{ord(c):04x}" for c in text)

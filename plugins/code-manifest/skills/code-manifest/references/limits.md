@@ -8,3 +8,7 @@ lines of one, which is weaker than function containment. The floor skips binary 
 files are subject to the 1 MiB limit at either commit and patterns for lock, minified, vendored and generated
 files. Skipped files appear in warnings and under **Not explained** in `code-manifest-report.html`.
 A Python insertion can be labelled as added. The floor warns if a Python file does not parse.
+A change of file mode that leaves the lines alone (a file becomes runnable, a link becomes a file) is listed
+under **Not explained**; a Windows checkout with `core.fileMode=false` records no mode change, so it shows
+nothing new. Other languages with braces are read under the same limits as a whole repository; past them, a
+file's changed lines are named by their numbers, with a warning that says why.
