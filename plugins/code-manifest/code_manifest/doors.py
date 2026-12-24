@@ -470,6 +470,10 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         # One line for a whole instruction file and direction; else one per id and line.
         key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
         kept.setdefault(key, (door, move, file, line, commit))
+    # An instruction file that says something new is shown as that; "gone" is for one that only says less.
+    for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
+        if (door, "new", file) in kept:
+            del kept[door, move, file]
     lines = [
         {
             "door": door,
