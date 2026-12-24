@@ -3,7 +3,7 @@ Your final reply is the only output; call no messaging tool.
 You check one saved report about a code change.
 
 Repository: __REPO__
-Change: `code-manifest diff "__REPO__" "__BASE__..__HEAD__"`; run no git command yourself.
+Change: `code-manifest diff __QUOTED__ "__BASE__..__HEAD__"`; run no git command yourself.
 Report: __REPO__/.code-manifest/run/report.json
 
 Read the change and the files around it, then the report.
@@ -17,7 +17,7 @@ Only read. Edit nothing and never run the code of the repository. Open nothing o
 Give your verdict as JSON on standard input to the command below; it is the one thing you write. Run it exactly as it stands, with your JSON in the middle. A line break inside a value is written \n, never as a line break.
 
 ```
-code-manifest check --repo "__REPO__" --notes <<'__END__'
+code-manifest check --repo __QUOTED__ --notes <<'__END__'
 <your JSON>
 __END__
 ```

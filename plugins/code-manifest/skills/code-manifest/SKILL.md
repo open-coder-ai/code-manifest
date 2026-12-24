@@ -26,6 +26,9 @@ had read are gone too.
 
 The `references/` files named below lie in this skill's folder, beside this file.
 
+In every command, put `REPO`, and any path under it, in single quotes, so that nothing in a folder's name runs
+(a single quote inside the path is written `'\''`).
+
 1. No range given: ask once, "The change on this branch, or the whole repository?" If there is no change on
    this branch, say so and offer the whole repository. For the whole repository, before you run anything, read
    `references/whole.md` and follow it in place of the steps here. For a change, settle two inputs and
