@@ -12,11 +12,12 @@ from pathlib import Path
 from ..doors import HELD
 from ..gitexe import GitMissing
 from ..ids import resolve
+from . import front, page
 from .batch import batches, items, prompt, take
 from .keep import Store, check_writer
 from .parts import label, parts
 from .scan import Scan, run_git, scan
-from .settings import PRICE, RULES, WholeError, message, printable
+from .settings import PAGE, PRICE, RULES, WholeError, message, printable
 
 _STATES = ("explained", "waiting", "not explained")
 
@@ -30,17 +31,24 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         "next": "print the next batch's prompt",
         "take": "check an answer and keep its good sentences",
         "state": "what is explained, waiting and not explained",
+        "front": "print the front page's prompt",
+        "page": "draw the page of the whole repository",
     }
     for name, said in helps.items():
         p = commands.add_parser(name, help=said)
         p.add_argument("repo")
         if name == "take":
             p.add_argument("answer", help="a file holding the answer, or - to read it from standard input")
+            p.add_argument("--front", action="store_true", help="the answer is the front page's")
+            p.add_argument("--at", default="HEAD", help="with --front: the commit (default HEAD)")
+            p.add_argument("--writer", default=RULES["writer"], help="with --front: who wrote the sentences")
         else:
             p.add_argument("--at", default="HEAD", help="the commit to read (default HEAD)")
             p.add_argument("--writer", default=RULES["writer"], help="who writes the sentences")
         if name in ("next", "take"):
             p.add_argument("--batch", type=int, help="the batch, for helpers that work side by side")
+        if name == "page":
+            p.add_argument("--out", help="write the page here instead of .code-manifest/whole")
         p.add_argument("--json", action="store_true")
 
 
@@ -323,7 +331,16 @@ def _answer(path: str) -> str:
 
 
 def _take(a: argparse.Namespace) -> int:
-    """Check an answer to an asked batch."""
+    """Check an answer to an asked batch, or with --front the front page's."""
+    if a.front:
+        result = front.take(_Read(a.repo, a.at, a.writer), _answer(a.answer))
+        if a.json:
+            print(json.dumps(result))
+        else:
+            print("front page: kept" if result["kept"] else "front page: not kept")
+            for why in result["left_out"]:
+                print(f"  left out: {why}")
+        return 0 if result["kept"] else 1
     store = Store(_top(a.repo))
     waiting = store.asked()
     number = a.batch
@@ -362,4 +379,28 @@ def _state(a: argparse.Namespace) -> int:
     return 0
 
 
-_COMMANDS = {"plan": _plan, "next": _next, "take": _take, "state": _state}
+def _front(a: argparse.Namespace) -> int:
+    """Print the front page's prompt."""
+    read = _Read(a.repo, a.at, a.writer)
+    text = front.prompt(read)
+    if a.json:
+        print(json.dumps({"prompt": text, "written": front.load(read) is not None}))
+    else:
+        print(text, end="")
+    return 0
+
+
+def _page(a: argparse.Namespace) -> int:
+    """Draw the page."""
+    read = _Read(a.repo, a.at, a.writer)
+    out = Path(a.out) if a.out else read.store.root / PAGE["output"]
+    if not a.out:
+        read.store.write_text(PAGE["output"], page.render(read))
+    else:
+        out.write_text(page.render(read), encoding="utf-8", newline="\n")
+    said = {"page": str(out.resolve()), "functions": len(read.items), "front": front.load(read) is not None}
+    print(json.dumps(said) if a.json else f"page: {printable(said['page'])}")
+    return 0
+
+
+_COMMANDS = {"plan": _plan, "next": _next, "take": _take, "state": _state, "front": _front, "page": _page}

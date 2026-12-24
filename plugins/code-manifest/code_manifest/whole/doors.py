@@ -11,13 +11,17 @@ def too_long(text: str, file: str) -> bool:
     return kind_of(file) == "package-json" and text.count("\n") > RULES["limits"]["doors_json_lines"]
 
 
-def doors(text: str, file: str) -> list[tuple[str, int]]:
-    """Every (id, line) of a file, in line order, without the kinds that are held back.
+def doors(text: str, file: str) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
+    """Every (id, line) of a file, in line order, without the held kinds; and every (package, line) it names.
 
     A change report shows one line for an instruction file that says something new; so does this.
     """
-    found = {(hit.door, hit.line) for hit in hits(text, file)[0] if hit.door not in HELD}
+    seen = hits(text, file)[0]
+    packages = sorted(
+        {(h.key[1], h.line) for h in seen if h.door == "new-package" and h.key[0] == "installed"}
+    )
+    found = {(hit.door, hit.line) for hit in seen if hit.door not in HELD}
     rules = [line for door, line in found if door == "agent-rules"]
     if rules:
         found = {pair for pair in found if pair[0] != "agent-rules"} | {("agent-rules", min(rules))}
-    return sorted(found, key=lambda pair: (pair[1], pair[0]))
+    return sorted(found, key=lambda pair: (pair[1], pair[0])), packages

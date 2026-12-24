@@ -12,8 +12,8 @@ from .settings import RULES
 _P = RULES["parts"]
 
 
-def import_links(files: list[File]) -> Counter:
-    """How often each pair of Python files imports one another."""
+def import_uses(files: list[File]) -> Counter:
+    """How often each Python file imports each other one, as (from, to)."""
     modules: dict[str, set[str]] = defaultdict(set)
     for f in files:
         if f.name.endswith(".py"):
@@ -22,14 +22,22 @@ def import_links(files: list[File]) -> Counter:
                 bits = bits[:-1]
             for i in range(max(len(bits) - 12, 0), len(bits)):
                 modules[".".join(bits[i:])].add(f.name)
-    links: Counter = Counter()
+    uses: Counter = Counter()
     for f in files:
         for module in f.imports:
             hit = modules.get(module)
             if hit and len(hit) == 1:
                 other = next(iter(hit))
                 if other != f.name:
-                    links[tuple(sorted((f.name, other)))] += 1
+                    uses[f.name, other] += 1
+    return uses
+
+
+def import_links(files: list[File]) -> Counter:
+    """How often each pair of Python files imports one another."""
+    links: Counter = Counter()
+    for pair, n in import_uses(files).items():
+        links[tuple(sorted(pair))] += n
     return links
 
 
