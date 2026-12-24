@@ -10,8 +10,8 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, check, folders, outfile, setup_host, whole
-from .changes import InspectionError, inspect_range
+from . import __version__, check, folders, outfile, setup_host, span, whole
+from .changes import Changes, InspectionError, inspect_range
 from .cite import (
     check_flow,
     check_report,
@@ -21,12 +21,12 @@ from .cite import (
     unchanged_steps,
     unchanged_warnings,
 )
-from .doors import doors
+from .doors import doors, kinds_said
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .flow import without_whens
 from .gitexe import GitMissing
 from .ids import Store, assign_ids, git, read_source, resolve
-from .impact import changed_functions, entry_identity, uncovered, unparsed_warnings
+from .impact import changed_functions, entry_identity, rule_citations, uncovered, unparsed_warnings
 from .partial import left_out
 from .render import (
     INDEX_PAGE,
@@ -292,10 +292,10 @@ def input_problems(repo: str, range_: str) -> list[str]:
         found = folders.locate(repo, range_)
     except folders.FolderError as exc:
         return [str(exc)]
-    commits = [resolve(found[0], r) for r in found[1:]] if found else [None]
-    if None in commits:
+    where, base, head, _ = span.commits(repo, range_) if found else (None, None, None, None)
+    if not (base and head):
         return [say("input_range", range=range_)]
-    if refused := left_out(found[0], *commits):
+    if refused := left_out(where, base, head):
         return [refused]
     return []
 
@@ -333,8 +333,8 @@ def out_problem(out: str, repo: str) -> str | None:
 
 def range_key(repo: str, range_: str) -> str:
     """The base..head commit ids a range names."""
-    where, base, head = folders.locate(repo, range_)
-    return "..".join(resolve(where, r) for r in (base, head))
+    _, base, head, _ = span.commits(repo, range_)
+    return f"{base}..{head}"
 
 
 def start_run(repo: str, key: str, again: bool) -> bool:
@@ -378,13 +378,9 @@ LABELS = {"changed": "Changed", "new": "Added", "missing": "Removed"}
 def counts(report: dict) -> list[dict]:
     """The count tiles: how many entries are changed, added or removed."""
     rules = report.get("rules") or []
-    renamed = [r for r in rules if "renamed" in r]
-    found = [
-        {"label": LABELS[s], "value": n}
-        for s in LABELS
-        if (n := sum(1 for r in rules if r["status"] == s and "renamed" not in r))
+    return [
+        {"label": LABELS[s], "value": n} for s in LABELS if (n := sum(1 for r in rules if r["status"] == s))
     ]
-    return found + ([{"label": "Renamed", "value": len(renamed)}] if renamed else [])
 
 
 def write_report(path: Path, report: dict, ours: outfile.Ours = outfile.report) -> None:
@@ -465,9 +461,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         print(bad, file=sys.stderr)
         return 1
     out = str(run_dir(repo))
-    where, base_rev, head_rev = folders.locate(repo, range_)
+    where, base, head, counted = span.commits(repo, range_)
     record = folders.info(where) if isinstance(where, Store) else None
-    base, head = (resolve(where, r) for r in (base_rev, head_rev))
     pinned = base + ".." + head
     report = assign_ids(draft)
     strip_floor_fields(report)
@@ -480,6 +475,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
             *(report.get("sections") or []),
         ]
     changes = inspect_range(where, base, head)
+    old_names_cited(report, changes.renamed)
     flow = report.pop("flow", None)
     report.pop("flow_omitted", None)
     report.pop("flow_notes", None)
@@ -525,6 +521,7 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         if used := _used(Path(out)):
             run["usage"] = used
         report["run"] = run
+        run.update(_told(report, repo, range_, where, changes, counted))
         # Only Git can tell us what was excluded from this range.
         if rows := changes.not_explained():
             run["skipped"] = rows
@@ -563,7 +560,15 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
         outfile.write(tries_file, data, below=repo, ours=outfile.record())
     else:
         outfile.remove(tries_file, below=repo, ours=outfile.record())
-    print(len(report.get("rules") or []), "entries explained" if changes.regions else "functions explained")
+    run = report["run"]
+    if "none_explained" in run:
+        print(run["none_explained"])
+    else:
+        explained = "entries explained" if changes.regions else "functions explained"
+        print(len(report.get("rules") or []), explained)
+    for key in ("counted", "uncommitted_said"):
+        if key in run:
+            print(run[key])
     print(doors_line(report["doors"]))
     status = show(out)
     if retry:
@@ -575,9 +580,51 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     return status
 
 
+def _told(report: dict, repo: str, range_: str, where: str, changes: Changes, counted: str | None) -> dict:
+    """What the page says of the range beside the entries, as fields of the run block."""
+    out: dict = {"counted": counted} if counted else {}
+    if changes.renamed:
+        out["renamed"] = [
+            {"from": old, "to": new, "changed": new in changes.edited}
+            for new, old in sorted(changes.renamed.items())
+        ]
+    if not isinstance(where, Store) and (count := span.uncommitted(where)):
+        out["uncommitted"] = count
+        out["uncommitted_said"] = say("uncommitted_one") if count == 1 else say("uncommitted", count=count)
+    if not report.get("rules"):
+        out["none_explained"] = say("none_explained", why=_why_none(repo, range_, changes))
+    return out
+
+
+def _why_none(repo: str, range_: str, changes: Changes) -> str:
+    """Why a report explains nothing."""
+    if range_ != folders.RANGE and (why := span.same_commit(repo, range_)):
+        return why
+    if changes.regions or changes.python:
+        return say("none_no_entry")
+    if changes.renamed and not changes.edited and not changes.skipped:
+        return say("none_renames")
+    return say("none_listed")
+
+
+def old_names_cited(report: dict, renamed: dict[str, str]) -> None:
+    """What a renamed file did before stands under its old name: a citation that gives the new one is set
+    right."""
+    before = [c for rule in report.get("rules") or [] for _, c, _, was in rule_citations(rule) if was]
+    flow = report.get("flow")
+    steps = flow.get("before") if isinstance(flow, dict) else None
+    before += [s.get("citation") for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+    for cite in before:
+        if isinstance(cite, dict) and isinstance(cite.get("file"), str) and cite["file"] in renamed:
+            cite["file"] = renamed[cite["file"]]
+
+
 def doors_line(found: dict) -> str:
     """One line that says how much the change opens or closes."""
     moves = [d["move"] for d in found["found"]]
+    if not moves and found.get("unscanned"):
+        kinds = kinds_said(found["unscanned"])
+        return say("doors_unread_line" if found.get("nothing_scanned") else "doors_partly_line", kinds=kinds)
     if not moves:
         return say("doors_none")
     return say("doors_some", new=moves.count("new"), gone=moves.count("gone"))
@@ -863,10 +910,9 @@ def _inspect(a: argparse.Namespace) -> int:
     """The changed and diff commands."""
     if bad := input_problems(a.repo, a.range):
         raise InspectionError("\n".join(bad))
-    where, *revs = folders.locate(a.repo, a.range)
-    base, head = (resolve(where, r) for r in revs)
+    where, base, head, counted = span.commits(a.repo, a.range)
     changes = inspect_range(where, base, head, show_diff=a.cmd == "diff")
-    for warning in changes.warnings():
+    for warning in ([counted] if counted else []) + changes.warnings():
         print(warning, file=sys.stderr)
     if a.cmd == "diff":
         print(changes.patch, end="")
@@ -875,6 +921,8 @@ def _inspect(a: argparse.Namespace) -> int:
     range_ = base + ".." + head
     functions = changed_functions(where, range_, changes)
     found = {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped}
+    if changes.renamed:
+        found["renamed"] = changes.renamed
     print(json.dumps(found, indent=1))
     for w in unparsed_warnings(where, range_, changes):
         print(w, file=sys.stderr)

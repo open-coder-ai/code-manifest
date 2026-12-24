@@ -12,6 +12,7 @@ from fnmatch import fnmatchcase
 
 from .. import __version__
 from .. import flow as flows
+from ..doors import kinds_said
 from ..folders import shown
 from ..render import _template, current_css, esc, fill, flow_list, flow_picture
 from ..visible import written
@@ -185,6 +186,7 @@ class _Page:
         notes = []
         if unseen:
             notes.append(PAGE["not_seen"].replace("__WHAT__", ", ".join(unseen)))
+        notes += self.not_scanned()
         if self.scan.needs_not_read:
             files = sorted(set(self.scan.needs_not_read))
             kinds = ", ".join(map(printable, files[: PAGE["lines_shown"]]))
@@ -193,6 +195,21 @@ class _Page:
             languages = ", ".join(sorted({language for _, language in self.scan.acts_not_read}))
             notes.append(f"{PAGE['acts_not_read']}: {languages}.")
         return fill("whole_gold.html", items=items, notes="".join(_p(esc(n), "ccode") for n in notes))
+
+    def not_scanned(self) -> list[str]:
+        """What the lines above do not speak of: the files that were not searched."""
+        out = []
+        left = [
+            PAGE["unscanned_" + kind]["one" if n == 1 else "many"].replace("__N__", f"{n:,}")
+            for kind, n in (("aside", self.scan.unscanned_aside), ("other", self.scan.unscanned_other))
+            if n
+        ]
+        if left:
+            out.append(PAGE["unscanned"].replace("__WHAT__", "; ".join(left)))
+        if self.scan.unscanned_kinds:
+            kinds = kinds_said(list(self.scan.unscanned_kinds))
+            out.append(PAGE["unscanned_kinds"].replace("__KINDS__", kinds))
+        return out
 
     def needs_heading(self, needed) -> str:
         """How many packages the program needs: "at least" while a manifest is not read, or only in part."""

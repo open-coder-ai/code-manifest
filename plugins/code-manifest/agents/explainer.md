@@ -28,6 +28,10 @@ and removals. Check the skipped list for binary files. Outside Python the floor 
 over 1 MiB at either commit and configured lock, minified, vendored and generated files. The floor adds the
 skipped files and reasons to the report.
 
+A region or function with `renamed_from` is in a renamed file: it is listed under the new name. Cite what it did
+before in the `renamed_from` file at the base commit. A file that was renamed with its content unchanged needs no
+entry. The range is counted from the printed base commit, which is where the head left the base named.
+
 Use `code-manifest diff REPO "RANGE"` for the diff and `code-manifest source REPO "REV" "FILE"` for numbered lines at
 the base or head revision. Read other files in the working tree. For regions, cite lines that overlap the change
 on the matching side. Supporting citations can be up to 30 lines away. Verify that the cited lines explain the change.

@@ -13,6 +13,7 @@ from urllib.parse import quote, urlparse
 
 from . import __version__, outfile
 from . import flow as flows
+from .doors import kinds_said
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
 from .text import say
@@ -1095,7 +1096,11 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         for d in found.get("found") or []
         if d.get("door") in DOOR_SENTENCES
     ]
-    body = fill("doors_note.html", text=esc(say("doors_empty")))
+    empty = "doors_empty"
+    left = found.get("unscanned") or found.get("too_large") or skipped
+    if left:
+        empty = "doors_unread" if found.get("nothing_scanned") else "doors_empty_scanned"
+    body = fill("doors_note.html", text=esc(say(empty)))
     if items:
         body = fill("doors_list.html", items="".join(items[:DOORS_SHOWN]))
         if rest := items[DOORS_SHOWN:]:
@@ -1110,6 +1115,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         notes.append(say("doors_too_large", files=_named(names)))
     if found.get("partly"):
         notes.append(say("doors_partly"))
+    if kinds := found.get("unscanned"):
+        notes.append(say("doors_unscanned", kinds=kinds_said(kinds)))
     if skipped:
         notes.append(say("doors_skipped", count=skipped))
     return fill(
@@ -1429,7 +1436,29 @@ def file_labels(names: list[str]) -> dict[str, str]:
     return labels
 
 
-def start_view(report: dict, repo: dict, *, gold: str, doors: str, coverage: str, others: bool) -> View:
+def span_html(run: dict) -> str:
+    """What the page says of its range: where it counts from, what is not in it, and the renamed files."""
+    said = [run[k] for k in ("counted", "uncommitted_said", "none_explained") if run.get(k)]
+    out = "".join(fill("note.html", text=esc(text)) for text in said)
+    if renamed := run.get("renamed"):
+        items = "".join(
+            fill(
+                "renamed_item.html",
+                to=esc(r["to"]),
+                said=esc(say("renamed_changed" if r["changed"] else "renamed_same")),
+                **{"from": esc(r["from"])},
+            )
+            for r in renamed[:UNNAMED_WRITTEN]
+        )
+        if (more := len(renamed) - UNNAMED_WRITTEN) > 0:
+            items += fill("unnamed_more.html", count=esc(f"{more:,}"))
+        out += fill("renamed.html", count=esc(_plural(len(renamed), "renamed file")), items=items)
+    return out
+
+
+def start_view(
+    report: dict, repo: dict, *, gold: str, doors: str, coverage: str, others: bool, said: str = ""
+) -> View:
     """Start here: what to look at, what is not explained, notes and the text and table sections."""
     note = fill("note.html", text=rich(report.get("note"), repo)) if report.get("note") else ""
     left_out = report.get("flow") is None and report.get("flow_omitted") is True
@@ -1448,7 +1477,7 @@ def start_view(report: dict, repo: dict, *, gold: str, doors: str, coverage: str
             text="Choose an entry from the list, or use Next to go through them in order.",
         )
     heading = fill("view_title.html", **{"class": "sr", "n": "1", "text": "Start here"})
-    return View("start", "Start here", "start", heading + gold + doors + rest)
+    return View("start", "Start here", "start", heading + said + gold + doors + rest)
 
 
 def rule_views(report: dict, repo: dict, start: int) -> tuple[list[View], list]:
@@ -1737,6 +1766,7 @@ def render_one(
         doors=doors,
         coverage=coverage_html(skipped, report.get("unnamed") if show_skipped else None, repo),
         others=bool(flowing or rules),
+        said=span_html(report.get("run") or {}) if show_skipped else "",
     )
     views = [start, *flowing, *rules]
     css = _template("styles.css") + (_template("flow.css") if flow is not None else "")

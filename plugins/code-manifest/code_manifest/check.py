@@ -6,8 +6,8 @@ import json
 import secrets
 from pathlib import Path
 
-from . import __version__, folders, outfile
-from .ids import git, resolve
+from . import __version__, folders, outfile, span
+from .ids import git
 from .revs import quoted
 from .text import say, substitute
 
@@ -54,8 +54,7 @@ def _load(path: Path) -> object:
 
 def _commits(repo: str, range_: str) -> list[str | None]:
     """What the two sides of a range name today; [] when it is not BASE..HEAD."""
-    found = folders.locate(repo, range_)
-    return [resolve(found[0], rev) for rev in found[1:]] if found else []
+    return list(span.commits(repo, range_)[1:3]) if folders.locate(repo, range_) else []
 
 
 def saved(repo: str, run: Path, asked: str | None = None) -> tuple[str, str, str]:

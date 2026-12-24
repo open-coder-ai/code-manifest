@@ -20,9 +20,14 @@ SENTENCES: dict[str, str] = _DATA["sentences"]
 HELD = frozenset(_DATA["held"]["kinds"])
 _LIMITS = _DATA["limits"]
 _SIGNALS = [
-    {**s, "regex": re.compile(s["pattern"]), **{k: re.compile(s[k]) for k in ("origin", "unless") if k in s}}
+    {
+        **s,
+        "regex": re.compile(s["pattern"]),
+        **{k: re.compile(s[k]) for k in ("origin", "unless", "unless_file") if k in s},
+    }
     for s in _DATA["signals"]
 ]
+_SHEBANGS = [(re.compile(pattern), kind) for pattern, kind in _DATA["shebangs"]]
 _SCRIPT_ADDRESS = re.compile(_DATA["script_address"])
 # A redirect that writes to what follows it, and where one command of a line ends.
 _INTO = re.compile(r">\s{0,9}[\"']?[^\s;&|<>]{0,120}$")
@@ -68,9 +73,25 @@ class Hit:
     unaddressed: bool = False
 
 
-def kind_of(file: str) -> str | None:
-    """The kind of a file, which says the signals that read it."""
-    return next((k for k, globs in _DATA["kinds"] if any(fnmatchcase(file, g) for g in globs)), None)
+def kind_of(file: str, text: str = "") -> str | None:
+    """The kind of a file, which says the signals that read it: by its name, and for a script without an
+    ending by its first line."""
+    named = next((k for k, globs in _DATA["kinds"] if any(fnmatchcase(file, g) for g in globs)), None)
+    if named or "." in file.rsplit("/", 1)[-1] or not text.startswith("#!"):
+        return named
+    first = text.split("\n", 1)[0][:200]
+    return next((kind for pattern, kind in _SHEBANGS if pattern.search(first)), None)
+
+
+def _read_alike(one: str, other: str) -> bool:
+    """True when the same content is read the same way under either name."""
+
+    def how(file: str) -> tuple:
+        name = file.rsplit("/", 1)[-1]
+        special = name if name in ("setup.py", "setup.cfg") else ""
+        return kind_of(file), is_test_file(file), "." in name, special
+
+    return how(one) == how(other)
 
 
 def _squeeze(text: str) -> str:
@@ -141,13 +162,20 @@ def _packages_of_command(rest: str):
     return [(name, place or source) for name, place in names]
 
 
-def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
+def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "") -> list[Hit]:
     """What the line signals of one kind of file see in a text."""
     out = []
     lines = text.split("\n")
     runs = _in_run(lines) if kind == "workflow" else None
     triggers = _under_on(lines) if kind == "workflow" else None
-    signals = [s for s in _SIGNALS if kind in s["kinds"] and (only is None or s["door"] in only)]
+    signals = [
+        s
+        for s in _SIGNALS
+        if kind in s["kinds"]
+        and (only is None or s["door"] in only)
+        and (not file or "files" not in s or any(fnmatchcase(file, g) for g in s["files"]))
+        and not ("unless_file" in s and s["unless_file"].search(text))
+    ]
     plain = kind not in ("instructions", "command")
     addressed = set(_SCRIPT_ADDRESS.findall(text)) if kind in ("code", "html") else set()
     for n, line in enumerate(lines, 1):
@@ -166,7 +194,14 @@ def line_hits(text: str, kind: str, only: frozenset | None = None) -> list[Hit]:
                         out.append(_package(name, place, n))
     # Downloading and running is the stronger word for the same line.
     piped = {h.line for h in out if h.door == "download-run"}
-    return [h for h in out if not (h.door == "net-out" and h.line in piped)]
+    # The plainer sign of a fetch speaks only where the one that reads an address is silent.
+    addressed_lines = {h.line for h in out if h.key[0] == "script request to an address"}
+    return [
+        h
+        for h in out
+        if not (h.door == "net-out" and h.line in piped)
+        and not (h.key[0] == "fetch of a variable" and h.line in addressed_lines)
+    ]
 
 
 def _matches(signal: dict, part: str, addressed: set):
@@ -713,7 +748,7 @@ def is_test_file(file: str) -> bool:
 
 def hits(text: str, file: str) -> tuple[list[Hit], bool]:
     """Everything seen in one version of a file, and whether a Python file was read by its lines only."""
-    kind = kind_of(file)
+    kind = kind_of(file, text)
     by_lines = False
     out = hidden_hits(text)
     if kind in _DATA["agent_rules"]["kinds"]:
@@ -735,7 +770,7 @@ def hits(text: str, file: str) -> tuple[list[Hit], bool]:
     elif kind in ("requirements", "go-mod", "cargo", "gemfile"):
         out += _manifest(text, kind)
     elif kind:
-        out += line_hits(text, kind)
+        out += line_hits(text, kind, file=file)
     if kind == "workflow":
         out = [each for h in out for each in _rights(h, text, file)]
     if is_test_file(file):
@@ -800,7 +835,8 @@ def _standing(repo: str, commit: str, wanted: dict[tuple, str], read: set[str]) 
     left = _LIMITS["project_chars"]
     for file in elsewhere(repo, commit, [""] if "" in needles else needles):
         skipped = any(fnmatchcase(file, p) or fnmatchcase(file, "*/" + p) for p in _SKIP["patterns"])
-        if file in read or skipped or not (kind_of(file) or hidden or file.endswith("setup.cfg")):
+        may = kind_of(file) or "." not in file.rsplit("/", 1)[-1] or hidden or file.endswith("setup.cfg")
+        if file in read or skipped or not may:
             continue
         text = read_source(repo, commit, file) or ""
         if len(text) > _LIMITS["file_chars"]:
@@ -824,55 +860,86 @@ def _changed_spans(changes: Changes) -> dict[str, list[list]]:
     return spans
 
 
+def kind_name(file: str) -> str:
+    """What the page calls the kind of a file that no rule reads."""
+    name = file.rsplit("/", 1)[-1]
+    return "." + name.rsplit(".", 1)[1] if "." in name else ""
+
+
+def kinds_said(kinds: list[str]) -> str:
+    """The kinds of file as a line names them."""
+    listed = [f"{kind} files" for kind in sorted(kinds) if kind]
+    if "" in kinds:
+        listed.append("files without an ending")
+    most = _LIMITS["shown"]
+    more = len(listed) - most
+    return ", ".join(listed[:most]) + (f" and {more} more kinds" if more > 0 else "")
+
+
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     """What the change adds to the project or takes out of it, by id, each with a citation.
 
     New: the thing stands nowhere in the project before. Gone: nowhere after.
     """
     spans = _changed_spans(changes)
-    seen: list[list[tuple[Hit, str, bool]]] = [[], []]
+    for new, old in changes.renamed.items():
+        if new in changes.edited or not _read_alike(old, new):
+            spans.setdefault(new, [[], []])
+    seen: list[list[tuple[Hit, str, bool, str]]] = [[], []]
     by_lines, too_large, left = [], [], _LIMITS["change_chars"]
+    unscanned: set[str] = set()
+    scanned = 0
     for file in sorted(spans):
-        texts = [read_source(repo, commit, file) or "" for commit in (base, head)]
+        names = changes.path(file, 0), file
+        alike = _read_alike(*names)
+        texts = [
+            read_source(repo, commit, name) or "" for commit, name in zip((base, head), names, strict=True)
+        ]
         size = max(map(len, texts))
         if size > _LIMITS["file_chars"] or size > left:
             too_large.append(file)
             continue
         left -= size
+        if any(
+            kind_of(name, text) or name.endswith("setup.cfg") for name, text in zip(names, texts, strict=True)
+        ):
+            scanned += 1
+        else:
+            unscanned.add(kind_name(file))
         for side, text in enumerate(texts):
-            found, lines_only = hits(text, file)
+            found, lines_only = hits(text, file if alike else names[side])
             if lines_only:
                 by_lines.append(file)
             for hit in found:
                 if hit.door in HELD:
                     continue
                 near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
-                seen[side].append((hit, file, near))
+                seen[side].append((hit, file, near, names[side]))
     found = []
-    held = [{(h.door, h.key) for h, _, _ in side} for side in seen]
-    read = set(spans) - set(too_large)
+    held = [{(h.door, h.key) for h, *_ in side} for side in seen]
+    read = [{changes.path(file, side) for file in spans if file not in too_large} for side in (0, 1)]
     partly = False
     for side, move, commit, other in ((1, "new", head, base), (0, "gone", base, head)):
         wanted = {
-            (h.door, h.key): _needle(h) for h, _, _ in seen[side] if (h.door, h.key) not in held[1 - side]
+            (h.door, h.key): _needle(h) for h, *_ in seen[side] if (h.door, h.key) not in held[1 - side]
         }
-        standing, whole = _standing(repo, other, wanted, read)
+        standing, whole = _standing(repo, other, wanted, read[1 - side])
         partly |= not whole
         # The changed lines are asked first, so one line for a file cites what the change wrote or took.
-        for hit, file, _ in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
+        for hit, file, _, name in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
             if (hit.door, hit.key) in wanted and (hit.door, hit.key) not in standing:
-                told = (bool(hit.about), said(hit, file))
-                found.append((hit.door, move, file, hit.line, commit, told, hit.key))
+                told = (bool(hit.about), said(hit, name))
+                found.append((hit.door, move, file, hit.line, commit, told, hit.key, name))
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}
-    for door, move, file, line, commit, told, thing in sorted(
+    for door, move, file, line, commit, told, thing, name in sorted(
         found, key=lambda f: (order.index(f[0]), f[2], f[1] != "new", f[3])
     ):
         # One line for a whole instruction file and direction; else one per id and line.
         key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
         # Of two signals on one line, the one that can name the thing speaks.
         if key not in kept or told[0] > kept[key][5][0]:
-            kept[key] = (door, move, file, line, commit, told, thing)
+            kept[key] = (door, move, file, line, commit, told, thing, name)
     # An instruction file that says something new is shown as that; "gone" is for one that only says less.
     for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
         if (door, "new", file) in kept:
@@ -887,9 +954,9 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             "door": door,
             "move": move,
             "says": told[1],
-            "citation": {"file": file, "start_line": line, "end_line": line, "commit": commit},
+            "citation": {"file": name, "start_line": line, "end_line": line, "commit": commit},
         }
-        for door, move, file, line, commit, told, _ in list(things.values())[:most]
+        for door, move, _, line, commit, told, _, name in list(things.values())[:most]
     ]
     return {
         "found": lines,
@@ -897,4 +964,6 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         "lines_only": sorted(set(by_lines)),
         "too_large": too_large,
         **({"partly": True} if partly else {}),
+        **({"unscanned": sorted(unscanned)} if unscanned else {}),
+        **({} if scanned else {"nothing_scanned": True}),
     }

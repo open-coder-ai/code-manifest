@@ -78,6 +78,11 @@ code-manifest-report.html written
 
 For two Python functions alone, the first line reads `2 functions explained`.
 
+A range `main..HEAD` covers what your branch brings: it is counted from the commit where the branch left `main`, and
+when `main` has moved on since, the page says which commit that is. Changes you have not committed are not on the
+page; it says how many files held some when it was made. A renamed file is listed once, and lines that stand
+unchanged in it are not counted as added or removed.
+
 What a report costs, as measured on 2026-12-22 on eight small test changes with a smaller model: writing one took a
 mean of 60,594 tokens and 157 seconds. The token count includes what the agent loads before its task.
 
