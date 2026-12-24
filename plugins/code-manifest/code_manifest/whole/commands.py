@@ -306,11 +306,12 @@ def _plan(a: argparse.Namespace) -> int:
     out += _coverage_lines(found["coverage"])
     out += _file_lines(found["files"])
     doors = Counter(d["id"] for d in found["doors"])
-    listed = ", ".join(f"{door} {n}" for door, n in sorted(doors.items())) or "none seen"
-    more = f" and {found['doors_more']} more" if found["doors_more"] else ""
-    out.append(f"doors: {listed}{more} (not counted, held back: {', '.join(found['doors_held'])})")
+    listed = "; ".join(f"{PAGE['door_titles'][door]}: {n}" for door, n in sorted(doors.items()))
+    more = f"; and {found['doors_more']} more lines" if found["doors_more"] else ""
+    out.append(f"lines worth a look, by kind: {listed or 'none seen'}{more}")
+    out.append(PAGE["not_shown"])
     if unread := found["doors_not_read"]:
-        out.append(f"doors not read, too long: {len(unread)} ({_named(unread)})")
+        out.append(f"too long to be looked through for these: {len(unread)} ({_named(unread)})")
     out.append(f"to ask: {found['to_ask']} functions in {found['batches']} batches")
     out += [message("sent"), *_helper_lines(found)]
     price = found["price"]

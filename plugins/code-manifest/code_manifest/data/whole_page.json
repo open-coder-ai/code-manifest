@@ -24,6 +24,10 @@
   "act_titles": {"starts": "Where it starts other programs", "writes": "Where it writes or removes files"},
   "acts_not_read": "Not read for programs started and files written",
   "needs_not_read": "Not read for the packages needed",
+  "own_address": "the only address written in this file is this computer's own",
+  "own_addresses": "the only addresses written in those files are this computer's own",
+  "uses_read": "Which part uses which is read from Python imports only.",
+  "no_package_read": "No file that was read names a package. Not read: __FILES__.",
   "rights": {
     "files open to all": ["One file opens files to everyone", "__N__ files open files to everyone"],
     "files open to all from a script": ["One file opens files to everyone", "__N__ files open files to everyone"],
@@ -35,7 +39,7 @@
   },
   "rights_other": ["One file gives wide rights", "__N__ files give wide rights"],
   "gold": [
-    {"doors": ["net-out"], "title": "It sends something to an address outside", "unseen": "anything sent to an address"},
+    {"doors": ["net-out"], "title": "It uses the network", "unseen": "any use of the network"},
     {"doors": ["keys-read"], "title": "It reads keys or passwords", "unseen": "keys or passwords read"},
     {"doors": ["runs-at-install"], "title": "It runs programs at install or at start", "unseen": "programs run at install"},
     {"doors": ["download-run"], "title": "It downloads programs and runs them", "unseen": "downloads that are run"},
@@ -46,7 +50,7 @@
   ],
   "not_seen": "Not seen: __WHAT__. The scan does not look for everything.",
   "door_titles": {
-    "net-out": "Sends to an address outside",
+    "net-out": "Uses the network",
     "keys-read": "Reads a place where keys or passwords are kept",
     "access-wider": "Wide rights",
     "runs-at-install": "Runs at install or at start",

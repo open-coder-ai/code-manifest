@@ -14,7 +14,15 @@ import re
 from ..pyparse import parse
 from .settings import RULES
 
-_NAME = re.compile(r"[A-Za-z0-9@][\w./@-]*")
+_NAME = re.compile(r"[A-Za-z0-9@][\w./@:-]*")
+# A dependency written out whole: a configuration word and one quoted group:name, with or without a version.
+_GRADLE_LINE = re.compile(
+    r"""(\w+)(?:\s*\(\s*|\s+)(["'])([\w.-]+:[\w.-]+)(?::[\w.+-]+){0,2}(?:@\w+)?\2\s*\)?\s*;?\s*(?:\{.*)?"""
+)
+_GRADLE_BLOCK = re.compile(r"\bdependencies\s*\{")
+_GRADLE = ("build.gradle", "build.gradle.kts")
+# What the program needs to run; tools for building and tests are under other words.
+_RUNS = frozenset(("implementation", "api", "runtimeOnly", "compile", "runtime"))
 _SECTION = re.compile(r"^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$")
 _PINNED = "requirements.txt"
 
@@ -27,6 +35,32 @@ def manifest(name: str) -> bool:
 def read_by_us(name: str) -> bool:
     """True when this kind of manifest is read."""
     return posixpath.basename(name) in RULES["manifests"]["read"]
+
+
+def gradle(text: str) -> tuple[list[str], list[tuple[str, int]], bool]:
+    """(needed, every (name, line), whether a line of a dependencies block could not be read)."""
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), text, flags=re.DOTALL)
+    needed_here, named, unread, depth = [], [], False, 0
+    for number, line in enumerate(text.split("\n"), 1):
+        line = line.strip()
+        if line.startswith("//"):
+            continue
+        if not depth:
+            if not (opening := _GRADLE_BLOCK.search(line)):
+                continue
+            line, depth = line[opening.end() :].strip(), 1
+        was = depth
+        depth += line.count("{") - line.count("}")
+        said = line[:-1].strip() if depth <= 0 and line.endswith("}") else line
+        depth = max(depth, 0)
+        if was != 1 or said in ("", "}") or said.startswith("//"):
+            continue
+        if found := _GRADLE_LINE.fullmatch(said.split(" //")[0].strip()):
+            named.append((found[3], number))
+            needed_here += [found[3]] if found[1] in _RUNS else []
+        else:
+            unread = True
+    return needed_here, named, unread
 
 
 def needs(text: str, name: str) -> list[str]:
@@ -150,4 +184,5 @@ _READERS = {
     "Cargo.toml": _cargo,
     "Gemfile": _gemfile,
     _PINNED: _requirements,
+    **{name: lambda text: gradle(text)[0] for name in _GRADLE},
 }

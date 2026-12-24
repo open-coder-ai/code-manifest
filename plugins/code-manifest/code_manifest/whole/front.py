@@ -14,6 +14,7 @@ from fnmatch import fnmatchcase
 
 from ..text import substitute
 from .batch import Item, fault, sentence
+from .calls import calls, startable
 from .parts import import_uses, label
 from .scan import Blobs, decoded
 from .settings import FRONT, printable
@@ -142,19 +143,26 @@ def _claims(value: object, read, names: dict, dropped: list, what: str) -> list[
     return out[: _LIMITS["sentences"]]
 
 
-def _bodies(read, wanted: set[str]) -> dict[str, list[str]]:
-    """The source of the functions with these names."""
+def _bodies(read, wanted: set[str]) -> dict[str, list[tuple[str, str, int, int]]]:
+    """(file text, language, first line, last line) of the functions with these names."""
     files = {f.name: f for f in read.scan.explained}
-    out: dict[str, list[str]] = {}
+    out: dict[str, list[tuple[str, str, int, int]]] = {}
     with Blobs(read.repo) as blobs:
-        texts: dict[str, list[str]] = {}
+        texts: dict[str, str] = {}
         for item in read.items:
             fn = item.function
             if fn.name in wanted:
                 if fn.file not in texts:
-                    texts[fn.file] = decoded(blobs.read(files[fn.file].oid)).split("\n")
-                out.setdefault(fn.name, []).append("\n".join(texts[fn.file][fn.line - 1 : fn.end]))
+                    texts[fn.file] = decoded(blobs.read(files[fn.file].oid))
+                body = texts[fn.file], files[fn.file].language, fn.line, fn.end
+                out.setdefault(fn.name, []).append(body)
     return out
+
+
+def _called(name: str) -> str:
+    """The word a call of this function is written with; a constructor is called by its class."""
+    parts = re.split(r"\.|::", name)
+    return parts[-2] if parts[-1] == "__init__" and len(parts) > 1 else parts[-1]
 
 
 def _ways(value: object, read, names: dict, dropped: list) -> list[dict]:
@@ -167,6 +175,12 @@ def _ways(value: object, read, names: dict, dropped: list) -> list[dict]:
         for s in (w.get("steps") if isinstance(w.get("steps"), list) else [])
         if isinstance(s, dict) and isinstance(s.get("from"), str)
     }
+    wanted |= {
+        s.get("to")
+        for w in ways
+        for s in (w.get("steps") if isinstance(w.get("steps"), list) else [])[:1]
+        if isinstance(s, dict) and s.get("from") == PERSON and isinstance(s.get("to"), str)
+    }
     bodies = _bodies(read, wanted & set(names))
     out = []
     for way in ways:
@@ -174,13 +188,18 @@ def _ways(value: object, read, names: dict, dropped: list) -> list[dict]:
         steps = way.get("steps") if isinstance(way.get("steps"), list) else []
         good = []
         lost = 0
-        for step in steps[: _LIMITS["steps"]]:
+        for number, step in enumerate(steps[: _LIMITS["steps"]]):
             if not isinstance(step, dict):
                 continue
             a, b, text = step.get("from"), step.get("to"), _text(step.get("text"), _LIMITS["title_chars"])
-            called = re.compile(rf"(?<![\w$]){re.escape(str(b).rsplit('.', 1)[-1])}(?![\w$])")
-            found = a == PERSON or any(called.search(body) for body in bodies.get(a, []))
-            if text and isinstance(a, str) and b in names and found:
+            if not (isinstance(a, str) and isinstance(b, str)):
+                found = False
+            elif a == PERSON:
+                # A person starts a way, and only what a person can start.
+                found = number == 0 and any(startable(*body, _called(b)) for body in bodies.get(b, []))
+            else:
+                found = any(calls(*body, _called(b)) for body in bodies.get(a, []))
+            if text and found and b in names:
                 good.append({"from": a, "to": b, "text": text})
             else:
                 lost += 1

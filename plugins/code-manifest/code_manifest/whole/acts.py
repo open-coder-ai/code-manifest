@@ -40,7 +40,19 @@ def acts(text: str, code: str, language: str) -> set[tuple[str, int]] | None:
         if kind in needs and not needs[kind].search(text):
             continue
         out |= {(kind, n) for n, line in enumerate(lines, 1) if any(p.search(line) for p in wanted)}
+    if typed := ACTS["patterns"].get(ACTS["same_as"].get(language, language), {}).get("typed_writes"):
+        out |= _typed(lines, typed)
     return out
+
+
+def _typed(lines: list[str], typed: dict) -> set[tuple[str, int]]:
+    """Calls on a name the file declares as of this type: only then does the text show what is removed."""
+    declared = re.compile(rf"(?<![\w.]){typed['type']}\s+(\w+)\s*(?=[=;:),])")
+    names = {name for line in lines for name in declared.findall(line)}
+    if not names:
+        return set()
+    called = re.compile(rf"(?<![\w.])(?:this\.)?(\w+)\s*\.\s*(?:{typed['calls']})\s*\(\s*\)")
+    return {("writes", n) for n, line in enumerate(lines, 1) if names.intersection(called.findall(line))}
 
 
 def _shell(code: str) -> set[tuple[str, int]]:
