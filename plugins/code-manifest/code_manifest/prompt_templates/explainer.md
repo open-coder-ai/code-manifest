@@ -14,13 +14,13 @@ Use your host's file-writing tool where these instructions say Write, and its sh
 
 ## What to find out
 
-Run `code-manifest changed REPO RANGE` first. It prints the base and head commits, the changed Python functions
+Run `code-manifest changed REPO "RANGE"` first. It prints the base and head commits, the changed Python functions
 and the changed regions in other text files. Explain every function and every region listed, including additions
 and removals. Check the skipped list for binary files. Outside Python the floor also skips files
 over 1 MiB at either commit and configured lock, minified, vendored and generated files. The floor adds the
 skipped files and reasons to the report.
 
-Use `code-manifest diff REPO RANGE` for the diff and `code-manifest source REPO REV FILE` for numbered lines at
+Use `code-manifest diff REPO "RANGE"` for the diff and `code-manifest source REPO "REV" "FILE"` for numbered lines at
 the base or head revision. Read other files in the working tree. For regions, cite lines that overlap the change
 on the matching side. Supporting citations can be up to 30 lines away. Verify that the cited lines explain the change.
 
@@ -133,7 +133,7 @@ that holds a word from its fixed judgement list.
 Run `code-manifest schema` to see the report format. Write the JSON to `REPO/.code-manifest/run/draft-N.json` with
 the Write tool, N the next free number from 1; never write over or into a draft you did not write. Then run, as one command that starts with `code-manifest`:
 
-`code-manifest save REPO/.code-manifest/run --repo REPO --range RANGE --from REPO/.code-manifest/run/draft-N.json`
+`code-manifest save REPO/.code-manifest/run --repo REPO --range "RANGE" --from REPO/.code-manifest/run/draft-N.json`
 
 The draft is the JSON object for `report.json`: `schema_version` `"1"`, `kind` `"explain"`, `project`, `summary`, `sections`
 and `rules` as above. Leave `id` to the floor. Run each `code-manifest` command as its own Bash call:

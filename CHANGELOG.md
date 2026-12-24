@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1
+
+**Updating is advised**, above all before you run Code manifest on a project from someone you do not know.
+
+- The files the program writes stay where they belong: it replaces only its own output, inside the folder it
+  is meant for, and each file is written whole before it takes the place of the old one.
+- A project's own git settings have less say: on the program's git calls they start no program.
+- Ranges, revisions and file names are checked more strictly. A branch whose name is refused can be given by
+  its commit id.
+- A report that git keeps with the project is no longer taken for one saved on your computer.
+  `code-manifest show .code-manifest/run --tracked` still draws it.
+- Checking a report reads the change through `code-manifest diff`.
+- A Python file too large or too deep to read is named as unread, and the rest of the report stands.
+
 ## 0.5.0
 
 **A whole repository**

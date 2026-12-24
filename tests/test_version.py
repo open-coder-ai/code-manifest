@@ -7,6 +7,7 @@ first on the PATH. The skills say which version they are, so an older command st
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -174,7 +175,7 @@ def follow(repo, installed, *extra):
     """Run the skill's command with the installed folder first on the PATH, before the plugin's own."""
     path, range_ = repo
     search = os.pathsep.join([str(installed), str(PLUGIN / "bin"), os.environ["PATH"]])
-    words = [{"REPO": str(path), "RANGE": range_}.get(w, w) for w in skill_command().split()]
+    words = [{"REPO": str(path), "RANGE": range_}.get(w, w) for w in shlex.split(skill_command())]
     words[0] = shutil.which(words[0], path=search)
     assert os.path.dirname(words[0]) == str(installed)
     env = {**os.environ, "PATH": search}

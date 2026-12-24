@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import __version__, folders
-from .ids import resolve
+from . import __version__, folders, outfile
+from .ids import git, resolve
 from .text import say, substitute
 
 # The range a report was saved for, as given; the report itself keeps only the commit ids.
@@ -21,14 +21,23 @@ class CheckError(RuntimeError):
 
 def write_range(out: Path, range_: str, base: str, head: str) -> None:
     """Beside a saved report, remember which range it was saved for."""
-    _write(out / RANGE_FILE, (json.dumps({"range": range_, "base": base, "head": head}) + "\n").encode())
+    data = (json.dumps({"range": range_, "base": base, "head": head}) + "\n").encode()
+    _write(out / RANGE_FILE, data, outfile.record("range", "base", "head"))
 
 
-def _write(path: Path, data: bytes) -> None:
-    """Write one file of the run folder, never through a link."""
-    if path.is_symlink() or path.parent.resolve() != path.parent:
-        raise CheckError(say("check_link", path=path))
-    path.write_bytes(data)
+def _write(path: Path, data: bytes, ours: outfile.Ours) -> None:
+    """Write one file of the run folder, REPO/.code-manifest/run."""
+    try:
+        outfile.write(path, data, below=path.parents[2], ours=ours)
+    except outfile.OutputError as exc:
+        raise CheckError(str(exc)) from exc
+
+
+def tracked(run: Path) -> bool:
+    """True when git keeps the report of this run folder: then it came with the project."""
+    listed = git(str(run.parent.parent), "ls-files", "-z", "--", ":(icase).code-manifest") or ""
+    kept = {name.casefold() for name in listed.split("\0")}
+    return bool(kept & {".code-manifest", ".code-manifest/run", ".code-manifest/run/report.json"})
 
 
 def _load(path: Path) -> object:
@@ -45,7 +54,9 @@ def _commits(repo: str, range_: str) -> list[str | None]:
 
 
 def saved(repo: str, run: Path, asked: str | None = None) -> tuple[str, str, str]:
-    """(range, base, head) of the saved report; refused when there is none or it is stale."""
+    """(range, base, head) of the saved report; refused when there is none, it is tracked or it is stale."""
+    if tracked(run):
+        raise CheckError(say("report_tracked"))
     report = _load(run / "report.json")
     if not isinstance(report, dict) or not isinstance(made := report.get("run"), dict):
         raise CheckError(say("check_none"))
@@ -66,7 +77,7 @@ def saved(repo: str, run: Path, asked: str | None = None) -> tuple[str, str, str
 
 def prompt(repo: str, run: Path, base: str, head: str) -> str:
     """Keep the report as it is now, and give the checker's whole prompt."""
-    _write(run / BEFORE_FILE, (run / "report.json").read_bytes())
+    _write(run / BEFORE_FILE, (run / "report.json").read_bytes(), outfile.report)
     text = (_PACKAGE / "prompt_templates" / "checker.md").read_text(encoding="utf-8")
     return substitute(text, repo=Path(repo).resolve(), base=base, head=head)
 
@@ -95,7 +106,10 @@ def changed(run: Path) -> bool:
 
 def undo(run: Path) -> None:
     """Put the report from before the check back, byte for byte."""
-    _write(run / "report.json", _before(run))
+    if tracked(run):
+        raise CheckError(say("report_tracked"))
+    # Whatever the checker left in the report is what is being undone, so its content is not asked about.
+    _write(run / "report.json", _before(run), outfile.any_content)
 
 
 def restore(run: Path) -> None:
