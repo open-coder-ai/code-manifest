@@ -31,14 +31,22 @@ def changed_functions(repo: str, range_: str, changes: Changes | None = None) ->
     changes = changes or inspect_range(repo, base, head)
     found: dict[tuple[str, str], dict] = {}
     for file, sides in changes.python.items():
+        every: dict[str, dict[str, int]] = {}
         for at, (rev, ranges, side) in enumerate(
             ((base, sides["old"], "base"), (head, sides["new"], "head"))
         ):
+            lines = every[side] = {}
             for fn in parse_functions(read_source(repo, rev, changes.path(file, at)) or "", file):
+                lines.setdefault(fn["name"], fn["line"])
                 if any(lo <= fn["end"] and hi >= fn["line"] for lo, hi in ranges):
                     found.setdefault((file, fn["name"]), {"name": fn["name"], "file": file})[side] = fn[
                         "line"
                     ]
+        # Lines only added to a function, or only taken out, are on one side: it still stands on both.
+        for (of, name), item in found.items():
+            for side, lines in every.items():
+                if of == file and side not in item and name in lines:
+                    item[side] = lines[name]
     out = []
     for item in found.values():
         change = "changed" if "base" in item and "head" in item else "added" if "head" in item else "removed"
