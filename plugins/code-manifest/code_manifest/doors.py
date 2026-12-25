@@ -68,6 +68,9 @@ _PACKAGE_LISTS = re.compile(
     r"^(?:project/dependencies|project\.optional-dependencies/.*|dependency-groups/.*"
     r"|build-system/requires|tool\.uv/dev-dependencies)$"
 )
+_PLACE_PAIR = re.compile(
+    r"\b(git|path|registry|source|branch|tag|rev|ref)[\"']?\s{0,9}(?:=>|=|:)\s{0,9}[\"']([^\"']{0,300})[\"']"
+)
 _DOTNET = re.compile(
     r"<Package(?:Reference|Version)\s{1,9}(?:Include|Update)\s{0,9}=\s{0,9}\"([\w.-]{1,100})\""
 )
@@ -164,7 +167,9 @@ def _package(name: str, place: str, line: int) -> Hit:
     """A package by the one name its spellings share."""
     if "://" not in name and not name.startswith(("@", "-")):
         name = re.sub(r"[-_.]+", "-", name).lower() if "/" not in name else name
-    return Hit("new-package", ("installed", name, place), line)
+    # Where it is taken from, and no version written beside that: a new version is the same thing.
+    where = " ".join(f"{key}={value}" for key, value in _PLACE_PAIR.findall(place))
+    return Hit("new-package", ("installed", name, where or place), line)
 
 
 def _packages_of_command(rest: str):
@@ -403,7 +408,8 @@ def _manifest(text: str, kind: str) -> list[Hit]:
         ):
             name, spec = found[1], found[2]
         if name:
-            out.append(_package(name, spec if _UNUSUAL.search(spec) else "", n))
+            # A Gemfile line keeps a spec only when it names a place.
+            out.append(_package(name, spec if kind == "gemfile" or _UNUSUAL.search(spec) else "", n))
     return out
 
 
