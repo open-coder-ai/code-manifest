@@ -54,7 +54,7 @@ In every command, put `REPO`, and any path under it, in single quotes, so that n
    for the older command, without `--skill-version`.
    The command refuses a repository
    that is not a git repository and a range git cannot resolve. It first moves the files of an earlier run
-   from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes nothing. Lines that
+   from `REPO/.code-manifest/run/` to `REPO/.code-manifest/earlier/<number>/` and deletes no report and no draft. Lines that
    start `code-manifest:` are notes for you, not part of the prompt. If it reports a failed move, tell the
    person and stop. It also refuses to start a range again within 60 minutes while no report is saved. Use
    `launch --again` only when the run you started ended without a report, or the person asks to start over.

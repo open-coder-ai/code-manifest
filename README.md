@@ -105,7 +105,7 @@ What a report costs, as measured on 2026-12-22 on eight small test changes with 
 mean of 60,594 tokens and 157 seconds. The token count includes what the agent loads before its task.
 
 Before it hands over to the explainer, `code-manifest launch` moves an earlier run's report and drafts from
-`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes nothing. `launch --continue` moves nothing.
+`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes no report and no draft; comparing two folders, it replaces the copy it kept of the earlier two. `launch --continue` moves nothing.
 It refuses to start the same range again within 60 minutes while no report is saved; `launch --again` starts over.
 
 `save` compares the new report with each earlier one of the same two commits. It counts texts of five words or more
