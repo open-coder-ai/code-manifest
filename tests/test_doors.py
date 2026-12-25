@@ -198,7 +198,7 @@ def test_an_empty_box_says_what_was_looked_for_and_that_it_is_not_everything():
     report = {**minimal(), "doors": {"found": [], "more": 0, "lines_only": [], "too_large": []}}
     box = soup_of(render(report)).select_one("#doors")
     text = box.get_text(" ", strip=True)
-    assert "The program saw nothing of this kind; it does not look for everything." in text
+    assert "Its list found nothing. It knows only common forms and misses many: read the change." in text
     shown = [s for door, s in doors.SENTENCES.items() if door not in HELD]
     assert [li.get_text() for li in box.select(".dlist li")] == shown
 

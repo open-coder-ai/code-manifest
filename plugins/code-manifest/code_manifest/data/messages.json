@@ -17,12 +17,12 @@
   "problem_cite_region": "__PATH__: lines __LO__-__HI__ of __FILE__ are not in or near a changed region at the __SIDE__ side.",
   "problem_cite_text": "__PATH__: the condition is not in __FILE__ lines __LO__-__HI__: __TEXT__",
   "problem_schema": "__PATH__: __MSG__",
-  "doors_none": "What it opens or closes: nothing the program looks for was seen.",
+  "doors_none": "What it opens or closes: the program's list found nothing. It knows only common forms and misses many: read the change.",
   "doors_some": "What it opens or closes: __NEW__ new, __GONE__ gone. See the report.",
-  "doors_empty": "The program saw nothing of this kind; it does not look for everything.",
+  "doors_empty": "Its list found nothing. It knows only common forms and misses many: read the change.",
   "doors_in_tests": "Not listed, as it is in test files: __FILES__.",
   "doors_unread_bare": "What it opens or closes: no file of this change was scanned. See the report.",
-  "doors_partly_bare": "What it opens or closes: nothing the program looks for was seen in the files it scanned; not every file was scanned.",
+  "doors_partly_bare": "What it opens or closes: the program's list found nothing in the files it scanned; not every file was scanned. It knows only common forms and misses many: read the change.",
   "doors_more": "__COUNT__ more are not listed.",
   "doors_lines_only": "Read by their lines only, as they could not be read as Python here: __FILES__.",
   "doors_too_large": "Too large to be read for this box: __FILES__.",
@@ -132,9 +132,9 @@
   "renamed_changed": "its content changed too",
   "empty_deleted": "deleted; it was empty",
   "new_link":"a link; its one line is the place it points to",
-  "doors_empty_scanned": "The program saw nothing of this kind in the files it scanned; it does not look for everything.",
+  "doors_empty_scanned": "Its list found nothing in the files it scanned. It knows only common forms and misses many: read the change.",
   "doors_unread": "No file of this change was scanned for these.",
   "doors_unscanned": "Of these, only characters that cannot be seen were looked for: __KINDS__.",
   "doors_unread_line": "What it opens or closes: not looked for in __KINDS__. See the report.",
-  "doors_partly_line": "What it opens or closes: nothing the program looks for was seen in the files it scanned; not scanned: __KINDS__."
+  "doors_partly_line": "What it opens or closes: the program's list found nothing in the files it scanned; not scanned: __KINDS__. It knows only common forms and misses many: read the change."
 }
