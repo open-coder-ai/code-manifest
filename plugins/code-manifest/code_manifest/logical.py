@@ -3,10 +3,16 @@ what is compared does not change with its quotes or layout."""
 
 from __future__ import annotations
 
+import json
 import re
+from bisect import bisect_left, bisect_right
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from .blanking import blank
 
+_LIMITS = json.loads((Path(__file__).parent / "data" / "doors.json").read_text(encoding="utf-8"))["limits"]
 # The language whose comments and strings are blanked before brackets are counted.
 _LANGUAGES = {
     "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascript", "vue": "javascript",
@@ -79,21 +85,49 @@ def _unremarked(line: str, language: str) -> str:
     return "".join(out)
 
 
+@dataclass(frozen=True)
+class _Marks:
+    """What one pass over a line finds: where quotes open and close, and outside them where one command ends
+    and where its output is sent away."""
+
+    quotes: list[int]
+    starts: list[int]
+    ends: list[int]
+    redirects: list[int]
+
+
+# Asked once for each thing seen on a line, and read once for all of them.
+@lru_cache(maxsize=8)
+def _marks(text: str) -> _Marks:
+    marks = _Marks([], [], [], [])
+    quote, at = "", 0
+    while at < len(text):
+        char = text[at]
+        if char == "\\":
+            at += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = ""
+                marks.quotes.append(at)
+        else:
+            if char in ";&|`" or text.startswith("$(", at):
+                marks.starts.append(at)
+                marks.ends.append(at + (2 if char == "$" else 1))
+            if char in "\"'`":
+                quote = char
+                marks.quotes.append(at)
+            elif char == ">" and text[at - 1 : at] != "2":
+                marks.redirects.append(at)
+        at += 1
+    return marks
+
+
 def quoted_at(text: str, at: int) -> bool:
     """True when this place of a line stands inside quotes."""
-    quote, n = "", 0
-    while n < at:
-        if text[n] == "\\":
-            n += 1
-        elif quote:
-            quote = "" if text[n] == quote else quote
-        elif text[n] in "\"'`":
-            quote = text[n]
-        n += 1
-    return bool(quote)
+    return bisect_left(_marks(text).quotes, at) % 2 == 1
 
 
-_SEPARATOR = re.compile(r"[;&|]|\$\(|`")
 _PRINTS = re.compile(
     r"^\s{0,40}(?:(?:RUN|then|else|do|run:|-)\s{1,9}|\{\s{0,9})?(?:echo|printf|die|warn|Write-Host)\s"
 )
@@ -101,17 +135,28 @@ _PRINTS = re.compile(
 
 def only_printed(text: str, at: int) -> bool:
     """True when the command around this place only shows it: an echo that goes to no file or program."""
-    cuts = [m for m in _SEPARATOR.finditer(text) if not quoted_at(text, m.start())]
-    start = max((m.end() for m in cuts if m.end() <= at), default=0)
-    after = next((m for m in cuts if m.start() >= at), None)
-    command = text[start : after.start() if after else len(text)]
+    marks = _marks(text)
+    before = bisect_right(marks.ends, at)
+    start = marks.ends[before - 1] if before else 0
+    after = bisect_left(marks.starts, at)
+    stop = marks.starts[after] if after < len(marks.starts) else len(text)
+    command = text[start:stop]
     if not _PRINTS.search(command) or "$(" in command or "`" in command:
         return False
-    if after and after[0] == "|" and text[after.start() : after.start() + 2] != "||":
+    if text[stop : stop + 1] == "|" and text[stop : stop + 2] != "||":
         return False
-    return not any(
-        c == ">" and not quoted_at(command, n) for n, c in enumerate(command) if command[:n][-1:] != "2"
-    )
+    sent = bisect_left(marks.redirects, start)
+    return not (sent < len(marks.redirects) and marks.redirects[sent] < stop)
+
+
+def chunks(line: str):
+    """A line in pieces short enough that no pattern takes long on it, each with where it starts."""
+    size, step = _LIMITS["line_chars"], _LIMITS["line_chars"] - _LIMITS["overlap"]
+    if len(line) <= size:
+        yield 0, line
+        return
+    for start in range(0, len(line), step):
+        yield start, line[start : start + size]
 
 
 def _runs(lines: list[str], goes_on) -> list[tuple[int, int, str]]:

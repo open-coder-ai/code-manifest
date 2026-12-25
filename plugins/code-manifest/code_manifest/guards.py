@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from .logical import joined, only_printed
+from .logical import chunks, joined, only_printed
 from .pyparse import parse
 
 _DATA = json.loads((Path(__file__).parent / "data" / "guards.json").read_text(encoding="utf-8"))
@@ -28,10 +28,18 @@ def guards(text: str, kind: str | None, file: str) -> list[tuple[str, int]]:
     for first, _, line in joined(text, kind or "", file) if signs else ():
         if line.lstrip().startswith(_REMARKS):
             continue
-        for name, pattern in signs:
-            for found in pattern.finditer(line[:4000]):
-                if kind == "docker" or not only_printed(line, found.start()):
-                    out.append((name, first))
+        taken = set()
+        # The same pieces the signals read, so that a very long line costs no more here.
+        for offset, part in chunks(line):
+            for number, (name, pattern) in enumerate(signs):
+                for found in pattern.finditer(part):
+                    at = offset + found.start()
+                    # A pattern tied to the start of a line does not hold at the start of a later piece.
+                    if (number, at) in taken or (offset and pattern.pattern.startswith("^")):
+                        continue
+                    taken.add((number, at))
+                    if kind == "docker" or not only_printed(part, found.start()):
+                        out.append((name, first))
     return out
 
 

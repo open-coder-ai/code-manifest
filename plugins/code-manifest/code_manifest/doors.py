@@ -15,7 +15,7 @@ from .fetched import runs_fetched
 from .guards import SAYS as GUARD_SAYS
 from .guards import guards
 from .ids import git_names, read_source
-from .logical import call_from, joined, only_printed, plain, quoted_at
+from .logical import call_from, chunks, joined, only_printed, plain, quoted_at
 from .names import shown
 from .pyparse import parse
 
@@ -130,16 +130,6 @@ def _squeeze(text: str) -> str:
     return " ".join(text.split())
 
 
-def _chunks(line: str):
-    """A line in pieces short enough that no pattern takes long on it."""
-    size, step = _LIMITS["line_chars"], _LIMITS["line_chars"] - _LIMITS["overlap"]
-    if len(line) <= size:
-        yield 0, line
-        return
-    for start in range(0, len(line), step):
-        yield start, line[start : start + size]
-
-
 def _in_run(lines: list[str]) -> list[bool]:
     """For each workflow line, whether it is part of a run step's script."""
     out, under = [], None
@@ -218,7 +208,7 @@ def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "
         if not line.strip() or (remarks and line.lstrip().startswith(_COMMENTS)):
             continue
         taken = set()
-        for offset, part in _chunks(line):
+        for offset, part in chunks(line):
             for s in signals:
                 if (s.get("in_run") and not runs[n - 1]) or (s.get("under_on") and not triggers[n - 1]):
                     continue
@@ -902,9 +892,14 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
     if not every:
         out = [h for h in out if _counts(h, file)]
     lines = text.split("\n")
+    # Each line is searched once, however many calls stand on it.
+    addressed: dict[int, bool] = {}
     for at, h in enumerate(out):
-        if h.door == "net-out" and not h.about and not _MAY_BE_ADDRESS.search(lines[h.line - 1]):
-            out[at] = replace(h, unaddressed=True)
+        if h.door == "net-out" and not h.about:
+            if h.line not in addressed:
+                addressed[h.line] = bool(_MAY_BE_ADDRESS.search(lines[h.line - 1]))
+            if not addressed[h.line]:
+                out[at] = replace(h, unaddressed=True)
     return out, by_lines
 
 

@@ -20,4 +20,11 @@ def runs_fetched(text: str) -> list[tuple[str, int]]:
     if not _FETCH.search(text):
         return []
     written = {found[1] for found in _WRITE.finditer(text)}
-    return [(f[1], text.count("\n", 0, f.start()) + 1) for f in _RUN.finditer(text) if f[1] in written]
+    out, line, done = [], 1, 0
+    # The lines are counted onward from the last place, so that many places cost one reading.
+    for found in _RUN.finditer(text):
+        if found[1] in written:
+            line += text.count("\n", done, found.start())
+            done = found.start()
+            out.append((found[1], line))
+    return out
