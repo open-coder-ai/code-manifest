@@ -27,6 +27,7 @@ from .flow import without_whens
 from .gitexe import GitMissing
 from .ids import Store, assign_ids, git, read_source, resolve
 from .impact import changed_functions, entry_identity, rule_citations, uncovered, unparsed_warnings
+from .missed import unnamed
 from .partial import left_out
 from .render import (
     INDEX_PAGE,
@@ -933,6 +934,14 @@ def _inspect(a: argparse.Namespace) -> int:
     found = {**shas, "functions": functions, "regions": changes.regions, "skipped": changes.skipped}
     if changes.renamed:
         found["renamed"] = changes.renamed
+    # What save would call not explained whatever the entries say of the functions: an empty report names it.
+    outside = [
+        {"file": item["file"], "change": item["change"], "at": item["at"]}
+        for item in unnamed({}, where, base, head, changes)
+        if not item["name"]
+    ]
+    if outside:
+        found["outside_functions"] = outside
     print(json.dumps(found, indent=1))
     for w in unparsed_warnings(where, range_, changes):
         print(w, file=sys.stderr)

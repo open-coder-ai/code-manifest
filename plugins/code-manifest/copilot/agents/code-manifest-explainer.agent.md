@@ -24,7 +24,8 @@ In every command put the repository's path in double quotes, or write it as your
 
 Run `code-manifest changed REPO "RANGE"` first. It prints the base and head commits, the changed Python functions
 and the changed regions in other text files. Explain every function and every region listed, including additions
-and removals. Check the skipped list for binary files. Outside Python the floor also skips files
+and removals. Changed Python lines outside every function are listed as `outside_functions`: cite them in an entry
+that uses them, or give them one of their own. Check the skipped list for binary files. Outside Python the floor also skips files
 over 1 MiB at either commit and configured lock, minified, vendored and generated files. The floor adds the
 skipped files and reasons to the report.
 
