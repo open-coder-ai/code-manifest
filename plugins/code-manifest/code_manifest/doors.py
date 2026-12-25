@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .changes import Changes
 from .ids import git_names, read_source
+from .logical import call_from, joined, plain
 from .names import shown
 from .pyparse import parse
 
@@ -71,6 +72,8 @@ class Hit:
     about: str = ""
     # For a use of the network: its line holds nothing that could be an address.
     unaddressed: bool = False
+    # The last line of the logical line it stands on, when that is split over several.
+    end: int = 0
 
 
 def kind_of(file: str, text: str = "") -> str | None:
@@ -102,10 +105,10 @@ def _chunks(line: str):
     """A line in pieces short enough that no pattern takes long on it."""
     size, step = _LIMITS["line_chars"], _LIMITS["line_chars"] - _LIMITS["overlap"]
     if len(line) <= size:
-        yield line
+        yield 0, line
         return
     for start in range(0, len(line), step):
-        yield line[start : start + size]
+        yield start, line[start : start + size]
 
 
 def _in_run(lines: list[str]) -> list[bool]:
@@ -176,22 +179,30 @@ def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "
         and (not file or "files" not in s or any(fnmatchcase(file, g) for g in s["files"]))
         and not ("unless_file" in s and s["unless_file"].search(text))
     ]
-    plain = kind not in ("instructions", "command")
+    remarks = kind not in ("instructions", "command")
     addressed = set(_SCRIPT_ADDRESS.findall(text)) if kind in ("code", "html") else set()
-    for n, line in enumerate(lines, 1):
-        if not line.strip() or (plain and line.lstrip().startswith(_COMMENTS)):
+    for n, last, line in joined(text, kind, file):
+        if not line.strip() or (remarks and line.lstrip().startswith(_COMMENTS)):
             continue
-        for part in _chunks(line):
+        taken = set()
+        for offset, part in _chunks(line):
             for s in signals:
                 if (s.get("in_run") and not runs[n - 1]) or (s.get("under_on") and not triggers[n - 1]):
                     continue
                 for found in _matches(s, part, addressed):
-                    what = found.groupdict().get("what") or found[0]
-                    out.append(Hit(s["door"], (s["name"], _squeeze(what)), n, _about(s, found)))
+                    if (s["name"], offset + found.start()) in taken:
+                        continue
+                    taken.add((s["name"], offset + found.start()))
+                    what = found.groupdict().get("what") or call_from(part, found.start(), found.end())
+                    key = (s["name"], plain(what))
+                    out.append(Hit(s["door"], key, n, _about(s, found), end=last))
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
                 for found in _INSTALL.finditer(part):
+                    if ("", offset + found.start()) in taken:
+                        continue
+                    taken.add(("", offset + found.start()))
                     for name, place in _packages_of_command(found["rest"]):
-                        out.append(_package(name, place, n))
+                        out.append(replace(_package(name, place, n), end=last))
     # Downloading and running is the stronger word for the same line.
     piped = {h.line for h in out if h.door == "download-run"}
     # The plainer sign of a fetch speaks only where the one that reads an address is silent.
@@ -664,7 +675,15 @@ class _Python:
                 key = (rule["name"], name)
             if key:
                 url = first.value if fixed and isinstance(first.value, str) else ""
-                out.append(Hit(door, key, node.lineno, _host(url) if door == "net-out" else ""))
+                out.append(
+                    Hit(
+                        door,
+                        key,
+                        node.lineno,
+                        _host(url) if door == "net-out" else "",
+                        end=node.end_lineno or 0,
+                    )
+                )
 
     def _command(self, first: ast.expr, node: ast.Call, out: list[Hit]) -> None:
         """A command written out in the code, read as a shell line."""
@@ -908,6 +927,16 @@ def _from_tests(repo: str, base: str, found: list, tried: dict, read: set[str]) 
     return out
 
 
+def _same_rules(old: str, new: str) -> bool:
+    """True when an instruction or settings file says the same in another layout."""
+    if not old or not new:
+        return False
+    try:
+        return json.loads(old) == json.loads(new)
+    except (ValueError, RecursionError):
+        return old.split() == new.split()
+
+
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     """What the change adds to the project or takes out of it, by id, each with a citation.
 
@@ -941,14 +970,15 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             scanned += 1
         else:
             unscanned.add(kind_name(file))
+        relaid = _same_rules(*texts)
         for side, text in enumerate(texts):
             found, lines_only = hits(text, file if alike else names[side], every=True)
             if lines_only:
                 by_lines.append(file)
             for hit in found:
-                if hit.door in HELD:
+                if hit.door in HELD or (relaid and hit.door == "agent-rules"):
                     continue
-                near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
+                near = any(lo <= max(hit.end, hit.line) and hit.line <= hi for lo, hi in spans[file][side])
                 if side == 0 and is_test_file(names[0]):
                     place = (not near, names[0], hit.line)
                     tried[hit.door, hit.key] = min(place, tried.get((hit.door, hit.key), place))
