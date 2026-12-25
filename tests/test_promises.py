@@ -17,6 +17,7 @@ from code_manifest.ids import git_command
 from code_manifest.render import render_pages
 from code_manifest.whole import writers
 
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "code-manifest"
 POSIX = pytest.mark.skipif(os.name == "nt", reason="the stand-in programs are shell scripts")
 
 
@@ -189,3 +190,22 @@ def test_no_page_has_a_script_or_loads_anything(tmp_path, monkeypatch):
     assert len(pages) >= 2
     for page in pages:
         assert LOADS.findall(page) == []
+
+
+def said(path: str) -> str:
+    """A text of the plugin with its lines joined, so that a sentence is found however it wraps."""
+    return " ".join((PLUGIN / path).read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize(
+    ("path", "sentence"),
+    [
+        ("skills/code-manifest/SKILL.md", "Never install or remove anything yourself."),
+        ("skills/check-report/SKILL.md", "Never install or remove anything yourself."),
+        ("skills/code-manifest/SKILL.md", "commit messages or any hint."),
+        ("skills/code-manifest/references/whole.md", "Then ask for a yes. Start nothing without it."),
+    ],
+)
+def test_the_skill_is_told_what_it_may_not_do_unasked(path, sentence):
+    """README: "it first says how much there is and what it will roughly cost, and waits for your yes"."""
+    assert sentence in said(path)
