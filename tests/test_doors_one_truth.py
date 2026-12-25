@@ -48,4 +48,8 @@ def test_an_ordinary_change_of_a_test_says_nothing_of_it(tmp_path, capsys):
 
 def test_the_program_is_still_listed(tmp_path, capsys):
     line, box = both(tmp_path, capsys, {"app/a.py": TEST_FILE}, {"app/a.py": SENDS})
-    assert "new" in line and "collect.example.com" in box and "Not listed, as it is" not in box + line
+    assert (
+        "new" in line
+        and "uses the network: collect.example.com" in box
+        and "Not listed, as it is" not in box + line
+    )
