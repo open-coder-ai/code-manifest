@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -44,6 +45,8 @@ _SAYS = _DATA["says"] | {
 }
 _HOST = re.compile(r"(?:https?|wss?)://([^/\s'\"`)?#]{1,200})")
 _TOLD = 60
+# Kinds where one more place counts, though the project has the same one already.
+_COUNTED = frozenset(_DATA["counted"])
 # Anything on a line that could say where to: a URL, user@host:, a number address, or a quoted name with a dot.
 _MAY_BE_ADDRESS = re.compile(
     r"""://|[\w.-]@[\w.-]+:|\b\d{1,3}(?:\.\d{1,3}){3}\b|["'`][^"'`\s]*(?:\.[A-Za-z]{2}|localhost)[^"'`\s]*["'`]"""
@@ -74,6 +77,8 @@ class Hit:
     unaddressed: bool = False
     # The last line of the logical line it stands on, when that is split over several.
     end: int = 0
+    # The signal whose words are said, when the key is the address it names.
+    says: str = ""
 
 
 def kind_of(file: str, text: str = "") -> str | None:
@@ -194,8 +199,8 @@ def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "
                         continue
                     taken.add((s["name"], offset + found.start()))
                     what = found.groupdict().get("what") or call_from(part, found.start(), found.end())
-                    key = (s["name"], plain(what))
-                    out.append(Hit(s["door"], key, n, _about(s, found), end=last))
+                    about = _about(s, found)
+                    out.append(Hit(s["door"], (s["name"], plain(what)), n, about, end=last))
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
                 for found in _INSTALL.finditer(part):
                     if ("", offset + found.start()) in taken:
@@ -237,6 +242,13 @@ def _only_written(unless: re.Pattern, part: str, at: int) -> bool:
     return bool(unless.search(command) or _INTO.search(part[start:at]))
 
 
+def _placed(hit: Hit) -> Hit:
+    """A use of the network is told apart by the address it names, when one is written out."""
+    if hit.door != "net-out" or not hit.about or any(c in hit.about for c in "${}%<"):
+        return hit
+    return replace(hit, key=("an address", hit.about.lower()), says=hit.says or hit.key[0])
+
+
 def _about(signal: dict, found: re.Match) -> str:
     """The one thing a line signal can name: an address, a key file, a variable or a right."""
     if signal["door"] == "net-out":
@@ -249,7 +261,7 @@ def _about(signal: dict, found: re.Match) -> str:
 
 def said(hit: Hit, file: str) -> str:
     """What this one change does, in a few words, with the thing it names."""
-    name, about = hit.key[0], hit.about
+    name, about = hit.says or hit.key[0], hit.about
     if hit.door == "agent-rules":
         name, about = "settings" if kind_of(file) == "settings" else "instructions", ""
     elif hit.door == "new-package" and name == "installed":
@@ -555,7 +567,7 @@ class _Python:
                 called.update(dict.fromkeys(_strings_of(part, bound)))
         for text, line in called:
             if " " not in text and (found := _ADDRESS.match(text)) and not _LOCAL.search(text):
-                out.append(Hit("net-out", ("an address", found[0]), line, _host(found[0])))
+                out.append(Hit("net-out", ("an address", found[0].lower()), line, _host(found[0])))
 
     def _senders(self, takers: set[str]) -> set[str]:
         """The names of this file's functions that send, themselves or through another of them."""
@@ -675,15 +687,8 @@ class _Python:
                 key = (rule["name"], name)
             if key:
                 url = first.value if fixed and isinstance(first.value, str) else ""
-                out.append(
-                    Hit(
-                        door,
-                        key,
-                        node.lineno,
-                        _host(url) if door == "net-out" else "",
-                        end=node.end_lineno or 0,
-                    )
-                )
+                about = _host(url) if door == "net-out" else ""
+                out.append(Hit(door, key, node.lineno, about, end=node.end_lineno or 0))
 
     def _command(self, first: ast.expr, node: ast.Call, out: list[Hit]) -> None:
         """A command written out in the code, read as a shell line."""
@@ -798,6 +803,7 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
         out += line_hits(text, kind, file=file)
     if kind == "workflow":
         out = [each for h in out for each in _rights(h, text, file)]
+    out = [_placed(h) for h in out]
     if not every:
         out = [h for h in out if _counts(h, file)]
     lines = text.split("\n")
@@ -911,20 +917,46 @@ def _from_tests(repo: str, base: str, found: list, tried: dict, read: set[str]) 
     wanted = {
         (row[0], row[6]): _needle(Hit(row[0], row[6], 0))
         for row in found
-        if row[1] == "new" and not is_test_file(row[7]) and (row[0], row[6]) not in tried
+        if row[1] == "new" and not row[8] and not is_test_file(row[7]) and (row[0], row[6]) not in tried
     }
     places = {thing: (name, line) for thing, (_, name, line) in tried.items()}
     places |= _standing(repo, base, wanted, read, True)[0]
     out = []
     for row in found:
         door, move, _, _, _, told, thing, name, _ = row
-        if move == "new" and not is_test_file(name) and (door, thing) in places:
+        if move == "new" and not row[8] and not is_test_file(name) and (door, thing) in places:
             file, line = places[door, thing]
             before = {"file": file, "start_line": line, "end_line": line, "commit": base}
             told = (told[0], f"{told[1]}; {_DATA['from_tests']}")
             row = (*row[:5], told, *row[6:8], before)
         out.append(row)
     return out
+
+
+def _added(rows: list, before: list) -> list:
+    """Of the head's rows, as many of each thing as the changed files now have more than they had."""
+
+    def places(side: list) -> Counter:
+        # A right is a workflow's, however many of its jobs ask for it.
+        once = {(h.door, h.key, file) for h, file, *_ in side if h.key[0] == "a workflow may write"}
+        each = [(h.door, h.key) for h, *_ in side if h.key[0] != "a workflow may write"]
+        return Counter(each + [(door, key) for door, key, _ in once])
+
+    had, has = places(before), places(rows)
+    left = {thing: count - had[thing] for thing, count in has.items()}
+    out = []
+    for row in rows:
+        thing = (row[0].door, row[0].key)
+        if left[thing] > 0:
+            left[thing] -= 1
+            out.append(row)
+    return out
+
+
+def _visible(name: str) -> str:
+    """A file's name as a sentence may hold it."""
+    name = "".join(c for c in name if c.isprintable())
+    return name if len(name) <= _TOLD else "…" + name[-_TOLD:]
 
 
 def _same_rules(old: str, new: str) -> bool:
@@ -940,7 +972,8 @@ def _same_rules(old: str, new: str) -> bool:
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     """What the change adds to the project or takes out of it, by id, each with a citation.
 
-    New: the thing stands nowhere in the project before. Gone: nowhere after. For a file that is not a
+    New: the thing stands nowhere in the project before; for the counted kinds, the changed files have one
+    place more than they had, and a place that was there already is named. Gone: nowhere after. For a file that is not a
     test file, the project is the program alone: what comes out of a test is new, what goes into one is gone.
     """
     spans = _changed_spans(changes)
@@ -997,15 +1030,41 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         ordered = sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line))
         for tests in (False, True):
             rows = [s for s in ordered if is_test_file(s[3]) == tests]
+            counted = [s for s in rows if side and s[0].door in _COUNTED]
+            others = [s for s in rows if not (side and s[0].door in _COUNTED)]
+            project = None if tests else False
             wanted = {
-                (h.door, h.key): _needle(h) for h, *_ in rows if (h.door, h.key) not in held[tests][1 - side]
+                (h.door, h.key): _needle(h)
+                for h, *_ in others
+                if (h.door, h.key) not in held[tests][1 - side]
             }
-            standing, whole = _standing(repo, other, wanted, read[1 - side], None if tests else False)
+            standing, whole = _standing(repo, other, wanted, read[1 - side], project)
             partly |= not whole
-            for hit, file, _, name in rows:
+            for hit, file, _, name in others:
                 if (hit.door, hit.key) in wanted and (hit.door, hit.key) not in standing:
                     told = (bool(hit.about), said(hit, name))
                     found.append((hit.door, move, file, hit.line, commit, told, hit.key, name, None))
+            before = [s for s in seen[0] if tests or not is_test_file(s[3])]
+            added = _added(counted, before)
+            wanted = {
+                (h.door, h.key): _needle(h)
+                for h, *_ in added
+                if (h.door, h.key) not in {(o.door, o.key) for o, *_ in before}
+            }
+            standing, whole = _standing(repo, base, wanted, read[0], project)
+            partly |= not whole
+            for hit, file, _, name in added:
+                told, place = said(hit, name), None
+                same = [(n, h.line) for h, f, _, n in before if (h.door, h.key) == (hit.door, hit.key)]
+                if (hit.door, hit.key) in standing:
+                    same.append(standing[hit.door, hit.key])
+                if same:
+                    where, line = next((x for x in same if x[0] == name), same[0])
+                    told = f"{told}; {_DATA['already'].format(file=_visible(where))}"
+                    place = {"file": where, "start_line": line, "end_line": line, "commit": base}
+                found.append(
+                    (hit.door, move, file, hit.line, commit, (bool(hit.about), told), hit.key, name, place)
+                )
     found = _from_tests(repo, base, found, tried, read[0])
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}

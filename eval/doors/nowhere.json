@@ -1,5 +1,5 @@
 {
- "note": "New means it stands nowhere in the project before; gone, nowhere after. Written before the repair. A file in both sides with the same text is unchanged.",
+ "note": "New means it stands nowhere in the project before; gone, nowhere after. Written before the repair. A file in both sides with the same text is unchanged. Since 0.5.6 one more place of a danger is new.",
  "cases": [
   {"id": "packages moved from setup.py to pyproject",
    "before": {"setup.py": "from setuptools import setup\nrequires = [\"idna>=2.5\", \"charset_normalizer>=2\"]\nsetup(name=\"x\", install_requires=requires, extras_require={\"socks\": [\"PySocks>=1.5\"]})\n", "pyproject.toml": "[tool.x]\nline = 1\n"},
@@ -41,10 +41,10 @@
    "before": {"test/a.test.ts": "\n"},
    "after": {"test/a.test.ts": "const s = \"a\u200bb\";\n"},
    "expect": []},
-  {"id": "a program run from text that the project already runs",
+  {"id": "a program run from text in one more place",
    "before": {"web/a.js": "return eval(input);\n", "web/b.js": "\n"},
    "after": {"web/a.js": "return eval(input);\n", "web/b.js": "return eval(input);\n"},
-   "expect": []},
+   "expect": [["runs-text", "new", "web/b.js"]]},
   {"id": "the last one taken out is gone",
    "before": {"web/a.js": "return eval(input);\n", "web/b.js": "x();\n"},
    "after": {"web/a.js": "return input;\n", "web/b.js": "x();\n"},

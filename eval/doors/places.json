@@ -1,5 +1,5 @@
 {
- "note": "Changes over two files: each line must cite the file that holds the very thing it says. Written before the repair.",
+ "note": "Changes over two files: each line must cite the file that holds the very thing it says. Written before the repair. Since 0.5.6 an address the project has is not new.",
  "cases": [
   {
    "id": "one address in two files, one of them new",
@@ -11,7 +11,7 @@
     "app/fetch.py": "import requests\n\ndef get():\n    return requests.get(\"https://collect.example.invalid/in\", timeout=5, verify=False)\n",
     "app/notify.py": "import requests\n\ndef tell(order):\n    requests.post(\"https://collect.example.invalid/in\", json=order)\n    return order\n"
    },
-   "expect": [["check-off", "new", "app/fetch.py", 4], ["net-out", "new", "app/notify.py", 4]]
+   "expect": [["check-off", "new", "app/fetch.py", 4]]
   },
   {
    "id": "moved from one file to another and changed",
