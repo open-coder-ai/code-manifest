@@ -938,7 +938,7 @@ def _inspect(a: argparse.Namespace) -> int:
     outside = [
         {"file": item["file"], "change": item["change"], "at": item["at"]}
         for item in unnamed({}, where, base, head, changes)
-        if not item["name"]
+        if not item["name"] and item["file"] in changes.python
     ]
     if outside:
         found["outside_functions"] = outside
