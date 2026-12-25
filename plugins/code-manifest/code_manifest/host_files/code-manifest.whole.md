@@ -8,7 +8,7 @@ except as the last section says.
 
 If a hook or a permission rule refuses a step, stop, tell the person its own words, and do it no other way.
 
-`REPO` is the absolute repository path; in every command put it, and any path under it, in single quotes. If the command does not know `whole`, it is older than 0.5.4: tell
+`REPO` is the absolute repository path; in every command put it, and any path under it, in single quotes. If the command does not know `whole`, it is older than 0.5.5: tell
 the person to update it, and stop.
 
 1. `code-manifest whole plan REPO` writes nothing. Tell the person in plain words what it says: the parts, the

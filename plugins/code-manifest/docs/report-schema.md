@@ -76,6 +76,7 @@ in the file:"); a condition written again ("This check changed:"); a new, change
 `data/reach_operations.json`; a condition no `before.decisions[]` of the report holds; another listed difference; and
 last, an entry with none, which says the first sentence of its `explanation`. Within a kind, the entry that shares more words with
 `summary` comes first. An entry shows each line of the first four kinds; with none, one other line. The words are the floor's and the explainer's; the order is no verdict.
+Where the front says a first sentence of an `explanation`, it says all of it when the note of a check had it rewritten: the page is drawn from `check-notes.json` and `report.before-check.json` in the run folder, and no field of the report holds it.
 
 In an entry, code works out the differences from the listed lines. A condition is matched by
 its quoted text and `mode`, an outcome by `operation` and `target`, one for one, so a repeat is counted. One gone and one

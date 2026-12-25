@@ -412,9 +412,10 @@ def test_the_text_list_holds_the_picture_steps(sleeper):
 
 
 @pytest.mark.parametrize(
-    ("side", "words"), [("before", "Nothing ran here before"), ("after", "This no longer runs")]
+    ("side", "words"),
+    [("before", "None of these steps ran before"), ("after", "None of these steps runs after this change")],
 )
-def test_an_empty_side_says_so(side, words):
+def test_an_empty_side_says_only_that_none_of_these_steps_ran(side, words):
     flow = {"trigger": "t", "before": [step("a", "b")], "after": [step("a", "b")], side: []}
     page = BeautifulSoup(render(flow_report(flow)), "html.parser")
     assert words in page.select_one("section.flow").get_text() and len(page.select("section.flow svg")) == 1
