@@ -42,12 +42,12 @@ In every command, put `REPO`, and any path under it, in single quotes, so that n
    in, `RANGE` is `folder:before..folder:after`, and the first `launch` takes `--before A --after B` in place of
    `--range "RANGE"`, with any `--before-name` and `--after-name` given. Ask if you cannot tell which is older.
    If `launch` prints no prompt, tell the person why and stop.
-2. Build the prompt with the floor: `code-manifest launch --repo REPO --range "RANGE" --skill-version 0.5.5`.
+2. Build the prompt with the floor: `code-manifest launch --repo REPO --range "RANGE" --skill-version 0.5.6`.
    This is the first command of a run and it checks that the plugin and the `code-manifest` command are one
    version; give the same options to every later `launch`. Two answers mean they are not, and nothing was
    written. Tell the person, start no explainer, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version`: the command is older than 0.5.5. Before you answer the person, read
+   - it refuses `--skill-version`: the command is older than 0.5.6. Before you answer the person, read
      `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,

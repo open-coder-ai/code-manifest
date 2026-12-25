@@ -16,6 +16,14 @@
   the documentation in a folder named `agents` are not listed.
 - A file in a test folder that holds something not listed there is named in one line.
 - The terminal line says what the page says when files were not scanned.
+- A new version of a package taken from a path or a git address of its own is not a new package.
+
+**What is listed**
+
+- `changed` lists a function that only gained or lost lines as changed, not added or removed, and saving the
+  report of a very large change is several times faster.
+- `changed` also lists the changed Python lines that stand outside every function.
+- A deleted file that was empty is named, and two unrelated empty files are no rename.
 
 ## 0.5.5
 
