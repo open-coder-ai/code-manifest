@@ -361,7 +361,7 @@ def _defined(versions: _Versions, side: int, file: str) -> dict[str, str]:
 
 def _mark_rule(versions: _Versions, rule: dict) -> None:
     """Set what the two versions say of an entry: renamed, still defined, or removed and not a function."""
-    ident = entry_identity(rule.get("entry_point") or "")
+    ident = entry_identity(rule)
     cited = next((c["citation"] for _, _, c in _items(rule) if c.get("citation")), None)
     file = ident[0] if ident else norm_file(cited["file"]) if cited else None
     if file is None:

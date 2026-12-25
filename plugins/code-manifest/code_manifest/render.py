@@ -13,7 +13,9 @@ from urllib.parse import quote, urlparse
 
 from . import __version__, outfile
 from . import flow as flows
+from .check import REWRITTEN
 from .doors import kinds_said
+from .impact import entry_parts
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
 from .text import say
@@ -185,11 +187,11 @@ def sr(text: str) -> str:
     return fill("sr.html", text=esc(text)) if text else ""
 
 
-def cite(c: dict, repo: dict, own: str = "") -> str:
+def cite(c: dict, repo: dict, own: str = "", whole: bool = False) -> str:
     """A citation as a link to its file line at its commit, or as plain text when there is no safe link.
 
     The file name and lines are drawn; the folders are there but not drawn, and so is the function when it
-    is own, the one the citation stands under.
+    is own, the one the citation stands under. With whole, the folders are drawn too.
     """
     full = cite_text(c)
     short = cite_text({**c, "function": None})
@@ -197,7 +199,7 @@ def cite(c: dict, repo: dict, own: str = "") -> str:
     rest = full[len(short) :]
     function = str(c.get("function") or "").rstrip().removesuffix("{").rstrip()
     ours = own and (function == own or own.endswith("." + function))
-    text = sr(folder) + esc(short[len(folder) :]) + (sr(rest) if ours else esc(rest))
+    text = (esc if whole else sr)(folder) + esc(short[len(folder) :]) + (sr(rest) if ours else esc(rest))
     href = cite_url(c, repo)
     if href:
         return fill("cite.html", href=esc(href), text=text)
@@ -721,6 +723,8 @@ def _plural(n: int, word: str) -> str:
 
 def rule_file(rule: dict) -> str:
     """The file a rule belongs to: the path in its entry point, else its area."""
+    if parts := entry_parts(rule):
+        return parts[1]
     entry = rule.get("entry_point") or ""
     if entry.endswith(")") and "(" in entry:
         return entry.rsplit("(", 1)[-1][:-1]
@@ -753,7 +757,11 @@ INDEX_PAGE = "code-manifest-report.html"  # the tool's name first: other tools w
 
 def area_of(rule: dict) -> str:
     """The page group of a rule: its area, else the file named in its entry point."""
-    return rule.get("area") or rule["entry_point"].rsplit("(", 1)[-1].rstrip(")") or "Changes"
+    if rule.get("area"):
+        return rule["area"]
+    if parts := entry_parts(rule):
+        return parts[1]
+    return rule["entry_point"].rsplit("(", 1)[-1].rstrip(")") or "Changes"
 
 
 def folded(rule: dict) -> bool:
@@ -804,11 +812,18 @@ def first_sentence(text: object) -> str:
     return joined
 
 
+def front_said(explanation: object) -> str:
+    """What the front says of an explanation: its first sentence, or all of it after a check rewrote it."""
+    given = explanation if isinstance(explanation, dict) else {}
+    text = given.get("text")
+    return " ".join(str(text or "").split()) if given.get(REWRITTEN) else first_sentence(text)
+
+
 def code_name(rule: dict) -> str:
     """The function's name in the code: the entry point without its file and without an opening brace."""
-    entry = str(rule.get("entry_point") or "")
-    name = entry.rpartition(" (")[0] if entry.endswith(")") else ""
-    return (name or entry).rstrip().removesuffix("{").rstrip()
+    parts = entry_parts(rule)
+    name = parts[0] if parts else str(rule.get("entry_point") or "")
+    return name.rstrip().removesuffix("{").rstrip()
 
 
 def shown_names(rule: dict) -> tuple[str, str, bool]:
@@ -889,7 +904,7 @@ def rule_facts(rule: dict, repo: dict, known: frozenset = frozenset()) -> list[t
         kind = "gone" if conditions or not rule.get("not_function") else "other"
         line = esc(word + had)
         # "Code removed" names nothing; what the lines did says more.
-        said = first_sentence((before.get("explanation") or {}).get("text"))
+        said = front_said(before.get("explanation"))
         if rule.get("not_function") and said:
             said = capital(re.sub(r"^before,\s*", "", said, flags=re.IGNORECASE))
             line = fill("gold_reach.html", mark="Before", text=prose(said))
@@ -948,7 +963,7 @@ def front_lines(rule: dict, repo: dict, known: frozenset) -> tuple[int, str]:
     """
     facts = rule_facts(rule, repo, known)
     if not facts:
-        said = first_sentence((rule.get("explanation") or {}).get("text"))
+        said = front_said(rule.get("explanation"))
         facts = [("said", gold_fact(prose(said), None, repo))] if said else []
     if not facts:
         return len(_FRONT["kinds"]), ""
@@ -999,7 +1014,7 @@ def look_first(
             rank, lines = front_lines(rule, repo, known)
             title, name, _ = shown_names(rule)
             href = f"{(pages or {}).get(area, '')}#{quote(rule['id'], safe='')}"
-            sentence = prose(first_sentence((rule.get("explanation") or {}).get("text")))
+            sentence = prose(front_said(rule.get("explanation")))
             said_line = fill("gold_said.html", text=sentence) if sentence and sentence not in lines else ""
             entry, open_entry = (
                 fill(
@@ -1091,7 +1106,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
             "doors_item.html",
             move="new" if d.get("move") == "new" else "gone",
             sentence=esc(d.get("says") or DOOR_SENTENCES[d["door"]]),
-            cite=cite(d["citation"], repo),
+            cite=cite(d["citation"], repo, whole="before" in d),
+            before=" before: " + cite(d["before"], repo, whole=True) if "before" in d else "",
         )
         for d in found.get("found") or []
         if d.get("door") in DOOR_SENTENCES
@@ -1324,8 +1340,16 @@ def flow_view(report: dict, n: int) -> str:
     spoken = flows.BACKTICKED.sub(r"\1", trigger)
     columns, pictures = [], []
     for key, title, steps, marks, empty, others, word in (
-        ("before", "Before", before, old, "Nothing ran here before", after, "to"),
-        ("after", "After this change", after, new, "This no longer runs", before, "from"),
+        ("before", "Before", before, old, "None of these steps ran before", after, "to"),
+        (
+            "after",
+            "After this change",
+            after,
+            new,
+            "None of these steps runs after this change",
+            before,
+            "from",
+        ),
     ):
         nothing = fill("flow_empty.html", text=esc(empty))
         side_notes = (report.get("flow_notes") or {}).get(key) or {}

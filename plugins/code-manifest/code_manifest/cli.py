@@ -277,7 +277,7 @@ def diagram_warnings(report: dict) -> list[str]:
             for outcome in rule.get("outcomes") or []:
                 key = _effect(outcome)
                 if key[0] in _EFFECT_OPERATIONS and key not in old:
-                    ident = entry_identity(rule.get("entry_point") or "")
+                    ident = entry_identity(rule)
                     return [say("warn_no_flow", name=ident[1] if ident else rule["title"])]
     return []
 
@@ -642,7 +642,10 @@ def show(out: str) -> int:
     run = Path(os.path.abspath(out))
     repo = repo_of(run)
     try:
-        pages = render_pages(json.loads((run / "report.json").read_text(encoding="utf-8")))
+        report = json.loads((run / "report.json").read_text(encoding="utf-8"))
+        if isinstance(report, dict):
+            check.mark_rewritten(run, report)
+        pages = render_pages(report)
         for old in run.glob("code-manifest-report-*.html"):  # file pages left by an earlier, larger run
             if old.name not in pages:
                 outfile.remove(old, below=repo, ours=outfile.page)

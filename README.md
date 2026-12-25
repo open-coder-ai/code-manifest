@@ -9,7 +9,25 @@ Use it when you review a pull request and want to understand what will happen af
 
 ## Install
 
-You need Python 3.10 or later and Git. Install the standard-library CLI so `code-manifest` is on the agent's `PATH`.
+You need Python 3.10 or later and Git.
+
+For Claude Code, use one of these two pairs of lines; no pip step is needed.
+
+In a terminal:
+
+```sh
+claude plugin marketplace add open-coder-ai/code-manifest
+claude plugin install code-manifest@code-manifest
+```
+
+In Claude Code's message box, not in the terminal:
+
+```text
+/plugin marketplace add open-coder-ai/code-manifest
+/plugin install code-manifest@code-manifest
+```
+
+For the other agents, install the standard-library CLI so `code-manifest` is on the agent's `PATH`.
 
 ```sh
 python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
@@ -19,7 +37,7 @@ To update, update both the plugin and this pip package (with the pip of the Pyth
 
 | Agent | Install | Run in the repository under review | Status |
 | --- | --- | --- | --- |
-| Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`, then `/plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Claude Code |
+| Claude Code | The lines above. | `/code-manifest main..HEAD` | used in Claude Code; used once on macOS (Apple silicon) with 0.5.4 |
 | Codex | `codex plugin marketplace add open-coder-ai/code-manifest`, then `codex plugin add code-manifest@code-manifest` | Select the Code manifest skill and ask it to explain `main..HEAD`. | used in Codex |
 | Cursor | In Customize, choose **From GitHub Repository**, import `open-coder-ai/code-manifest`, and install Code manifest. | `/code-manifest main..HEAD` | used in Cursor |
 | Devin | In Devin, open Plugins, choose Add plugin from repository, enter Repository https://github.com/open-coder-ai/code-manifest and Subdirectory plugins/code-manifest, then click Add; start a new session. | `/code-manifest:code-manifest main..HEAD` | used in Devin |

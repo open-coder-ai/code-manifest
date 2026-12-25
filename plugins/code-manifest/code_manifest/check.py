@@ -16,6 +16,8 @@ RANGE_FILE = "range.json"
 BEFORE_FILE = "report.before-check.json"
 NOTES_FILE = "check-notes.json"
 NOTES_BYTES = 65536
+# Set on an explanation in memory, for the page being drawn; no report holds it.
+REWRITTEN = "rewritten"
 _NOTES = outfile.record("verdict")
 _PACKAGE = Path(__file__).parent
 
@@ -169,6 +171,45 @@ def undo(run: Path) -> None:
         raise CheckError(say("report_tracked"))
     # Whatever the checker left in the report is what is being undone, so its content is not asked about.
     _write(run / "report.json", _before(run), outfile.any_content)
+
+
+def _parts(rule: dict) -> list[tuple[str, dict]]:
+    """A rule's explanations: its own, and that of what stood there before."""
+    before = rule.get("before")
+    found = (("now", rule), ("before", before if isinstance(before, dict) else {}))
+    return [(k, v["explanation"]) for k, v in found if isinstance(v.get("explanation"), dict)]
+
+
+def _rules(report: object) -> list[dict]:
+    rules = report.get("rules") if isinstance(report, dict) else None
+    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+
+
+def mark_rewritten(run: Path, report: dict) -> None:
+    """Mark each explanation of report that a check's note had rewritten.
+
+    That is: the checker left a note, and the text differs from the same entry's in the copy kept before the
+    check, a copy of a report of the same two commits.
+    """
+    kept, left = run / BEFORE_FILE, run / NOTES_FILE
+    if any(path.is_symlink() or not path.is_file() for path in (kept, left)):
+        return
+    old, made = _load(kept), report.get("run")
+    was = old.get("run") if isinstance(old, dict) else None
+    if not isinstance(made, dict) or not isinstance(was, dict) or not _verdict(left.read_bytes()):
+        return
+    if (was.get("base"), was.get("head")) != (made.get("base"), made.get("head")):
+        return
+    texts: dict[tuple[str, str], set[str]] = {}
+    for rule in _rules(old):
+        for side, explanation in _parts(rule):
+            said = " ".join(str(explanation.get("text")).split())
+            texts.setdefault((str(rule.get("entry_point")), side), set()).add(said)
+    for rule in _rules(report):
+        for side, explanation in _parts(rule):
+            earlier = texts.get((str(rule.get("entry_point")), side))
+            if earlier and " ".join(str(explanation.get("text")).split()) not in earlier:
+                explanation[REWRITTEN] = True
 
 
 def restore(run: Path) -> None:

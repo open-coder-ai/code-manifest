@@ -11,7 +11,7 @@ from .changes import Changes, inspect_range, overlaps
 from .defs import definitions
 from .flow import marks
 from .ids import flat, norm_file, read_source, resolve
-from .impact import parse_functions, rule_citations
+from .impact import entry_parts, parse_functions, rule_citations
 from .impact_names import exclusive
 from .pairing import code_lines, places
 from .text import say
@@ -537,7 +537,8 @@ def check_flow(flow: dict, rules: list[dict], repo: str, base: str, head: str) -
 
 def _describes(rule: dict, name: str) -> bool:
     """True when a rule's entry point or one of its cited functions names the lane."""
-    entry = str(rule.get("entry_point") or "").rpartition(" (")[0]
+    parts = entry_parts(rule)
+    entry = parts[0] if parts else ""
     cited = [c.get("function") or "" for _, c, _, _ in rule_citations(rule)]
     return any(_named(name, text) for text in (entry, *cited))
 

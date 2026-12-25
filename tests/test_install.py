@@ -167,6 +167,34 @@ def test_readme_starts_with_the_two_install_commands():
     assert "/plugin install code-manifest@code-manifest" in first
 
 
+@pytest.mark.parametrize(
+    ("where", "lines"),
+    [
+        (
+            "In a terminal:",
+            (
+                "claude plugin marketplace add open-coder-ai/code-manifest",
+                "claude plugin install code-manifest@code-manifest",
+            ),
+        ),
+        (
+            "In Claude Code's message box, not in the terminal:",
+            (
+                "/plugin marketplace add open-coder-ai/code-manifest",
+                "/plugin install code-manifest@code-manifest",
+            ),
+        ),
+    ],
+    ids=["terminal", "message box"],
+)
+def test_each_box_of_install_lines_says_where_it_goes(where, lines):
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    part = text.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
+    boxes = re.findall(r"^([^\n]+)\n\n```\w+\n(.*?)\n```$", part, re.MULTILINE | re.DOTALL)
+    # The terminal's lines come first: a person who has just opened one copies the first grey box.
+    assert boxes[0 if where == "In a terminal:" else 1] == (where, "\n".join(lines))
+
+
 @pytest.mark.skipif(shutil.which("claude") is None, reason="needs the claude CLI on PATH")
 def test_claude_validates_the_layout():
     """`claude plugin validate` passes on the marketplace and on the plugin folder, with no manifest warning.

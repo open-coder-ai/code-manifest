@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from .changes import Changes, inspect_range, overlaps
 from .ids import norm_file, read_source
 from .impact_names import parse_functions
@@ -46,10 +48,44 @@ def changed_functions(repo: str, range_: str, changes: Changes | None = None) ->
     return sorted(out, key=lambda i: (i["file"], i["name"]))
 
 
-def entry_identity(entry_point: str) -> tuple[str, str] | None:
-    """(file, qualified name) that an entry point of the form "name (file)" names; None otherwise."""
-    name, sep, rest = entry_point.rpartition(" (")
-    return (norm_file(rest[:-1]), name) if sep and rest.endswith(")") and name else None
+def split_entry(entry_point: str, files: Iterable[str] = ()) -> tuple[str, str] | None:
+    """(name, file) of an entry point "name (file)", both as written; None when it is not of that form.
+
+    The file is one of files when the entry ends with it. Else it is what the bracket that closes the entry
+    holds, so brackets in the name or in a folder's name stay where they are. When that cannot be found (a
+    folder with a bracket of one side only), it is what follows the last " (".
+    """
+    if not entry_point.endswith(")"):
+        return None
+    slashed = entry_point.replace("\\", "/")
+    cited = [len(tail) for f in files if slashed.endswith(tail := " (" + f.replace("\\", "/") + ")")]
+    at = len(entry_point) - max(cited) if cited else _opening(entry_point) - 1
+    if at < 0 or entry_point[at : at + 2] != " (":
+        at = entry_point.rfind(" (")
+    file = entry_point[at + 2 : -1]
+    return (entry_point[:at], file) if at > 0 and file else None
+
+
+def _opening(text: str) -> int:
+    """Where the bracket opens that the last character of text closes; -1 when none does."""
+    depth = 0
+    for at in range(len(text) - 1, -1, -1):
+        depth += {")": 1, "(": -1}.get(text[at], 0)
+        if not depth:
+            return at
+    return -1
+
+
+def entry_parts(rule: dict) -> tuple[str, str] | None:
+    """(name, file) of a rule's entry point, its citations settling which bracket opens the file."""
+    files = [c["file"] for _, c, _, _ in rule_citations(rule) if isinstance(c.get("file"), str)]
+    return split_entry(str(rule.get("entry_point") or ""), files)
+
+
+def entry_identity(rule: dict) -> tuple[str, str] | None:
+    """(file, qualified name) that a rule's entry point names; None when it names no file."""
+    parts = entry_parts(rule)
+    return (norm_file(parts[1]), parts[0]) if parts else None
 
 
 def rule_citations(rule: dict, path: str = "") -> list[tuple[str, dict, str | None, bool]]:
@@ -68,7 +104,7 @@ def named_functions(report: dict) -> set[tuple[str, str]]:
     """(file, qualified name) of every function a rule names: its entry point, or a citation in its body or before."""
     named: set[tuple[str, str]] = set()
     for rule in report.get("rules") or []:
-        if ident := entry_identity(rule.get("entry_point") or ""):
+        if ident := entry_identity(rule):
             named.add(ident)
         for _, cite, _, _ in rule_citations(rule):
             if cite.get("file") and cite.get("function"):

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.5
+
+- A file whose path has brackets, such as `src/app/(tabs)/index.tsx`, is named whole in the list and the headings.
+- An empty side of "How it runs" says only that none of these steps ran before, or runs after the change.
+- When the note of a check changed an explanation, the front of the page shows all of it, not its first sentence.
+- The README gives the install lines for a terminal and for Claude Code's message box, and says which is which.
+- A dangerous line that leaves a test file for the program is now shown as new, with both places; one that goes
+  from the program into the tests is shown as gone.
+
 ## 0.5.4
 
 **What a change is counted from**
