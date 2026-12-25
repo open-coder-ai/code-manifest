@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.5.6
+
+**What a change opens or closes**
+
+- A call or command split over lines is read as one. A change of quotes or layout alone is neither new nor gone.
+- One more place of a safety check turned off, text run as a program, a download that is run, wider rights or a
+  key read is shown as new, also when the project has the same elsewhere: "new here; the same stands already in"
+  and the file. A move inside the program says nothing.
+- For plain use of the network, a written-out address counts when the project does not have it yet.
+- A safety line that is taken out is shown as gone: a signature, checksum or permission check, and an image's
+  change to a user without root rights.
+- More forms are read, in Python, JavaScript, Go, Java, C#, Ruby, PHP, Rust, shell and .NET project files.
+- An option or name that only looks like one of these, a printed hint, a comment at a line's end and a page of
+  the documentation in a folder named `agents` are not listed.
+- A file in a test folder that holds something not listed there is named in one line.
+- The terminal line says what the page says when files were not scanned.
+- A new version of a package taken from a path or a git address of its own is not a new package, and a .NET package
+  is named as written.
+- Where the box lists nothing, it says that its list knows only common forms and misses many; the terminal line says
+  the same. The README and the limits say what is read, by language, and what a test measured: of 30 openly written
+  dangerous changes the program had not been tuned on, it saw 15 (2026-12-25).
+
+**What is listed**
+
+- `changed` lists a function that only gained or lost lines as changed, not added or removed, and saving the
+  report of a very large change is several times faster.
+- `changed` also lists the changed Python lines that stand outside every function.
+- A deleted file that was empty is named, and two unrelated empty files are no rename.
+
 ## 0.5.5
 
 - A file whose path has brackets, such as `src/app/(tabs)/index.tsx`, is named whole in the list and the headings.

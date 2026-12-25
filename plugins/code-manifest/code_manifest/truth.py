@@ -180,7 +180,7 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
     side, file = 0 if before else 1, norm_file(c["file"])
     text = versions.text(side, file)
     loose = kind == "outcomes"
-    here = code_lines(text, loose)
+    here = _lines_of(versions, side, file, loose)
     lo, hi = c["start_line"], c.get("end_line", c["start_line"])
     if kind == "decisions":
         part = expression(item["condition"])
@@ -193,7 +193,7 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
         if len(part) < 3:
             return
     other = versions.path(file, 1 - side)
-    there = code_lines(versions.text(1 - side, other), loose)
+    there = _lines_of(versions, 1 - side, other, loose)
     if kind == "outcomes" and (mine := _holder(versions, side, file, lo)):
         # Within one name: the same line in another function says nothing about this one.
         named = [d for d in _definitions(versions, 1 - side, other) if d.name == mine.name]
@@ -215,11 +215,11 @@ def _mark_item(versions: _Versions, before: bool, kind: str, item: dict) -> None
     # New code whose words stood before is not the same line when a value it uses is set differently
     # at every place the old function held them.
     if line and not before:
-        at = next((n for n in places(code_lines(text, loose), part) if lo <= n <= hi), lo)
+        at = next((n for n in places(_lines_of(versions, side, file, loose), part) if lo <= n <= hi), lo)
         name, set_here = _function_at(versions, side, file, at)[0], _set_above(versions, side, file, at, part)
         theirs_at = [
             n
-            for n in places(code_lines(versions.text(1 - side, other), loose), part)
+            for n in places(_lines_of(versions, 1 - side, other, loose), part)
             if _function_at(versions, 1 - side, other, n)[0] == name
         ]
         if theirs_at and all(_set_above(versions, 1 - side, other, n, part) != set_here for n in theirs_at):

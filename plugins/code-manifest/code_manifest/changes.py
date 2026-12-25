@@ -37,6 +37,13 @@ _CARRIED = 0.6
 _COMPARED_LINES = 200_000
 _COMPARED_TOKENS = 30_000_000
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", re.MULTILINE)
+# The ids of a file with nothing in it, in a repository of either hash.
+_EMPTY = frozenset(
+    [
+        "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813",
+    ]
+)
 
 
 class InspectionError(RuntimeError):
@@ -205,6 +212,7 @@ def _select(
                     objects.add(oid)
     sizes = _sizes(repo, objects)
     files, listed, pairs = {}, [], {}
+    unpaired = False
     while records:
         added, _, file = records.popleft().split("\t", 2)
         if not file:  # a rename: the two names follow
@@ -213,6 +221,14 @@ def _select(
         name, old, new, status, old_mode, new_mode = blobs[file]
         renamed = status == "R"
         listed.append((file, status))
+        # git pairs any two empty files; with nothing in common, one was deleted and another added.
+        if renamed and old == new and old in _EMPTY and name.rsplit("/", 1)[-1] != file.rsplit("/", 1)[-1]:
+            unpaired = True
+            result.skipped.append({"file": shown(name), "reason": say("empty_deleted"), "kind": "mode"})
+            continue
+        if status == "D" and old in _EMPTY:
+            result.skipped.append({"file": shown(file), "reason": say("empty_deleted"), "kind": "mode"})
+            continue
         if renamed:
             result.renamed[shown(file)] = shown(name)
             if old != new:
@@ -250,7 +266,7 @@ def _select(
             skip(f"over {_SKIP['max_bytes']} bytes")
         else:
             _take(files, pairs, file, status, old, new)
-    if result.renamed:
+    if result.renamed or unpaired:
         plain = git_names(repo, *diff, "--name-status", "-z", "--")
         if plain is None:
             raise InspectionError("git diff could not list changed files.")

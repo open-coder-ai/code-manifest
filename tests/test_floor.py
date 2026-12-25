@@ -158,6 +158,32 @@ def test_changed_functions_and_lines(repo):
     )
 
 
+def test_lines_only_gained_or_lost_do_not_make_a_function_added_or_removed(tmp_path):
+    """A function that stands on both sides is changed, whichever side alone holds the changed lines."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "m.py").write_text(
+        "def grows(a):\n    return a\n\n\ndef shrinks(b):\n    print(b)\n    return b\n"
+        "\n\ndef goes():\n    return 1\n"
+    )
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-q", "-m", "a")
+    first = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "m.py").write_text(
+        "def grows(a):\n    a += 1\n    return a\n\n\ndef shrinks(b):\n    return b\n"
+        "\n\ndef comes():\n    return 2\n"
+    )
+    git(tmp_path, "commit", "-qam", "b")
+    found = {f["name"]: f for f in changed_functions(str(tmp_path), first + "..HEAD")}
+    assert {n: f["change"] for n, f in found.items()} == {
+        "grows": "changed",
+        "shrinks": "changed",
+        "goes": "removed",
+        "comes": "added",
+    }
+    assert (found["grows"]["base"], found["grows"]["head"]) == (1, 1)
+    assert (found["shrinks"]["base"], found["shrinks"]["head"]) == (5, 6)
+
+
 def test_nested_function_changes_are_listed(tmp_path):
     """A change inside a nested function lists both the nested and the enclosing function."""
     git(tmp_path, "init", "-q")

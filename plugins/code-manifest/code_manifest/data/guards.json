@@ -1,0 +1,60 @@
+{
+ "says": {
+  "signature": "takes out a signature check",
+  "checksum": "takes out a checksum check",
+  "permission": "takes out a permission check",
+  "image-user": "takes out the image's change to a user without root rights"
+ },
+ "lines": [
+  {"name": "checksum", "kinds": ["code"], "pattern": "(?i)(?:!==?|===?)\\s{0,4}[\\w.]{0,40}(?:want|expected)_?(?:sum|digest|hash|checksum|sha\\d{0,3})\\b"},
+  {"name": "permission", "kinds": ["code"], "pattern": "(?:\\bdenyAccessUnlessGranted|\\$this->authorize|\\bGate::authorize|@PreAuthorize)\\s{0,9}\\(|\\[Authorize\\b|\\bauthorize!"},
+  {"name": "signature", "kinds": ["code"], "pattern": "\\.verify(?:_strict)?\\s{0,9}\\([^)\\n]{0,80}?\\b(?:sig|signature)\\b"},
+  {
+   "name": "signature",
+   "kinds": [
+    "shell",
+    "docker",
+    "workflow",
+    "package-json",
+    "command"
+   ],
+   "pattern": "\\b(?:gpg2?\\b[^|;&\\n]{0,120}?\\s--verify\\b|gpgv\\b|cosign\\s{1,9}verify(?:-blob)?\\b|minisign\\s{1,9}-V)"
+  },
+  {
+   "name": "checksum",
+   "kinds": [
+    "shell",
+    "docker",
+    "workflow",
+    "package-json",
+    "command"
+   ],
+   "pattern": "\\b(?:sha(?:1|224|256|384|512)sum|shasum|md5sum|b2sum)\\b[^|;&\\n]{0,120}?(?:\\s-[a-zA-Z]{0,4}c\\b|\\s--check\\b)|\\b(?:sha(?:256|512)sum|shasum)\\b[^\\n]{0,120}\\|\\s{0,9}grep\\b"
+  },
+  {
+   "name": "image-user",
+   "kinds": [
+    "docker"
+   ],
+   "pattern": "^\\s{0,9}USER\\s{1,9}(?!(?:root|0)(?:\\s|:|$))\\S"
+  },
+  {
+   "name": "signature",
+   "kinds": [
+    "code"
+   ],
+   "pattern": "\\b(?:timingSafeEqual|hash_equals|hmac\\.Equal|subtle\\.ConstantTimeCompare|MessageDigest\\.isEqual|FixedTimeEquals|secure_compare|fixed_length_secure_compare|verify_signature!|jwt\\.verify|jwt\\.Verify|verifySignature|verify_slice)\\s{0,9}\\("
+  }
+ ],
+ "python_calls": {
+  "compare_digest": "signature",
+  "verify_signature": "signature"
+ },
+ "python_decorators": {
+  "login_required": "permission",
+  "permission_required": "permission",
+  "requires_auth": "permission",
+  "staff_member_required": "permission",
+  "permission_classes": "permission"
+ }
+}

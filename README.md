@@ -90,7 +90,7 @@ This prints the commit IDs, Python functions, changed regions in other text file
 
 ```text
 2 entries explained
-What it opens or closes: nothing the program looks for was seen.
+What it opens or closes: the program's list found nothing. It knows only common forms and misses many: read the change.
 code-manifest-report.html written
 ```
 
@@ -105,7 +105,7 @@ What a report costs, as measured on 2026-12-22 on eight small test changes with 
 mean of 60,594 tokens and 157 seconds. The token count includes what the agent loads before its task.
 
 Before it hands over to the explainer, `code-manifest launch` moves an earlier run's report and drafts from
-`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes nothing. `launch --continue` moves nothing.
+`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes no report and no draft; comparing two folders, it replaces the copy it kept of the earlier two. `launch --continue` moves nothing.
 It refuses to start the same range again within 60 minutes while no report is saved; `launch --again` starts over.
 
 `save` compares the new report with each earlier one of the same two commits. It counts texts of five words or more
@@ -148,6 +148,18 @@ For Python `.py` files the tool matches changed lines to functions and warns if 
 The tool checks the revision, file, line range and quoted conditions in structured citations. For Python it checks that the lines are inside the named function. Elsewhere it accepts lines up to 30 lines from a change on the cited side. This is weaker than function containment. Only a citation that overlaps changed lines counts toward region coverage. Missing coverage triggers a warning and the report can still save.
 
 The **Not explained** list at the end of `code-manifest-report.html` names each skipped file and gives the reason. The commands also print a warning for each one. The tool skips binary files. For text files other than `.py`, it skips files over 1 MiB at either commit and files matching [configured patterns](plugins/code-manifest/code_manifest/data/skip_files.json) for lock files, minified assets, vendored code and generated files.
+
+### What a change opens or closes
+
+A box on the page, and one line in the terminal, list what the program itself finds in the two versions: use of the
+network, a download that is run, keys being read, a safety check turned off or taken out, wider rights, new
+packages, what runs at install or start, text run as a program, changes to an agent's instructions, and hidden
+characters. It reads a list of common forms, so it misses many. In a test with 30 openly written dangerous changes it
+had not been tuned on, it saw 15 (2026-12-25). An empty box does not mean the change is safe: read the change.
+
+**New** is a thing the project did not have. For a check turned off, text run as a program, a download that is run,
+wider rights and a key read, one more place is new too, and the box says where the same already stands. **Gone** is
+what stands nowhere after the change, or a safety line that was taken out. A move inside the program is neither. [Limits](plugins/code-manifest/skills/code-manifest/references/limits.md) says what is read, by language.
 
 ## What it does not promise
 

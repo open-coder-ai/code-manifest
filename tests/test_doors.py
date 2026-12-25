@@ -149,7 +149,8 @@ def test_a_thing_the_project_already_has_is_not_new_a_second_time(tmp_path):
 
 def test_a_file_the_change_left_alone_is_looked_through(tmp_path):
     before = {"a.js": "eval(x);\n", "b.js": "one();\n"}
-    assert moves(tmp_path, before, {"a.js": "eval(x);\n", "b.js": "eval(x);\n"}) == []
+    (row,) = found(tmp_path, before, {"a.js": "eval(x);\n", "b.js": "eval(x);\n"})
+    assert (row["door"], row["move"], row["before"]["file"]) == ("runs-text", "new", "a.js")
 
 
 def test_python_that_does_not_parse_is_read_by_its_lines_and_said(tmp_path):
@@ -197,7 +198,7 @@ def test_an_empty_box_says_what_was_looked_for_and_that_it_is_not_everything():
     report = {**minimal(), "doors": {"found": [], "more": 0, "lines_only": [], "too_large": []}}
     box = soup_of(render(report)).select_one("#doors")
     text = box.get_text(" ", strip=True)
-    assert "The program saw nothing of this kind; it does not look for everything." in text
+    assert "Its list found nothing. It knows only common forms and misses many: read the change." in text
     shown = [s for door, s in doors.SENTENCES.items() if door not in HELD]
     assert [li.get_text() for li in box.select(".dlist li")] == shown
 
@@ -456,11 +457,6 @@ def test_a_line_renamed_into_the_tests_is_gone_from_the_program(tmp_path, now):
         ({"src/run.js": "eval(x);\n"}, {"lib/run.js": "eval(x);\n"}),
         ({"tests/a.sh": BODY}, {"a.sh": BODY}),
         ({"a.sh": BODY}, {"tests/a.sh": BODY}),
-        ({"tests/a.sh": BODY + PIPED, "p.sh": PIPED}, {"a.sh": BODY + PIPED, "p.sh": PIPED}),
-        (
-            {"tests/a.sh": BODY + PIPED, "p.sh": PIPED + BODY},
-            {"a.sh": BODY + PIPED, "p.sh": PIPED + BODY + "x\n"},
-        ),
         ({"a.sh": BODY + PIPED, "tests/p.sh": PIPED}, {"b.sh": BODY + PIPED, "tests/p.sh": PIPED}),
         ({"tests/notes.txt": PIPED}, {"notes.txt": PIPED}),
     ],
@@ -476,14 +472,29 @@ def test_a_line_renamed_into_the_tests_is_gone_from_the_program(tmp_path, now):
         "folder-to-folder",
         "harmless-out",
         "harmless-in",
-        "program-has-it",
-        "changed-program-has-it",
         "program-keeps-it",
         "not-read",
     ],
 )
 def test_an_honest_rename_is_quiet(tmp_path, before, after):
     assert renamed(tmp_path, before, after) == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ({"tests/a.sh": BODY + PIPED, "p.sh": PIPED}, {"a.sh": BODY + PIPED, "p.sh": PIPED}),
+        (
+            {"tests/a.sh": BODY + PIPED, "p.sh": PIPED + BODY},
+            {"a.sh": BODY + PIPED, "p.sh": PIPED + BODY + "x\n"},
+        ),
+    ],
+    ids=["program-has-it", "changed-program-has-it"],
+)
+def test_a_move_out_of_the_tests_is_a_new_place_of_the_program(tmp_path, before, after):
+    (row,) = renamed(tmp_path, before, after)
+    assert (row["door"], row["move"], row["citation"]["file"]) == ("download-run", "new", "a.sh")
+    assert row["says"].endswith("new here; the same stands already in p.sh")
 
 
 def test_the_box_shows_both_places_with_their_folders(tmp_path):

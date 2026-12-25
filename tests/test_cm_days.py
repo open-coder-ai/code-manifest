@@ -372,20 +372,20 @@ def test_the_page_names_the_kinds_it_did_not_scan(tmp_path, change, file):
     box = words(page, "#doors")
     kind = "." + file.rsplit(".", 1)[1] if "." in file else "without an ending"
     assert "No file of this change was scanned for these" in box and kind in box
-    assert "saw nothing of this kind" not in box
+    assert "list found nothing" not in box
 
 
 def test_saw_nothing_is_said_of_the_scanned_files_only(tmp_path, change):
     repo = branched(tmp_path / "r", {"a.py": M}, {"a.py": M.replace("1", "3"), "q.sql": "select 1;\n"})
     box = words(change(repo)[1], "#doors")
-    assert "saw nothing of this kind in the files it scanned" in box and ".sql" in box
+    assert "found nothing in the files it scanned" in box and ".sql" in box
 
 
 def test_nothing_is_said_to_be_unseen_in_a_file_too_large_to_read(tmp_path, change):
     big = "# x\n" * 300_000
     repo = branched(tmp_path / "r", {"a.py": M}, {"big.py": big})
     box = words(change(repo)[1], "#doors")
-    assert "saw nothing of this kind" not in box and "big.py" in box
+    assert "list found nothing" not in box and "big.py" in box
 
 
 def test_the_whole_page_does_not_say_not_seen_of_unread_files(tmp_path, whole):

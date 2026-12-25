@@ -23,3 +23,24 @@ outside the repository, the call holds the repository's full path, so its folder
 repository are started by the command itself, without tools: it sends the code of the functions to your client's
 model.
 The page of a whole repository quotes the first full paragraph of its README, which nothing checks.
+
+## What the box "what this change opens or closes" knows
+
+The program reads a list of common forms. It misses many: in a test with 30 openly written dangerous changes it had
+not been tuned on, it saw 15 (2026-12-25). An empty box does not mean a change is safe.
+
+- Every file it can read: hidden characters; changes to an agent's instructions, hooks and settings files.
+- Python, by its syntax tree: common web, mail and socket calls; `eval`, `exec`, unsafe loading and shell commands
+  built from text; certificate and token signature checks turned off; key files and key-like environment names; modes
+  every user may write; install hooks; a comparison of digests or a login or permission decorator taken out.
+- JavaScript and TypeScript: `fetch`, `axios`, `got`, sockets; `eval`, `new Function`, built commands; certificate
+  checks turned off; key-like environment names; npm's key file; `package.json` packages and install scripts.
+- Go, Java, Kotlin, C#, Ruby, PHP and Rust, line by line: the best-known calls that skip a certificate, host or
+  token check, run text, read a key or use the network; some comparisons and permission checks taken out. Much less
+  is known here than for Python or JavaScript.
+- Shell, Dockerfiles and workflows: `curl` and `wget`, a download piped into a shell, wider rights, `sudo` without a
+  password, keys, packages, `eval`; a signature or checksum check or an image's user taken out; a workflow's write
+  rights, secrets, actions and outside text in a run step.
+- Packages from `requirements*.txt`, `pyproject.toml`, `setup.py`, `setup.cfg`, `package.json`, `go.mod`,
+  `Cargo.toml`, `Gemfile` and .NET project files.
+- Not read: other kinds of file, what is built from pieces or hidden on purpose, and what a library does inside.

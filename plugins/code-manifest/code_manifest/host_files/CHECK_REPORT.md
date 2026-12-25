@@ -22,11 +22,11 @@ In every command, put `REPO`, and any path under it, in single quotes, so that n
 
 1. Settle `REPO`, the absolute path of the repository that holds the report. Pass `--range "RANGE"` below only
    when the person named a range.
-2. Run `code-manifest check --repo REPO --skill-version 0.5.5`. This also checks that the plugin and the
+2. Run `code-manifest check --repo REPO --skill-version 0.5.6`. This also checks that the plugin and the
    `code-manifest` command are one version. Two answers mean they are not, and nothing was written. Tell the
    person, start no checker, and wait:
    - it prints lines that start `code-manifest: Two versions`: show them all as they are;
-   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.5. Before you
+   - it refuses `--skill-version` or does not know `check`: the command is older than 0.5.6. Before you
      answer the person, read `references/two-versions.md` and show the lines it gives.
 
    Go on only when the person says so after that: run the command again with `--other-version-ok` added, or,
