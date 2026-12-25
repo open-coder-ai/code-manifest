@@ -14,7 +14,7 @@ from urllib.parse import quote, urlparse
 from . import __version__, outfile
 from . import flow as flows
 from .check import REWRITTEN
-from .doors import kinds_said
+from .doors import kinds_said, looked
 from .impact import entry_parts
 from .pairing import also_needs, pair_conditions, plain, test_of
 from .settings import holds_jobs, proves_little
@@ -1113,9 +1113,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         if d.get("door") in DOOR_SENTENCES
     ]
     empty = "doors_empty"
-    left = found.get("unscanned") or found.get("too_large") or skipped
-    if left:
-        empty = "doors_unread" if found.get("nothing_scanned") else "doors_empty_scanned"
+    if (much := looked(found, skipped)) != "all":
+        empty = "doors_unread" if much == "unread" else "doors_empty_scanned"
     body = fill("doors_note.html", text=esc(say(empty)))
     if items:
         body = fill("doors_list.html", items="".join(items[:DOORS_SHOWN]))
@@ -1129,6 +1128,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
         notes.append(say("doors_lines_only", files=_named(names)))
     if names := found.get("too_large"):
         notes.append(say("doors_too_large", files=_named(names)))
+    if names := found.get("in_tests"):
+        notes.append(say("doors_in_tests", files=_named(names)))
     if found.get("partly"):
         notes.append(say("doors_partly"))
     if kinds := found.get("unscanned"):

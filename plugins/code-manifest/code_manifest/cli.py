@@ -21,7 +21,7 @@ from .cite import (
     unchanged_steps,
     unchanged_warnings,
 )
-from .doors import doors, kinds_said
+from .doors import doors, kinds_said, looked
 from .earlier import MoveError, copied_count, just_started, mark_started, move_earlier
 from .flow import without_whens
 from .gitexe import GitMissing
@@ -569,7 +569,8 @@ def save(out: str, draft: dict, repo: str, range_: str) -> int:
     for key in ("counted", "uncommitted_said"):
         if key in run:
             print(run[key])
-    print(doors_line(report["doors"]))
+    rows = (report.get("run") or {}).get("skipped") or []
+    print(doors_line(report["doors"], len({item["file"] for item in rows if "kind" not in item})))
     status = show(out)
     if retry:
         asked = "flow_retry" if flow_found else "flow_retry_marked"
@@ -619,15 +620,21 @@ def old_names_cited(report: dict, renamed: dict[str, str]) -> None:
             cite["file"] = renamed[cite["file"]]
 
 
-def doors_line(found: dict) -> str:
-    """One line that says how much the change opens or closes."""
+def doors_line(found: dict, skipped: int = 0) -> str:
+    """One line that says how much the change opens or closes, and what the page's box says of the rest."""
     moves = [d["move"] for d in found["found"]]
-    if not moves and found.get("unscanned"):
-        kinds = kinds_said(found["unscanned"])
-        return say("doors_unread_line" if found.get("nothing_scanned") else "doors_partly_line", kinds=kinds)
-    if not moves:
-        return say("doors_none")
-    return say("doors_some", new=moves.count("new"), gone=moves.count("gone"))
+    much = looked(found, skipped)
+    if moves:
+        line = say("doors_some", new=moves.count("new"), gone=moves.count("gone"))
+    elif much == "all":
+        line = say("doors_none")
+    elif kinds := found.get("unscanned"):
+        line = say("doors_unread_line" if much == "unread" else "doors_partly_line", kinds=kinds_said(kinds))
+    else:
+        line = say("doors_unread_bare" if much == "unread" else "doors_partly_bare")
+    if names := found.get("in_tests"):
+        line += " " + say("doors_in_tests", files=", ".join(names[:3]))
+    return line
 
 
 def schema_text() -> str:

@@ -1029,6 +1029,13 @@ def _same_rules(old: str, new: str) -> bool:
         return old.split() == new.split()
 
 
+def looked(found: dict, skipped: int = 0) -> str:
+    """How much of the change was scanned: "all", "partly" or "unread". The page and the terminal both ask."""
+    if not (found.get("unscanned") or found.get("too_large") or skipped):
+        return "all"
+    return "unread" if found.get("nothing_scanned") else "partly"
+
+
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     """What the change adds to the project or takes out of it, by id, each with a citation.
 
@@ -1043,6 +1050,8 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     seen: list[list[tuple[Hit, str, bool, str]]] = [[], []]
     # What the changed test files held before, with what they are not read for: (not changed, name, line).
     tried: dict[tuple, tuple[bool, str, int]] = {}
+    # What the test files are not read for, as the head has it: (kind, key) to file.
+    quiet: dict[tuple, str] = {}
     by_lines, too_large, left = [], [], _LIMITS["change_chars"]
     unscanned: set[str] = set()
     scanned = 0
@@ -1075,6 +1084,8 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
                 if side == 0 and is_test_file(names[0]):
                     place = (not near, names[0], hit.line)
                     tried[hit.door, hit.key] = min(place, tried.get((hit.door, hit.key), place))
+                if side == 1 and not _counts(hit, names[side]):
+                    quiet[hit.door, hit.key] = names[side]
                 if _counts(hit, names[side]):
                     seen[side].append((hit, file, near, names[side]))
     found = []
@@ -1126,6 +1137,8 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
                     (hit.door, move, file, hit.line, commit, (bool(hit.about), told), hit.key, name, place)
                 )
     found = _from_tests(repo, base, found, tried, read[0])
+    had = {(h.door, h.key) for h, *_ in seen[0]} | set(tried)
+    in_tests = sorted({_visible(name) for thing, name in quiet.items() if thing not in had})
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}
     for door, move, file, line, commit, told, thing, name, before in sorted(
@@ -1161,6 +1174,7 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         "lines_only": sorted(set(by_lines)),
         "too_large": too_large,
         **({"partly": True} if partly else {}),
+        **({"in_tests": in_tests} if in_tests else {}),
         **({"unscanned": sorted(unscanned)} if unscanned else {}),
         **({} if scanned else {"nothing_scanned": True}),
     }
