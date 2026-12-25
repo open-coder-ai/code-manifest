@@ -11,6 +11,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .changes import Changes
+from .guards import SAYS as GUARD_SAYS
+from .guards import guards
 from .ids import git_names, read_source
 from .logical import call_from, joined, only_printed, plain, quoted_at
 from .names import shown
@@ -1013,6 +1015,18 @@ def _added(rows: list, before: list) -> list:
     return out
 
 
+def _removed(safety: list, base: str) -> list:
+    """A row for each safety line the changed files have less of than they had; a move is not one less."""
+    left = Counter(row[0] for row in safety[0]) - Counter(row[0] for row in safety[1])
+    out = []
+    for which, line, file, name, _ in sorted(safety[0], key=lambda r: (not r[4], r[2], r[1])):
+        if left[which] > 0:
+            left[which] -= 1
+            told = (True, GUARD_SAYS[which])
+            out.append(("check-off", "gone", file, line, base, told, ("taken out", which), name, None))
+    return out
+
+
 def _visible(name: str) -> str:
     """A file's name as a sentence may hold it."""
     name = "".join(c for c in name if c.isprintable())
@@ -1052,6 +1066,8 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     tried: dict[tuple, tuple[bool, str, int]] = {}
     # What the test files are not read for, as the head has it: (kind, key) to file.
     quiet: dict[tuple, str] = {}
+    # The safety lines of the program's changed files, per side: (which, line, file, name, changed).
+    safety: list[list[tuple]] = [[], []]
     by_lines, too_large, left = [], [], _LIMITS["change_chars"]
     unscanned: set[str] = set()
     scanned = 0
@@ -1077,6 +1093,10 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             found, lines_only = hits(text, file if alike else names[side], every=True)
             if lines_only:
                 by_lines.append(file)
+            if not is_test_file(names[side]):
+                for which, line in guards(text, kind_of(names[side], text), names[side]):
+                    changed = any(lo <= line <= hi for lo, hi in spans[file][side])
+                    safety[side].append((which, line, file, names[side], changed))
             for hit in found:
                 if hit.door in HELD or (relaid and hit.door == "agent-rules"):
                     continue
@@ -1137,6 +1157,7 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
                     (hit.door, move, file, hit.line, commit, (bool(hit.about), told), hit.key, name, place)
                 )
     found = _from_tests(repo, base, found, tried, read[0])
+    found += _removed(safety, base)
     had = {(h.door, h.key) for h, *_ in seen[0]} | set(tried)
     in_tests = sorted({_visible(name) for thing, name in quiet.items() if thing not in had})
     order = list(SENTENCES)
