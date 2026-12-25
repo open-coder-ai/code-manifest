@@ -217,6 +217,15 @@ def pair_conditions(gone: list[dict], new: list[dict]) -> tuple[list[tuple], lis
     return rows, only_gone, only_new
 
 
+class Lines(list):
+    """Lines of tokens that keep, from the first search on, where each token stands.
+
+    Not to be changed in place after that.
+    """
+
+    stands: tuple | None = None
+
+
 def code_lines(text: str, loose: bool = False) -> list[list[str]]:
     """Each line's tokens, without what ends it; a line that is only a comment has none.
 
@@ -225,7 +234,7 @@ def code_lines(text: str, loose: bool = False) -> list[list[str]]:
     """
     ends = {",", ";"} | (_CLOSE if loose else set())
     marks = tuple(_DATA["comment_starts"])
-    found = [[] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines()]
+    found = Lines([] if line.lstrip().startswith(marks) else tokens(line) for line in text.splitlines())
     for line in found:
         while line and line[-1] in ends:
             line.pop()
@@ -236,10 +245,24 @@ def places(lines: list[list[str]], part: list[str]) -> list[int]:
     """The line (from 1) of each place the tokens of part stand, whatever the white space and line breaks."""
     if not part:
         return []
-    flat = [(t, n) for n, line in enumerate(lines, 1) for t in line]
-    words = [t for t, _ in flat]
+    words, numbers, where = getattr(lines, "stands", None) or _stands(lines)
     size = len(part)
-    return [flat[i][1] for i, t in enumerate(words) if t == part[0] and words[i : i + size] == part]
+    return [numbers[i] for i in where.get(part[0], ()) if words[i : i + size] == part]
+
+
+def _stands(lines: list[list[str]]) -> tuple[list[str], list[int], dict[str, list[int]]]:
+    """Every token in order, the line of each, and where each word stands; kept on Lines."""
+    words: list[str] = []
+    numbers: list[int] = []
+    for n, line in enumerate(lines, 1):
+        words += line
+        numbers += [n] * len(line)
+    where: dict[str, list[int]] = {}
+    for i, t in enumerate(words):
+        where.setdefault(t, []).append(i)
+    if isinstance(lines, Lines):
+        lines.stands = words, numbers, where
+    return words, numbers, where
 
 
 def still_at(part: list[str], there: list[list[str]], here: list[list[str]]) -> int | None:
