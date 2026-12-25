@@ -68,6 +68,9 @@ _PACKAGE_LISTS = re.compile(
     r"^(?:project/dependencies|project\.optional-dependencies/.*|dependency-groups/.*"
     r"|build-system/requires|tool\.uv/dev-dependencies)$"
 )
+_DOTNET = re.compile(
+    r"<Package(?:Reference|Version)\s{1,9}(?:Include|Update)\s{0,9}=\s{0,9}\"([\w.-]{1,100})\""
+)
 _POETRY = re.compile(r"^tool\.poetry(?:\.group\.[^.]{1,80})?\.(?:dev-)?dependencies$")
 
 
@@ -561,6 +564,8 @@ class _Python:
                 self._routes(node, out)
             elif isinstance(node, ast.Assign):
                 self._assign(node, out)
+            elif isinstance(node, ast.Dict):
+                self._unverified(node, out)
             elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
                 if self.dotted(node.value) != "os.environ":
                     continue
@@ -687,6 +692,13 @@ class _Python:
                     if target.attr == "verify" and not self._session(target.value):
                         continue
                     out.append(Hit(rule["door"], (rule["name"], target.attr), node.lineno))
+
+    def _unverified(self, node: ast.Dict, out: list[Hit]) -> None:
+        """A table of options that says a token's signature is not to be verified."""
+        for key, value in zip(node.keys, node.values, strict=True):
+            named = isinstance(key, ast.Constant) and key.value == "verify_signature"
+            if named and isinstance(value, ast.Constant) and value.value is False:
+                out.append(Hit("check-off", ("signature check turned off", "verify_signature"), value.lineno))
 
     def _routes(self, node: ast.AST, out: list[Hit]) -> None:
         for rule in (r for r in _DATA["python"] if r["type"] == "route"):
@@ -861,6 +873,12 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
         out += _package_json(text) + line_hits(
             text, kind, frozenset({"download-run", "net-out", "check-off"})
         )
+    elif kind == "dotnet":
+        out += [
+            _package(found[1], "", n)
+            for n, line in enumerate(text.split("\n"), 1)
+            for found in _DOTNET.finditer(line[: _LIMITS["line_chars"]])
+        ]
     elif kind in ("requirements", "go-mod", "cargo", "gemfile"):
         out += _manifest(text, kind)
     elif kind:
