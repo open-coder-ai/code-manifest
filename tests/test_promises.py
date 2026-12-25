@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,12 +14,10 @@ from test_planted_git_config import TRAP, git, plant, ran, sign, stale
 from code_manifest import cli
 from code_manifest.gitexe import GitMissing, git_exe
 from code_manifest.ids import git_command
+from code_manifest.render import render_pages
 from code_manifest.whole import writers
 
 POSIX = pytest.mark.skipif(os.name == "nt", reason="the stand-in programs are shell scripts")
-
-# Code that leaves a mark beside itself whenever anything runs or imports it.
-MARKS = "open(__file__ + '.ran', 'w').close()\n"
 
 
 def tree(top: Path) -> set[str]:
@@ -28,13 +27,16 @@ def tree(top: Path) -> set[str]:
 
 def test_the_code_of_the_project_is_read_and_not_run(tmp_path, monkeypatch):
     """README: "Code manifest reads the code and is built not to run it"."""
-    repo = tmp_path / "project"
+    repo, mark = tmp_path / "project", tmp_path / "ran"
     repo.mkdir()
     base, _ = _build(repo)
+    marks = (
+        f"open({str(mark)!r}, 'w').close()\n"  # leaves the mark however it is run: by name, import or exec
+    )
     names = ["setup.py", "conftest.py", "__init__.py", "__main__.py", "sitecustomize.py"]
     for name in ["m.py", *names]:
         with (repo / name).open("a", encoding="utf-8") as out:  # at the end, so the cited lines stay
-            out.write(MARKS)
+            out.write(marks)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "marks")
     head = git(repo, "rev-parse", "HEAD")
@@ -57,13 +59,13 @@ def test_the_code_of_the_project_is_read_and_not_run(tmp_path, monkeypatch):
         ["whole", "page", str(repo)],
     ):
         cli.main(args)
-        assert not list(repo.rglob("*.ran")), args
+        assert not mark.exists(), args
         if args[0] == "save":
             assert (run / "report.json").is_file(), "the draft was not saved, so nothing was read for it"
 
     # The mark is live: running one of the files leaves it.
     subprocess.run([sys.executable, str(repo / "m.py")], check=True)
-    assert (repo / "m.py.ran").exists()
+    assert mark.exists()
 
 
 def test_the_plan_of_a_whole_repository_writes_nothing(tmp_path, monkeypatch, capsys):
@@ -164,3 +166,26 @@ def test_no_hook_or_signature_program_of_the_project_runs_on_a_call_that_would_s
     git(project, "status")
     git(project, "log", "-1")
     assert {"gpg", "hook"} <= ran(traps)
+
+
+# What makes a browser run something or fetch something while it shows a page. A plain link does neither.
+LOADS = re.compile(
+    r"<(?:script|link|iframe|frame|object|embed|base|form)\b|<meta[^>]+http-equiv|@import|url\(\s*['\"]?(?!data:|#)"
+    r"|\s(?:src|srcset|action|poster|background)\s*=\s*['\"]?(?!data:)|\son[a-z]+\s*=",
+    re.IGNORECASE,
+)
+
+
+def test_no_page_has_a_script_or_loads_anything(tmp_path, monkeypatch):
+    """report-schema.md: "the page has no script and loads nothing"."""
+    saved = json.loads((Path(__file__).parent / "fixtures" / "explain.report.json").read_text("utf-8"))
+    pages = list(render_pages(saved).values())
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _build(repo)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    assert cli.main(["whole", "page", str(repo)]) == 0
+    pages += [p.read_text(encoding="utf-8") for p in (repo / ".code-manifest" / "whole").glob("*.html")]
+    assert len(pages) >= 2
+    for page in pages:
+        assert LOADS.findall(page) == []
