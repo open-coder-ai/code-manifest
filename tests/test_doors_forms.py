@@ -1,7 +1,7 @@
 """More common forms of each danger, each beside an ordinary line that looks like it."""
 
 import pytest
-from test_doors import found, moves
+from doors_in_memory import found, moves
 
 GO_GET = 'resp, err := http.Get("https://dl.example.net/tool")\nf, _ := os.OpenFile("/tmp/tool", os.O_CREATE, 0o755)\n'
 CS_GET = 'var b = await http.GetByteArrayAsync("https://updates.example.com/setup.exe");\n'

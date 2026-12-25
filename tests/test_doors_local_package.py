@@ -1,7 +1,7 @@
 """A package the project takes from a place of its own is told by that place, not by its version."""
 
 import pytest
-from test_doors import moves
+from doors_in_memory import moves
 
 # id: (file, the lines before the package, the package, a new version of it, the same taken from elsewhere)
 FORMS = {

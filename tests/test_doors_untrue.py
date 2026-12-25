@@ -1,7 +1,7 @@
 """Ordinary harmless changes say nothing, and the dangerous change that looks like each still does."""
 
 import pytest
-from test_doors import moves
+from doors_in_memory import moves
 
 PY = "import os\n\n\ndef load(x):\n    return x\n"
 RQ = "import requests\n\n\ndef load(x):\n    return x\n"

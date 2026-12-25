@@ -1,7 +1,7 @@
 """A safety line that is taken out is said; one that moves or stays is not."""
 
 import pytest
-from test_doors import found, moves
+from doors_in_memory import found, moves
 
 HOOK = "import hmac\n\n\ndef hook(body, sig, want):\n    if not hmac.compare_digest(want, sig):\n        raise PermissionError\n    return body\n"
 BARE = "import hmac\n\n\ndef hook(body, sig, want):\n    return body\n"

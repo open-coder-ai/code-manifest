@@ -2,7 +2,7 @@
 address counts; a move inside the program stays quiet."""
 
 import pytest
-from test_doors import found, moves
+from doors_in_memory import found, moves
 
 PY = "import ssl\n\n\ndef connect():\n    ctx = ssl.create_default_context()\n    return ctx\n"
 OFF = PY.replace("    return ctx", "    ctx.check_hostname = False\n    return ctx")
