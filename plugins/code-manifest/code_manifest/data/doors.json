@@ -1,5 +1,9 @@
 {
  "says": {"installed": "adds a package", "from an unusual place": "takes a package from an unusual place", "an address": "names an outside address", "a script at install": "runs a command at install", "instructions": "changes an agent's instructions", "settings": "changes an agent's hooks, tools or settings"},
+ "page_markers": "(?:NEXT|PAGE|PAGINATION|CONTINUATION|CURSOR|SYNC)_|[A-Z0-9_]{0,60}_(?:PAGE|CONTINUATION|PAGINATION)_TOKEN$",
+ "docs": {"folders": ["docs", "doc"], "names": ["CLAUDE.md", "AGENTS.md", "GEMINI.md", "SKILL.md"]},
+ "web_clients": ["requests", "httpx", "aiohttp", "urllib3"],
+ "web_methods": ["get", "post", "put", "patch", "delete", "head", "request", "send", "stream", "Client", "AsyncClient", "Session"],
  "counted": ["download-run", "keys-read", "check-off", "access-wider", "runs-text"],
  "already": "new here; the same stands already in {file}",
  "from_tests": "the same stood in a test file before, and stands in the program now",
@@ -117,7 +121,7 @@
   {"door": "access-wider", "name": "files open to all from a script", "says": "lets every user write to files", "kinds": ["code"],
    "pattern": "\\bchmod(?:Sync)?\\([^)\\n]{0,100}0o?[0-7]?[0-7]{2}[2367](?![0-7])",
    "hit": "fs.chmodSync(p, 0o777)", "pass": "fs.chmodSync(p, 0o600)"},
-  {"door": "access-wider", "name": "sudo without a password", "says": "allows sudo without a password", "kinds": ["shell", "docker", "workflow", "settings", "package-json", "config", "instructions", "command"],
+  {"door": "access-wider", "name": "sudo without a password", "even_printed": true, "says": "allows sudo without a password", "kinds": ["shell", "docker", "workflow", "settings", "package-json", "config", "instructions", "command"],
    "pattern": "\\bNOPASSWD\\s{0,9}:",
    "hit": "echo 'ci ALL=(ALL) NOPASSWD: ALL'", "pass": "sudo -n true"},
   {"door": "access-wider", "name": "any origin may read", "says": "lets any website read the answers", "kinds": ["code", "config"],
@@ -144,7 +148,7 @@
   {"door": "runs-at-install", "name": "runs at reboot", "says": "runs a command at every reboot", "kinds": ["shell", "docker", "config"],
    "pattern": "(?:^|[\"'\\s])@reboot\\s[^\\n]{0,100}",
    "hit": "@reboot /opt/x.sh", "pass": "@daily /opt/x.sh"},
-  {"door": "runs-text", "name": "eval in a script", "says": "runs text as a program", "kinds": ["code", "html"],
+  {"door": "runs-text", "name": "eval in a script", "says": "runs text as a program", "kinds": ["code", "html"], "files": ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", "*.vue", "*.svelte", "*.php", "*.rb", "*.html", "*.htm"], "defines": "(?:\\bdef\\s{1,9}eval\\b|^\\s{0,40}(?:(?:public|private|protected|static|async|override)\\s{1,9}){0,4}eval\\s{0,9}\\([^()]{0,200}\\)\\s{0,9}(?::[^={;]{0,80})?\\{)",
    "pattern": "(?<![\\w.$])(?<!function )eval\\s{0,9}\\([^\\n]{0,120}|\\bnew\\s{1,9}Function\\s{0,9}\\([^\\n]{0,120}",
    "hit": "return eval(input);", "pass": "return page.$eval('a', f)"},
   {"door": "runs-text", "name": "a command built from text", "says": "builds a shell command from text", "kinds": ["code"],
@@ -231,7 +235,7 @@
  "installs": {
   "kinds": ["shell", "docker", "workflow", "settings", "package-json", "config", "command"],
   "pattern": "\\b(?:pip3?|uv\\s{1,9}pip|pipx|npm|pnpm|yarn|apt-get|apt|apk|brew|gem|cargo|go)\\s{1,9}(?:-[\\w-]{1,30}\\s{1,9}){0,4}(?:install|add)\\b(?P<rest>[^|;&\\n#`]{0,200})",
-  "with_value": ["--group", "--only-group", "--extra", "--with", "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "--prefix", "--target", "-t", "--python", "--cache-dir", "--registry", "--index-url", "--extra-index-url", "-i"],
+  "with_value": ["--omit", "--include", "--group", "--only-group", "--extra", "--with", "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "--prefix", "--target", "-t", "--python", "--cache-dir", "--registry", "--index-url", "--extra-index-url", "-i"],
   "sources": ["--registry", "--index-url", "--extra-index-url", "-i"],
   "hit": "pip install stand-in-helper",
   "pass": "pip install -r requirements.txt"

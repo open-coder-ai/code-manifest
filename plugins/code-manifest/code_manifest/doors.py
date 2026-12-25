@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .changes import Changes
 from .ids import git_names, read_source
-from .logical import call_from, joined, plain
+from .logical import call_from, joined, only_printed, plain, quoted_at
 from .names import shown
 from .pyparse import parse
 
@@ -25,7 +25,7 @@ _SIGNALS = [
     {
         **s,
         "regex": re.compile(s["pattern"]),
-        **{k: re.compile(s[k]) for k in ("origin", "unless", "unless_file") if k in s},
+        **{k: re.compile(s[k]) for k in ("origin", "unless", "unless_file", "defines") if k in s},
     }
     for s in _DATA["signals"]
 ]
@@ -34,6 +34,7 @@ _SCRIPT_ADDRESS = re.compile(_DATA["script_address"])
 # A redirect that writes to what follows it, and where one command of a line ends.
 _INTO = re.compile(r">\s{0,9}[\"']?[^\s;&|<>]{0,120}$")
 _PARTS = re.compile(r"[;&|]")
+_REDIRECT = re.compile(r"^\d?[<>]")
 _HIDDEN = [{**s, "regex": re.compile(s["pattern"])} for s in _DATA["hidden"]]
 _LOCAL = re.compile(_DATA["local_address"])
 _ADDRESS = re.compile(_DATA["address"])
@@ -47,6 +48,9 @@ _HOST = re.compile(r"(?:https?|wss?)://([^/\s'\"`)?#]{1,200})")
 _TOLD = 60
 # Kinds where one more place counts, though the project has the same one already.
 _COUNTED = frozenset(_DATA["counted"])
+# Names that hold the word of a key and mark a place in a list.
+_PAGE_MARKER = re.compile(_DATA["page_markers"])
+_SAYING = frozenset(["shell", "docker", "workflow"])
 # Anything on a line that could say where to: a URL, user@host:, a number address, or a quoted name with a dot.
 _MAY_BE_ADDRESS = re.compile(
     r"""://|[\w.-]@[\w.-]+:|\b\d{1,3}(?:\.\d{1,3}){3}\b|["'`][^"'`\s]*(?:\.[A-Za-z]{2}|localhost)[^"'`\s]*["'`]"""
@@ -85,10 +89,21 @@ def kind_of(file: str, text: str = "") -> str | None:
     """The kind of a file, which says the signals that read it: by its name, and for a script without an
     ending by its first line."""
     named = next((k for k, globs in _DATA["kinds"] if any(fnmatchcase(file, g) for g in globs)), None)
+    if named == "instructions" and _only_docs(file):
+        return None
     if named or "." in file.rsplit("/", 1)[-1] or not text.startswith("#!"):
         return named
     first = text.split("\n", 1)[0][:200]
     return next((kind for pattern, kind in _SHEBANGS if pattern.search(first)), None)
+
+
+def _only_docs(file: str) -> bool:
+    """True for a page of the documentation that stands in a folder named like an agent's."""
+    *folders, name = file.split("/")
+    rule = _DATA["docs"]
+    return any(f in rule["folders"] for f in folders) and not (
+        name in rule["names"] or any(f.startswith(".") for f in folders)
+    )
 
 
 def _read_alike(one: str, other: str) -> bool:
@@ -154,6 +169,8 @@ def _packages_of_command(rest: str):
     names = []
     for word in words:
         word = word.strip("\"'")
+        if _REDIRECT.match(word):
+            break
         if skip:
             source = word if skip in _DATA["installs"]["sources"] else source
             skip = ""
@@ -198,12 +215,16 @@ def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "
                     if (s["name"], offset + found.start()) in taken:
                         continue
                     taken.add((s["name"], offset + found.start()))
+                    if _not_meant(s, kind, part, found):
+                        continue
                     what = found.groupdict().get("what") or call_from(part, found.start(), found.end())
                     about = _about(s, found)
                     out.append(Hit(s["door"], (s["name"], plain(what)), n, about, end=last))
             if kind in _DATA["installs"]["kinds"] and (only is None or "new-package" in only):
                 for found in _INSTALL.finditer(part):
-                    if ("", offset + found.start()) in taken:
+                    if ("", offset + found.start()) in taken or (
+                        kind in _SAYING and only_printed(part, found.start())
+                    ):
                         continue
                     taken.add(("", offset + found.start()))
                     for name, place in _packages_of_command(found["rest"]):
@@ -218,6 +239,18 @@ def line_hits(text: str, kind: str, only: frozenset | None = None, file: str = "
         if not (h.door == "net-out" and h.line in piped)
         and not (h.key[0] == "fetch of a variable" and h.line in addressed_lines)
     ]
+
+
+def _not_meant(signal: dict, kind: str, part: str, found: re.Match) -> bool:
+    """True for a match that names the thing and does not do it."""
+    if signal["door"] == "keys-read" and _PAGE_MARKER.match(found.groupdict().get("what") or ""):
+        return True
+    printed = kind in _SAYING and not signal.get("even_printed") and not found[0].startswith("$")
+    if printed and only_printed(part, found.start()):
+        return True
+    if "defines" in signal and signal["defines"].search(part):
+        return True
+    return kind == "code" and signal["name"] == "eval in a script" and quoted_at(part, found.start())
 
 
 def _matches(signal: dict, part: str, addressed: set):
@@ -536,9 +569,34 @@ class _Python:
         piped = {h.line for h in out if h.door == "download-run"}
         return [h for h in out if not (h.door == "net-out" and h.line in piped)]
 
+    def _imported(self, name: str) -> bool:
+        """True when a called name starts from something the file imports."""
+        return name.split(".")[0] in {full.split(".")[0] for full in self.names.values()}
+
+    def _speaks(self) -> bool:
+        return any(full.split(".")[0] in _DATA["web_clients"] for full in self.names.values())
+
+    def _connects(self, node: ast.Call, name: str) -> bool:
+        """True when a call given verify= is one that connects somewhere."""
+        parts = name.split(".")
+        if parts[0] in _DATA["web_clients"] or parts[0] == "jwt":
+            return True
+        first = node.args[0] if node.args else None
+        address = _last(first).lower().endswith(("url", "uri", "endpoint")) if first else False
+        address |= isinstance(first, ast.Constant) and "://" in str(first.value)
+        return self._speaks() and (parts[-1] in _DATA["web_methods"] or address)
+
+    def _session(self, node: ast.expr) -> bool:
+        """True when an object whose verify is set is one that connects somewhere."""
+        name = self.dotted(node)
+        if name.split(".")[0] in _DATA["web_clients"]:
+            return True
+        last = name.rstrip("()").rsplit(".", 1)[-1].lower()
+        return self._speaks() and bool(re.search(r"sess|client|http|^s$|^api$", last))
+
     def _environ(self, key: ast.expr, node: ast.AST, out: list[Hit]) -> None:
         name = key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else ""
-        if _PATHS["a key from the environment"].search(name):
+        if _PATHS["a key from the environment"].search(name) and not _PAGE_MARKER.match(name):
             out.append(Hit("keys-read", ("a key from the environment", name), node.lineno, name))
 
     def _addresses(self, out: list[Hit]) -> None:
@@ -624,6 +682,8 @@ class _Python:
         for rule in (r for r in _DATA["python"] if r["type"] == "assign"):
             for target in node.targets:
                 if isinstance(target, ast.Attribute) and rule["attributes"].get(target.attr) == said:
+                    if target.attr == "verify" and not self._session(target.value):
+                        continue
                     out.append(Hit(rule["door"], (rule["name"], target.attr), node.lineno))
 
     def _routes(self, node: ast.AST, out: list[Hit]) -> None:
@@ -647,7 +707,7 @@ class _Python:
         for rule in _DATA["python"]:
             kind, door, known = rule["type"], rule["door"], name in rule.get("calls", ())
             key = None
-            if kind == "call" and known:
+            if kind == "call" and known and (door != "net-out" or self._imported(name)):
                 texts = [a.value for a in node.args[:2] if isinstance(a, ast.Constant)]
                 local = door == "net-out" and any(isinstance(t, str) and _LOCAL.search(t) for t in texts)
                 if not (local or (door == "outside-in" and _loopback(node))):
@@ -667,6 +727,8 @@ class _Python:
                     want = rule["keywords"].get(k.arg or "")
                     if want is None or _other_commands(k.value, rule.get("commands")):
                         continue
+                    if k.arg == "verify" and not self._connects(node, name):
+                        continue
                     if (
                         want == "*"
                         or (isinstance(k.value, ast.Constant) and k.value.value is want)
@@ -681,7 +743,7 @@ class _Python:
                 self._joined(node, out, name in rule["reads"])
             elif kind == "mode" and (known or (name.endswith(".chmod") and "chmod" in name)):
                 numbers = [a.value for a in node.args if isinstance(a, ast.Constant) and type(a.value) is int]
-                if numbers and numbers[-1] & 0o022:
+                if numbers and numbers[-1] & 0o002:
                     key = (rule["name"], oct(numbers[-1]))
             elif kind == "umask" and known and fixed and first.value == 0:
                 key = (rule["name"], name)
@@ -802,7 +864,7 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
     elif kind:
         out += line_hits(text, kind, file=file)
     if kind == "workflow":
-        out = [each for h in out for each in _rights(h, text, file)]
+        out = [each for h in out for each in _rights(h)]
     out = [_placed(h) for h in out]
     if not every:
         out = [h for h in out if _counts(h, file)]
@@ -813,17 +875,15 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
     return out, by_lines
 
 
-def _rights(hit: Hit, text: str, file: str) -> list[Hit]:
-    """A workflow's right to write is told by the workflow's name and the right, at whatever level."""
+def _rights(hit: Hit) -> list[Hit]:
+    """A workflow's right to write is told by the right, at whatever level: not by the workflow's name."""
     if hit.key[0] != "a workflow may write":
         return [hit]
-    named = re.search(r"^name\s{0,9}:\s{0,9}(.{1,200}?)\s{0,9}$", text, re.MULTILINE)
-    workflow = named[1].strip("\"'") if named else file
     said_so = hit.key[1]
     rights = (
         ["all"] if "write-all" in said_so else re.findall(r"([\w-]{1,40})\s{0,9}:\s{0,9}write\b", said_so)
     )
-    return [replace(hit, key=(hit.key[0], workflow, right), about=right) for right in rights]
+    return [replace(hit, key=(hit.key[0], right), about=right) for right in rights]
 
 
 def _needle(hit: Hit) -> str:
@@ -832,7 +892,7 @@ def _needle(hit: Hit) -> str:
         return chr(int(hit.key[1].removeprefix("U+"), 16))
     parts = hit.key if hit.door == "agent-rules" else hit.key[1:]
     if hit.key[0] == "a workflow may write":
-        parts = hit.key[2:] if hit.key[2] != "all" else ("write-all",)
+        parts = hit.key[1:] if hit.key[1] != "all" else ("write-all",)
     words = []
     for part in map(str, parts):
         # A key made of a syntax tree holds the code's own words between quotes.

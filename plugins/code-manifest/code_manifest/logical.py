@@ -31,6 +31,7 @@ def joined(text: str, kind: str, file: str = "") -> list[tuple[int, int, str]]:
     if kind not in ("code", "html") or not language or kind == "html":
         return [(n, n, line) for n, line in enumerate(lines, 1)]
     bare = blank(text, language).split("\n")
+    lines = [_unremarked(line, language) for line in lines]
     if len(bare) != len(lines):
         return [(n, n, line) for n, line in enumerate(lines, 1)]
     depth = 0
@@ -44,6 +45,73 @@ def joined(text: str, kind: str, file: str = "") -> list[tuple[int, int, str]]:
         return depth > 0 or (n + 1 < len(bare) and bare[n + 1].lstrip().startswith("."))
 
     return _runs(lines, goes_on)
+
+
+def _unremarked(line: str, language: str) -> str:
+    """A line without the comment in it or at its end."""
+    hash_too = language == "php"
+    if "//" not in line and "/*" not in line and not (hash_too and "#" in line):
+        return line
+    quote, at, out, kept = "", 0, [], 0
+    while at < len(line):
+        char = line[at]
+        if char == "\\":
+            at += 2
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "\"'`":
+            quote = char
+        elif line.startswith("/*", at):
+            closed = line.find("*/", at + 2)
+            out.append(line[kept:at])
+            if closed < 0:
+                return "".join(out)
+            at = kept = closed + 2
+            continue
+        elif (line.startswith("//", at) and line[at - 1 : at] != ":") or (
+            hash_too and char == "#" and line[at + 1 : at + 2] == " " and line[at - 1 : at] in ("", " ", "\t")
+        ):
+            out.append(line[kept:at])
+            return "".join(out)
+        at += 1
+    out.append(line[kept:])
+    return "".join(out)
+
+
+def quoted_at(text: str, at: int) -> bool:
+    """True when this place of a line stands inside quotes."""
+    quote, n = "", 0
+    while n < at:
+        if text[n] == "\\":
+            n += 1
+        elif quote:
+            quote = "" if text[n] == quote else quote
+        elif text[n] in "\"'`":
+            quote = text[n]
+        n += 1
+    return bool(quote)
+
+
+_SEPARATOR = re.compile(r"[;&|]|\$\(|`")
+_PRINTS = re.compile(
+    r"^\s{0,40}(?:(?:RUN|then|else|do|run:|-)\s{1,9}|\{\s{0,9})?(?:echo|printf|die|warn|Write-Host)\s"
+)
+
+
+def only_printed(text: str, at: int) -> bool:
+    """True when the command around this place only shows it: an echo that goes to no file or program."""
+    cuts = [m for m in _SEPARATOR.finditer(text) if not quoted_at(text, m.start())]
+    start = max((m.end() for m in cuts if m.end() <= at), default=0)
+    after = next((m for m in cuts if m.start() >= at), None)
+    command = text[start : after.start() if after else len(text)]
+    if not _PRINTS.search(command) or "$(" in command or "`" in command:
+        return False
+    if after and after[0] == "|" and text[after.start() : after.start() + 2] != "||":
+        return False
+    return not any(
+        c == ">" and not quoted_at(command, n) for n, c in enumerate(command) if command[:n][-1:] != "2"
+    )
 
 
 def _runs(lines: list[str], goes_on) -> list[tuple[int, int, str]]:
