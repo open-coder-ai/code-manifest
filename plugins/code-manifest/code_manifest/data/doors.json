@@ -1,5 +1,6 @@
 {
  "says": {"installed": "adds a package", "from an unusual place": "takes a package from an unusual place", "an address": "names an outside address", "a script at install": "runs a command at install", "instructions": "changes an agent's instructions", "settings": "changes an agent's hooks, tools or settings"},
+ "from_tests": "the same stood in a test file before, and stands in the program now",
  "sentences": {
   "net-out": "uses the network",
   "download-run": "downloads a program and runs it",

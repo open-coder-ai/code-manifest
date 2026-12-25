@@ -746,8 +746,14 @@ def is_test_file(file: str) -> bool:
     return any(f in rule["folders"] for f in folders) or any(fnmatchcase(name, g) for g in rule["names"])
 
 
-def hits(text: str, file: str) -> tuple[list[Hit], bool]:
-    """Everything seen in one version of a file, and whether a Python file was read by its lines only."""
+def _counts(hit: Hit, file: str) -> bool:
+    """False for what a test file is not read for."""
+    return not (is_test_file(file) and hit.door in _DATA["test_files"]["kinds"])
+
+
+def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
+    """Everything seen in one version of a file, and whether a Python file was read by its lines only;
+    with every, also what a test file is not read for."""
     kind = kind_of(file, text)
     by_lines = False
     out = hidden_hits(text)
@@ -773,8 +779,8 @@ def hits(text: str, file: str) -> tuple[list[Hit], bool]:
         out += line_hits(text, kind, file=file)
     if kind == "workflow":
         out = [each for h in out for each in _rights(h, text, file)]
-    if is_test_file(file):
-        out = [h for h in out if h.door not in _DATA["test_files"]["kinds"]]
+    if not every:
+        out = [h for h in out if _counts(h, file)]
     lines = text.split("\n")
     for at, h in enumerate(out):
         if h.door == "net-out" and not h.about and not _MAY_BE_ADDRESS.search(lines[h.line - 1]):
@@ -824,10 +830,13 @@ def elsewhere(repo: str, commit: str, needles: list[str]) -> list[str]:
     return list(out)
 
 
-def _standing(repo: str, commit: str, wanted: dict[tuple, str], read: set[str]) -> tuple[set[tuple], bool]:
-    """Which of the wanted things stand in a file of the commit that the change left alone, and whether all
-    the files worth reading were read."""
-    found: set[tuple] = set()
+def _standing(
+    repo: str, commit: str, wanted: dict[tuple, str], read: set[str], tests: bool | None = None
+) -> tuple[dict[tuple, tuple[str, int]], bool]:
+    """Which of the wanted things stand in a file of the commit that the change left alone, each with one
+    place, and whether all the files worth reading were read. With tests False only the program is asked;
+    with tests True only the test files, for everything they hold."""
+    found: dict[tuple, tuple[str, int]] = {}
     if not wanted:
         return found, True
     needles = sorted(set(wanted.values()))
@@ -836,7 +845,7 @@ def _standing(repo: str, commit: str, wanted: dict[tuple, str], read: set[str]) 
     for file in elsewhere(repo, commit, [""] if "" in needles else needles):
         skipped = any(fnmatchcase(file, p) or fnmatchcase(file, "*/" + p) for p in _SKIP["patterns"])
         may = kind_of(file) or "." not in file.rsplit("/", 1)[-1] or hidden or file.endswith("setup.cfg")
-        if file in read or skipped or not may:
+        if file in read or skipped or not may or (tests is not None and is_test_file(file) != tests):
             continue
         text = read_source(repo, commit, file) or ""
         if len(text) > _LIMITS["file_chars"]:
@@ -844,7 +853,9 @@ def _standing(repo: str, commit: str, wanted: dict[tuple, str], read: set[str]) 
         if len(text) > left:
             return found, False
         left -= len(text)
-        found.update((h.door, h.key) for h in hits(text, file)[0] if (h.door, h.key) in wanted)
+        for h in hits(text, file, every=tests is True)[0]:
+            if (h.door, h.key) in wanted:
+                found.setdefault((h.door, h.key), (file, h.line))
         if len(found) == len(wanted):
             break
     return found, True
@@ -876,16 +887,40 @@ def kinds_said(kinds: list[str]) -> str:
     return ", ".join(listed[:most]) + (f" and {more} more kinds" if more > 0 else "")
 
 
+def _from_tests(repo: str, base: str, found: list, tried: dict, read: set[str]) -> list:
+    """The rows, each new one of the program with its place in a test file before, where one was seen."""
+    wanted = {
+        (row[0], row[6]): _needle(Hit(row[0], row[6], 0))
+        for row in found
+        if row[1] == "new" and not is_test_file(row[7]) and (row[0], row[6]) not in tried
+    }
+    places = {thing: (name, line) for thing, (_, name, line) in tried.items()}
+    places |= _standing(repo, base, wanted, read, True)[0]
+    out = []
+    for row in found:
+        door, move, _, _, _, told, thing, name, _ = row
+        if move == "new" and not is_test_file(name) and (door, thing) in places:
+            file, line = places[door, thing]
+            before = {"file": file, "start_line": line, "end_line": line, "commit": base}
+            told = (told[0], f"{told[1]}; {_DATA['from_tests']}")
+            row = (*row[:5], told, *row[6:8], before)
+        out.append(row)
+    return out
+
+
 def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
     """What the change adds to the project or takes out of it, by id, each with a citation.
 
-    New: the thing stands nowhere in the project before. Gone: nowhere after.
+    New: the thing stands nowhere in the project before. Gone: nowhere after. For a file that is not a
+    test file, the project is the program alone: what comes out of a test is new, what goes into one is gone.
     """
     spans = _changed_spans(changes)
     for new, old in changes.renamed.items():
         if new in changes.edited or not _read_alike(old, new):
             spans.setdefault(new, [[], []])
     seen: list[list[tuple[Hit, str, bool, str]]] = [[], []]
+    # What the changed test files held before, with what they are not read for: (not changed, name, line).
+    tried: dict[tuple, tuple[bool, str, int]] = {}
     by_lines, too_large, left = [], [], _LIMITS["change_chars"]
     unscanned: set[str] = set()
     scanned = 0
@@ -907,39 +942,51 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
         else:
             unscanned.add(kind_name(file))
         for side, text in enumerate(texts):
-            found, lines_only = hits(text, file if alike else names[side])
+            found, lines_only = hits(text, file if alike else names[side], every=True)
             if lines_only:
                 by_lines.append(file)
             for hit in found:
                 if hit.door in HELD:
                     continue
                 near = any(lo <= hit.line <= hi for lo, hi in spans[file][side])
-                seen[side].append((hit, file, near, names[side]))
+                if side == 0 and is_test_file(names[0]):
+                    place = (not near, names[0], hit.line)
+                    tried[hit.door, hit.key] = min(place, tried.get((hit.door, hit.key), place))
+                if _counts(hit, names[side]):
+                    seen[side].append((hit, file, near, names[side]))
     found = []
-    held = [{(h.door, h.key) for h, *_ in side} for side in seen]
+    # What the other side's changed files hold: in the program alone, and anywhere.
+    held = [
+        [{(h.door, h.key) for h, _, _, name in side if tests or not is_test_file(name)} for side in seen]
+        for tests in (False, True)
+    ]
     read = [{changes.path(file, side) for file in spans if file not in too_large} for side in (0, 1)]
     partly = False
     for side, move, commit, other in ((1, "new", head, base), (0, "gone", base, head)):
-        wanted = {
-            (h.door, h.key): _needle(h) for h, *_ in seen[side] if (h.door, h.key) not in held[1 - side]
-        }
-        standing, whole = _standing(repo, other, wanted, read[1 - side])
-        partly |= not whole
         # The changed lines are asked first, so one line for a file cites what the change wrote or took.
-        for hit, file, _, name in sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line)):
-            if (hit.door, hit.key) in wanted and (hit.door, hit.key) not in standing:
-                told = (bool(hit.about), said(hit, name))
-                found.append((hit.door, move, file, hit.line, commit, told, hit.key, name))
+        ordered = sorted(seen[side], key=lambda s: (not s[2], s[1], s[0].line))
+        for tests in (False, True):
+            rows = [s for s in ordered if is_test_file(s[3]) == tests]
+            wanted = {
+                (h.door, h.key): _needle(h) for h, *_ in rows if (h.door, h.key) not in held[tests][1 - side]
+            }
+            standing, whole = _standing(repo, other, wanted, read[1 - side], None if tests else False)
+            partly |= not whole
+            for hit, file, _, name in rows:
+                if (hit.door, hit.key) in wanted and (hit.door, hit.key) not in standing:
+                    told = (bool(hit.about), said(hit, name))
+                    found.append((hit.door, move, file, hit.line, commit, told, hit.key, name, None))
+    found = _from_tests(repo, base, found, tried, read[0])
     order = list(SENTENCES)
     kept: dict[tuple, tuple] = {}
-    for door, move, file, line, commit, told, thing, name in sorted(
+    for door, move, file, line, commit, told, thing, name, before in sorted(
         found, key=lambda f: (order.index(f[0]), f[2], f[1] != "new", f[3])
     ):
         # One line for a whole instruction file and direction; else one per id and line.
         key = (door, move, file) if door == "agent-rules" else (door, move, file, line)
         # Of two signals on one line, the one that can name the thing speaks.
         if key not in kept or told[0] > kept[key][5][0]:
-            kept[key] = (door, move, file, line, commit, told, thing, name)
+            kept[key] = (door, move, file, line, commit, told, thing, name, before)
     # An instruction file that says something new is shown as that; "gone" is for one that only says less.
     for door, move, file in [k for k in kept if k[0] == "agent-rules" and k[1] == "gone"]:
         if (door, "new", file) in kept:
@@ -955,8 +1002,9 @@ def doors(repo: str, base: str, head: str, changes: Changes) -> dict:
             "move": move,
             "says": told[1],
             "citation": {"file": name, "start_line": line, "end_line": line, "commit": commit},
+            **({"before": before} if before else {}),
         }
-        for door, move, _, line, commit, told, _, name in list(things.values())[:most]
+        for door, move, _, line, commit, told, _, name, before in list(things.values())[:most]
     ]
     return {
         "found": lines,
