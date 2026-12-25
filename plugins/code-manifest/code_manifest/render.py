@@ -187,11 +187,11 @@ def sr(text: str) -> str:
     return fill("sr.html", text=esc(text)) if text else ""
 
 
-def cite(c: dict, repo: dict, own: str = "") -> str:
+def cite(c: dict, repo: dict, own: str = "", whole: bool = False) -> str:
     """A citation as a link to its file line at its commit, or as plain text when there is no safe link.
 
     The file name and lines are drawn; the folders are there but not drawn, and so is the function when it
-    is own, the one the citation stands under.
+    is own, the one the citation stands under. With whole, the folders are drawn too.
     """
     full = cite_text(c)
     short = cite_text({**c, "function": None})
@@ -199,7 +199,7 @@ def cite(c: dict, repo: dict, own: str = "") -> str:
     rest = full[len(short) :]
     function = str(c.get("function") or "").rstrip().removesuffix("{").rstrip()
     ours = own and (function == own or own.endswith("." + function))
-    text = sr(folder) + esc(short[len(folder) :]) + (sr(rest) if ours else esc(rest))
+    text = (esc if whole else sr)(folder) + esc(short[len(folder) :]) + (sr(rest) if ours else esc(rest))
     href = cite_url(c, repo)
     if href:
         return fill("cite.html", href=esc(href), text=text)
@@ -1106,7 +1106,8 @@ def doors_html(found: object, repo: dict, skipped: int = 0) -> str:
             "doors_item.html",
             move="new" if d.get("move") == "new" else "gone",
             sentence=esc(d.get("says") or DOOR_SENTENCES[d["door"]]),
-            cite=cite(d["citation"], repo),
+            cite=cite(d["citation"], repo, whole="before" in d),
+            before=" before: " + cite(d["before"], repo, whole=True) if "before" in d else "",
         )
         for d in found.get("found") or []
         if d.get("door") in DOOR_SENTENCES
