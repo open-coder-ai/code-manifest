@@ -16,7 +16,11 @@
   the documentation in a folder named `agents` are not listed.
 - A file in a test folder that holds something not listed there is named in one line.
 - The terminal line says what the page says when files were not scanned.
-- A new version of a package taken from a path or a git address of its own is not a new package.
+- A new version of a package taken from a path or a git address of its own is not a new package, and a .NET package
+  is named as written.
+- Where the box lists nothing, it says that its list knows only common forms and misses many; the terminal line says
+  the same. The README and the limits say what is read, by language, and what a test measured: of 30 openly written
+  dangerous changes the program had not been tuned on, it saw 15 (2026-12-25).
 
 **What is listed**
 
