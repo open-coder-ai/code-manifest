@@ -11,6 +11,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .changes import Changes
+from .fetched import runs_fetched
 from .guards import SAYS as GUARD_SAYS
 from .guards import guards
 from .ids import git_names, read_source
@@ -881,14 +882,20 @@ def hits(text: str, file: str, every: bool = False) -> tuple[list[Hit], bool]:
         )
     elif kind == "dotnet":
         out += [
-            _package(found[1], "", n)
+            # A .NET package's name is shown as it is written.
+            Hit("new-package", ("installed", found[1], ""), n)
             for n, line in enumerate(text.split("\n"), 1)
             for found in _DOTNET.finditer(line[: _LIMITS["line_chars"]])
         ]
+        out += line_hits(text, kind, file=file)
     elif kind in ("requirements", "go-mod", "cargo", "gemfile"):
         out += _manifest(text, kind)
     elif kind:
         out += line_hits(text, kind, file=file)
+    if kind == "code":
+        out += [
+            Hit("download-run", ("runs what it fetched", name), line) for name, line in runs_fetched(text)
+        ]
     if kind == "workflow":
         out = [each for h in out for each in _rights(h)]
     out = [_placed(h) for h in out]

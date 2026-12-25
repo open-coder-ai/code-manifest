@@ -6,6 +6,9 @@
   "image-user": "takes out the image's change to a user without root rights"
  },
  "lines": [
+  {"name": "checksum", "kinds": ["code"], "pattern": "(?i)(?:!==?|===?)\\s{0,4}[\\w.]{0,40}(?:want|expected)_?(?:sum|digest|hash|checksum|sha\\d{0,3})\\b"},
+  {"name": "permission", "kinds": ["code"], "pattern": "(?:\\bdenyAccessUnlessGranted|\\$this->authorize|\\bGate::authorize|@PreAuthorize)\\s{0,9}\\(|\\[Authorize\\b|\\bauthorize!"},
+  {"name": "signature", "kinds": ["code"], "pattern": "\\.verify(?:_strict)?\\s{0,9}\\([^)\\n]{0,80}?\\b(?:sig|signature)\\b"},
   {
    "name": "signature",
    "kinds": [
