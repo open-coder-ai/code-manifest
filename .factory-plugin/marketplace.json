@@ -3,12 +3,12 @@
   "owner": {
     "name": "open-coder-ai"
   },
-  "description": "Explains what a change does, in plain English, per changed function or region, with citations.",
+  "description": "Explains in easy English what a code change really does, before you merge it.",
   "plugins": [
     {
       "name": "code-manifest",
       "source": "./plugins/code-manifest",
-      "description": "Explains what a change does, in plain English, per changed function or region, with citations."
+      "description": "Explains in easy English what a code change really does, before you merge it."
     }
   ]
 }

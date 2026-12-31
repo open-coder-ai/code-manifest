@@ -1,0 +1,43 @@
+{
+ "_": "Every word of the README cover (cover.svg). The example is a change of a small practice app that saves bookmarks. Drawn by render.mjs: node docs/assets/render.mjs cover",
+ "width": 1280,
+ "height": 440,
+ "name": "Code manifest",
+ "eyebrow": "A plugin for coding agents",
+ "headline": [
+  {
+   "t": "What does this change"
+  },
+  {
+   "t": "really do?",
+   "accent": true
+  }
+ ],
+ "description": [
+  "A fresh agent reads the code and explains the change",
+  "in easy English, before you merge it."
+ ],
+ "chips": [
+  "What changes",
+  "Look here first",
+  "The flow"
+ ],
+ "example": {
+  "result": "Look here",
+  "width": 104,
+  "title": "Saving a bookmark",
+  "decided": [
+   "BEFORE",
+   "The server saved the address that you sent."
+  ],
+  "shown": [
+   "NOW",
+   "The server opens that address first."
+  ],
+  "footer": [
+   "Shown by",
+   "app.py:28"
+  ],
+  "footer_x": 866
+ }
+}

@@ -1,12 +1,12 @@
 {
   "name": "code-manifest",
-  "description": "Code manifest: explains what a code change does, in plain English.",
+  "description": "Explains in easy English what a code change really does, before you merge it.",
   "owner": { "name": "open-coder-ai" },
   "plugins": [
     {
       "name": "code-manifest",
       "source": "./plugins/code-manifest",
-      "description": "Explains what a change does, in plain English, per changed function or region, with citations."
+      "description": "Explains in easy English what a code change really does, before you merge it."
     }
   ]
 }

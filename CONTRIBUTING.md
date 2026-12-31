@@ -2,30 +2,24 @@
 
 Thanks for helping. Keep changes small and plain.
 
-## Set up
+The most useful contribution needs no code: tell us in an issue about an answer that was wrong, unclear or missed something, with the change if it is public.
+
+## Changing the pages
+
+The tool is two pages: `SKILL.md` for the person's session and `references/explain.md` for the fresh agent, both in `plugins/code-manifest/skills/code-manifest`.
+
+- Say in the pull request which answer made you change a sentence, and show an answer before and after.
+- One new rule often makes a new mistake somewhere else. Try the changed page on several changes, also on harmless ones, and say what you tried.
+- Prefer taking a sentence out to adding one.
+
+## Before you open a pull request
 
 ```sh
-python -m pip install -e ".[dev]"
+sh .github/check.sh
 ```
 
-Python 3.10 or later is required. The runtime uses only the standard library.
+It needs Git and `jq`. It checks that the files are valid, the versions agree and the links lead somewhere. It says nothing about how good the answers are.
 
-## Check before you open a pull request
+The pictures in the README are drawn from the JSON files beside them: `node docs/assets/render.mjs cover` and `node docs/assets/render.mjs flow`.
 
-```sh
-python -m pytest -q
-ruff check .
-ruff format --check .
-```
-
-All three must pass.
-
-The report picture in the README is drawn from `tests/fixtures/explain.report.json`. When that report or its page
-changes, redraw it with `python docs/assets/draw_report.py`; a test fails until you do.
-
-## Rules
-
-- One change per pull request.
-- Never weaken or skip a test to get a change through. If a test is wrong, say so in the pull request and explain
-  the change to it.
-- Match the existing style and keep lines within the length set in `pyproject.toml`.
+One change per pull request, please.

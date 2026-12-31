@@ -1,0 +1,142 @@
+{
+ "_": "Every word of the README flow chart (flow.svg). The steps are those of SKILL.md and references/explain.md. Drawn by render.mjs: node docs/assets/render.mjs flow",
+ "width": 1100,
+ "height": 600,
+ "titles": [
+  {
+   "x": 24,
+   "y": 56,
+   "t": "THE AGENTS"
+  },
+  {
+   "x": 24,
+   "y": 298,
+   "t": "YOU"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "ask",
+   "kind": "check",
+   "x": 24,
+   "y": 80,
+   "w": 320,
+   "h": 148,
+   "name": "1  Your session asks",
+   "lines": [
+    "It starts a fresh agent and",
+    "gives it the code and the",
+    "range, not your plan."
+   ]
+  },
+  {
+   "id": "read",
+   "kind": "check",
+   "x": 390,
+   "y": 80,
+   "w": 320,
+   "h": 148,
+   "name": "2  A fresh agent reads",
+   "lines": [
+    "The change and the code",
+    "around it. It is told to",
+    "run nothing of it."
+   ]
+  },
+  {
+   "id": "check",
+   "kind": "check",
+   "x": 756,
+   "y": 80,
+   "w": 320,
+   "h": 148,
+   "name": "3  It checks its answer",
+   "lines": [
+    "It opens each line that it",
+    "names again, and deletes",
+    "what the code doesn't show."
+   ]
+  },
+  {
+   "id": "get",
+   "kind": "output",
+   "x": 24,
+   "y": 322,
+   "w": 320,
+   "h": 148,
+   "name": "4  You get one screen",
+   "lines": [
+    "What changes, where to look",
+    "first, and how it runs now",
+    "if the flow has changed"
+   ]
+  },
+  {
+   "id": "compare",
+   "kind": "output",
+   "x": 390,
+   "y": 322,
+   "w": 320,
+   "h": 148,
+   "name": "5  And a comparison",
+   "lines": [
+    "What you asked for but isn't",
+    "in it, and what is in it but",
+    "you didn't ask for"
+   ]
+  },
+  {
+   "id": "decide",
+   "kind": "gap",
+   "x": 756,
+   "y": 322,
+   "w": 320,
+   "h": 148,
+   "name": "6  You decide",
+   "lines": [
+    "Merge, stop, or ask the",
+    "author. Open the line it",
+    "names before you act."
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "ask",
+   "to": "read"
+  },
+  {
+   "from": "read",
+   "to": "check"
+  },
+  {
+   "from": "check",
+   "to": "get",
+   "side": "down",
+   "at": 290,
+   "ym": 252
+  },
+  {
+   "from": "get",
+   "to": "compare"
+  },
+  {
+   "from": "compare",
+   "to": "decide"
+  }
+ ],
+ "footer": [
+  "It explains the change. It is not a safety check."
+ ],
+ "footer_y": 512,
+ "narrow": [
+  "THE AGENTS",
+  "ask",
+  "read",
+  "check",
+  "YOU",
+  "get",
+  "compare",
+  "decide"
+ ]
+}

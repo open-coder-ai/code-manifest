@@ -1,3 +1,1 @@
 * text=auto eol=lf
-plugins/code-manifest/bin/code-manifest text eol=lf
-plugins/code-manifest/bin/code-manifest.cmd text eol=crlf

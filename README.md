@@ -1,182 +1,110 @@
-<img src="docs/assets/cover.svg" width="100%" alt="Code manifest cover: the question 'What does this change really do?', the labels Added, Changed, Removed and Behaviour unchanged, and an example entry for a changed function: what it did before, what it does now, and the line that shows it.">
+<p><img src="docs/assets/cover.svg" width="100%" alt="Code manifest cover: the question 'What does this change really do?', the labels What changes, Look here first and The flow, and an example from a small practice app that saves bookmarks. Before: the server saved the address that you sent. Now: the server opens that address first. Shown by app.py, line 28."></p>
 
-# Code manifest
+# Know what a change really does, before you merge it
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**What this change does, in plain English.** Code manifest is a coding-agent plugin that explains changes to Python functions and changed regions in other text files, with citations to the code.
-Use it when you review a pull request and want to understand what will happen after the merge.
+Code manifest lets your coding agent explain a code change in easy English to somebody who hasn't read the code. Use it for a big, unfamiliar or AI-written change. It is text, not a program: one page for your session and one for the fresh agent that reads the code.
 
-<picture><source media="(max-width: 600px)" srcset="docs/assets/report-narrow.svg"><img src="docs/assets/report.svg" width="100%" alt="A Code manifest report, shortened: refunds now subtract store credit instead of adding it, with one function changed, one added and one removed. The opened entry, refund_amount, shows what it did before and does now, an example where a refund of 10.00 now returns -15.00, and the changed line, amounts.py:41."></picture>
+- **You get one screen.** What will be different after the merge, at most three places to look at first, and what the agent didn't read.
+- **A fresh agent explains it.** It gets the code, not your plan or your conversation. Those say what was meant, not what was done.
+- **You see the flow when it changes.** A sequence diagram shows who calls whom now, with the new steps marked.
+- **You see what is missing or extra.** Your session compares the change with what you asked for.
 
-## Install
+## How it works
 
-You need Python 3.10 or later and Git.
+<p><picture><source media="(max-width: 600px)" srcset="docs/assets/flow-narrow.svg"><img src="docs/assets/flow.svg" width="100%" alt="Flow chart. The agents: 1 your session starts a fresh agent and gives it the code and the range, not your plan; 2 the fresh agent reads the change and the code around it, and is told to run nothing of it; 3 it opens each line that it names again and deletes what the code doesn't show. You: 4 you get one screen with what changes, where to look first, and how it runs now if the flow has changed; 5 a comparison of what you asked for but isn't in it, and what is in it but you didn't ask for; 6 you decide: merge, stop or ask the author, after opening the line it names. It explains the change; it is not a safety check."></picture></p>
 
-For Claude Code, use one of these two pairs of lines; no pip step is needed.
+The two pages: [for your session](plugins/code-manifest/skills/code-manifest/SKILL.md) and [for the fresh agent](plugins/code-manifest/skills/code-manifest/references/explain.md).
 
-In a terminal:
+## Set it up
 
-```sh
-claude plugin marketplace add open-coder-ai/code-manifest
-claude plugin install code-manifest@code-manifest
-```
+You need Git and a coding agent that can start a second agent. Install the plugin:
 
-In Claude Code's message box, not in the terminal:
+| Agent | How to install it |
+|---|---|
+| Claude Code | `/plugin marketplace add open-coder-ai/code-manifest`<br>`/plugin install code-manifest@code-manifest` |
+| GitHub Copilot CLI * | `copilot plugin marketplace add open-coder-ai/code-manifest`<br>`copilot plugin install code-manifest@code-manifest` |
+| Codex * | `codex plugin marketplace add open-coder-ai/code-manifest`<br>`codex plugin add code-manifest@code-manifest` |
+| Factory Droid * | `droid plugin marketplace add open-coder-ai/code-manifest`<br>`droid plugin install code-manifest@code-manifest` |
+| Cursor * | In Customize, choose **From GitHub Repository** and import `open-coder-ai/code-manifest` |
+| any other agent * | download this repository and copy the folder `plugins/code-manifest/skills/code-manifest` into your project's `.agents/skills` |
 
-```text
-/plugin marketplace add open-coder-ai/code-manifest
-/plugin install code-manifest@code-manifest
-```
+Commands that start with `/` go into the agent's chat, the others into a terminal. Then start a new session.
 
-For the other agents, install the standard-library CLI so `code-manifest` is on the agent's `PATH`.
+\* Not run with version 1.0.0 yet.
 
-```sh
-python -m pip install "git+https://github.com/open-coder-ai/code-manifest"
-```
+## Use it
 
-To update, update both the plugin and this pip package (with the pip of the Python that has it): they are two copies. In Claude Code, update the plugin with `claude plugin marketplace update code-manifest`, then `claude plugin update code-manifest@code-manifest`, and restart. In Claude Code the plugin puts its own command on the `PATH` (tried with 2.1.357 on Linux; seen once in the desktop app on Windows), so the pip step is not needed there, and an older pip copy in an earlier folder is the one that runs.
+Ask in your project: *"What does this branch really do?"* or, in Claude Code, `/code-manifest`. To name the change yourself, add it: `/code-manifest main...my-branch`. That means: what `my-branch` adds to `main`.
 
-| Agent | Install | Run in the repository under review | Status |
-| --- | --- | --- | --- |
-| Claude Code | The lines above. | `/code-manifest main..HEAD` | used in Claude Code; used once on macOS (Apple silicon) with 0.5.4 |
-| Codex | `codex plugin marketplace add open-coder-ai/code-manifest`, then `codex plugin add code-manifest@code-manifest` | Select the Code manifest skill and ask it to explain `main..HEAD`. | used in Codex |
-| Cursor | In Customize, choose **From GitHub Repository**, import `open-coder-ai/code-manifest`, and install Code manifest. | `/code-manifest main..HEAD` | used in Cursor |
-| Devin | In Devin, open Plugins, choose Add plugin from repository, enter Repository https://github.com/open-coder-ai/code-manifest and Subdirectory plugins/code-manifest, then click Add; start a new session. | `/code-manifest:code-manifest main..HEAD` | used in Devin |
-| Factory Droid | `droid plugin marketplace add open-coder-ai/code-manifest`, then `droid plugin install code-manifest@code-manifest --scope user` | `/code-manifest main..HEAD` | package files checked; not yet run in this agent |
-| Kimi Code | `git clone https://github.com/open-coder-ai/code-manifest`, then `/plugins install ./code-manifest/plugins/code-manifest` in Kimi Code from the clone's parent directory. Run `/reload`. | `/skill:code-manifest:code-manifest main..HEAD` | package files checked; not yet run in this agent |
-| OpenCode | `code-manifest setup opencode` (add `--project` for this project only). Update: upgrade the package with `python -m pip install --upgrade "git+https://github.com/open-coder-ai/code-manifest"`, then run it again. Remove: `code-manifest setup opencode --remove`. | Ask: Use the code-manifest skill to explain `main..HEAD`. | set up checked, not yet run in this agent |
-| Google Antigravity | `code-manifest setup antigravity` (add `--project` for this project only). Update: upgrade the package as for OpenCode, then run it again. Remove: `code-manifest setup antigravity --remove`. | `/code-manifest main..HEAD` | set up checked, not yet run in this agent |
-| GitHub Copilot | `copilot plugin marketplace add open-coder-ai/code-manifest`, then `copilot plugin install code-manifest@code-manifest` | `/code-manifest main..HEAD` | used in Copilot CLI 1.0.129 |
-| Without git | Git must still be installed. Put the two versions in two folders: from Subversion, `svn export -r REV URL FOLDER`; from Mercurial, `hg archive --config ui.archivemeta=false -r REV FOLDER`. | `/code-manifest --before ./v1 --after ./v2` | the commands are covered by the tests; not yet run in an agent |
+This is part of an answer about a practice change:
 
-Copilot cannot limit the shell to `code-manifest`: its explainer agent can run any command you allow. The same
-holds in OpenCode and Antigravity.
-
-`setup` prints every file it writes, never overwrites a file it did not write, and leaves alone a file you changed.
-
-In OpenCode, ask in a plain sentence. OpenCode 2 gets no `/code-manifest` command from `setup`. OpenCode 1 also
-offers the skill as `/code-manifest`, and runs any ``!`command` `` typed after it, so do not use it there.
-
-For Antigravity, use only `code-manifest setup antigravity`. Do not install this repository or its
-`plugins/code-manifest` folder with `agy plugin install` or `agy plugin import`: that folder's agents name another
-host's tools, and Antigravity's docs warn that an unknown tool name may hang a subagent.
-
-In Cursor's local agent mode the plugin's own explainer agent cannot start, so the skill uses a fresh general-purpose agent with the same prompt.
-
-If an older version installs, run `codex plugin marketplace upgrade code-manifest`, then add the plugin again.
-
-Claude Code, Devin, Codex, Cursor and GitHub Copilot have been run end to end; the other rows are checked by the test suite's packaging tests, not in the agent itself.
-
-### In a terminal
-
-List the functions and regions touched by a committed change from the repository under review.
-
-```sh
-code-manifest changed . main..HEAD
-```
-
-This prints the commit IDs, Python functions, changed regions in other text files, and skipped files as JSON. Use the agent skill for a written explanation.
-
-> **Is it a stranger's code?** Take care before you use this plugin on it. Code you don't know can hold text and files made to trick tools and AI agents, not only people. Code manifest reads the code and is built not to run it; the agent that writes the explanation works with the rights your coding agent gives it, and no tool catches everything. Its report explains what the code does; it doesn't say that the code is safe.
+> **After the merge.** Saving a bookmark no longer needs a title. The server now reads the page and stores its title and description.
 >
-> - Know where the code comes from and what it is, before you start.
-> - Open it in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
-> - Keep this plugin up to date.
+> **Look at this first.**
+>
+> 1. **The server now visits every saved URL.** Before: the server only checked the address and saved it. Now: `app.py:28` calls `page_info.fetch(url)` on every save, even when a title is given. There is no host check, so an address on the server's own network is visited too.
+> 2. **A missing title no longer causes an error.** Before: `app.py:27-28` returned 400 "A bookmark needs a title". Now: `app.py:29` uses the page title, or else the domain name.
+>
+> **The flow.** Before: Client → App → Store
 
-## Try it
-
-1. Open a feature branch in your agent. Replace `main` below with your base branch if it differs.
-2. Run the Code manifest skill as shown in the table. The skill hands the comparison to a fresh agent context.
-3. Open `.code-manifest/run/code-manifest-report.html` and follow a citation back to the code. The skill gives you a summary and the report path. For a change to one Python function and one Go region, `save` prints the following lines.
-
-```text
-2 entries explained
-What it opens or closes: the program's list found nothing. It knows only common forms and misses many: read the change.
-code-manifest-report.html written
+```mermaid
+sequenceDiagram
+    participant Client
+    participant App
+    participant Site
+    participant Store
+    Client->>App: POST /bookmarks
+    App->>Site: NEW: fetches the page for its title and description
+    Site-->>App: NEW: returns the page, or nothing on error
+    App->>Store: CHANGED: saves url, title and description
 ```
 
-For two Python functions alone, the first line reads `2 functions explained`.
+> **Not read.** Opened 4 of 4 changed files. Could not follow: the bookmarks table, since it is not in the repo.
+>
+> This explains the change. It is not a safety check.
 
-A range `main..HEAD` covers what your branch brings: it is counted from the commit where the branch left `main`, and
-when `main` has moved on since, the page says which commit that is. Changes you have not committed are not on the
-page; it says how many files held some when it was made. A renamed file is listed once, and lines that stand
-unchanged in it are not counted as added or removed.
+The answer is shortened here. GitHub and many editors draw the diagram. In a plain terminal you see its text.
 
-What a report costs, as measured on 2026-12-22 on eight small test changes with a smaller model: writing one took a
-mean of 60,594 tokens and 157 seconds. The token count includes what the agent loads before its task.
+## How good is it?
 
-Before it hands over to the explainer, `code-manifest launch` moves an earlier run's report and drafts from
-`.code-manifest/run/` to `.code-manifest/earlier/<number>/`. It deletes no report and no draft; comparing two folders, it replaces the copy it kept of the earlier two. `launch --continue` moves nothing.
-It refuses to start the same range again within 60 minutes while no report is saved; `launch --again` starts over.
+We measured it in December 2026 with a small model, once per change, on 60 short practice changes. Judges who didn't know where an answer came from rated each one.
 
-`save` compares the new report with each earlier one of the same two commits. It counts texts of five words or more
-that are word for word the same. At 10% or more, and at least three, it warns and the page says so in its foot. It
-does not catch a full rewording. It also warns when a command's target uses no word of the cited lines, or when a
-report with a new effect has no diagram. These warnings never stop the save.
+| | Code manifest 1.0.0 | Our Python program before it (0.5.6) |
+|---|---|---|
+| Planted problems named at the top, of 20 | 19 | 19 |
+| Changes that open a way to attack, named at the top, of 16 | 13 (all 16 somewhere in the answer) | 3 (12) |
+| Harmless changes with a wrong or alarming statement at the top, of 24 | 1 | 0 |
+| Median time per change | 67 seconds | 171 seconds |
 
-## Check a report
+The first three rows were measured just before one last sentence, about where the diagram says "NEW:", was changed. Two earlier wordings had 2 wrong or alarming statements, not 1.
 
-When a change matters to you, say "check this report", or use `/code-manifest:check-report`. One more agent compares the saved report with the code and writes at most three notes, the report is fixed once, and you are told how to go back; this never starts by itself.
+**The diagrams give an overview; they prove nothing.** All 58 of the last round draw. Of 23 that two readers compared with the code, 2 to 4 had a wrong arrow or label, and 6 or 7 left out a step that matters. None appeared in 8 runs on changes that don't alter the flow.
 
-In one test with a smaller model on 2026-12-22, on 28 small changes, it took about 107,000 tokens and 230 seconds more. All 7 marked faults were named; 26 of the 52 notes were trifling or wrong, and of 25 fixed reports 20 got better, 4 stayed the same and 1 got worse.
+## Good to know
 
-How to ask: `/code-manifest:check-report` in Claude Code and Devin, `/skill:code-manifest:check-report` in Kimi Code, `/check-report` in Cursor, Factory Droid and GitHub Copilot; in Codex, select the skill; in OpenCode and Google Antigravity, the skill is `code-manifest-check-report` (run `setup` again after an update). The check has not yet been run inside any of these agents, so these forms are untried. It does not check a comparison of two folders. The agent that checks needs a shell for `code-manifest diff`: it writes nothing by instruction, not by its tools.
+- **It can be wrong.** Open the line that it names before you act on it.
+- **It is not a safety check.** No answer means "this code is safe". Keep your reviews, tests and scanners.
+- **Real changes are bigger than ours.** Other models may do better or worse.
+- **Is it a stranger's code?** It can hold text made to trick AI agents. The page tells the agent to obey none of it and to run nothing, but that is a request, not a lock. Open such code in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
+- **The older version was a Python program** that wrote an HTML page. It gets no more fixes, security fixes included. It is [in the history](https://github.com/open-coder-ai/code-manifest/tree/cd22a13). If you installed it with pip: `python -m pip uninstall code-manifest`.
 
-## The whole repository
+## Related tools
 
-Run the skill with no range and it asks: the change on this branch, or the whole repository? For the whole repository it first says how much there is and what it will roughly cost, and waits for your yes. You get one page: what the program is for, two or three ways through it, what it touches, its parts, and every function in one sentence with its line. A model writes the sentences and they can be wrong: of 60 drawn by lot from two of our Python projects, checked by hand on 2026-12-24, 58 were right and 2 were wrong. Other languages are not measured. The code of the functions is sent to the model your client uses.
+Also from [open-coder-ai](https://github.com/open-coder-ai), for working with coding agents:
 
-<img src="docs/assets/whole-project.png" width="100%" alt="The page of a whole repository, on a desktop and on a phone. Above, the front page: what the program is for, the contents, a box that lists what the program touches. Below, one part's page: what comes in and goes out, then each function in one sentence with its line.">
+- [chock](https://github.com/open-coder-ai/chock) blocks an agent's known wrong moves, such as committing a secret, before they land.
+- [agent-localhost](https://github.com/open-coder-ai/agent-localhost) lets your agent run your app's tests on your computer, against simulations.
+- [context-report](https://github.com/open-coder-ai/context-report) finds what is broken in an agent plugin and tells you the fix.
 
-The program finds the functions, counts them and lists what it left out: tests and tool folders, files it could not read, languages it does not know. Small helpers without any tool write the sentences; one more writes the front page from those sentences. In two runs on our own Python repositories (602 and 695 functions), on 2026-12-24, each took under two minutes and about $0.25 at list price. Other languages and clients are unmeasured. Helpers are started with the `claude` command; where there is none, the session writes the batches itself, one after the other, and says so.
+## Contributing
 
-In a terminal:
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-```sh
-code-manifest whole plan .
-code-manifest whole write . --small NAME --middle NAME
-code-manifest whole page .
-```
+## Security
 
-`NAME` is what your client calls its smallest and a middle model. Sentences are kept under `.code-manifest/whole/`, so a later run writes only what changed.
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
 
-## What it explains and what it can miss
+## License
 
-The agent aims to write one entry per changed Python function and changed region in other text files. It describes conditions, return values and side effects. It never judges whether the code is good or safe.
-
-For Python `.py` files the tool matches changed lines to functions and warns if a file does not parse. For other text files it names a group of changed lines by a definition line among them or around them, and else by the line numbers. It reads definition lines with patterns, not a parser, so it can miss one.
-
-The tool checks the revision, file, line range and quoted conditions in structured citations. For Python it checks that the lines are inside the named function. Elsewhere it accepts lines up to 30 lines from a change on the cited side. This is weaker than function containment. Only a citation that overlaps changed lines counts toward region coverage. Missing coverage triggers a warning and the report can still save.
-
-The **Not explained** list at the end of `code-manifest-report.html` names each skipped file and gives the reason. The commands also print a warning for each one. The tool skips binary files. For text files other than `.py`, it skips files over 1 MiB at either commit and files matching [configured patterns](plugins/code-manifest/code_manifest/data/skip_files.json) for lock files, minified assets, vendored code and generated files.
-
-### What a change opens or closes
-
-A box on the page, and one line in the terminal, list what the program itself finds in the two versions: use of the
-network, a download that is run, keys being read, a safety check turned off or taken out, wider rights, new
-packages, what runs at install or start, text run as a program, changes to an agent's instructions, and hidden
-characters. It reads a list of common forms, so it misses many. In a test with 30 openly written dangerous changes it
-had not been tuned on, it saw 15 (2026-12-25). An empty box does not mean the change is safe: read the change.
-
-**New** is a thing the project did not have. For a check turned off, text run as a program, a download that is run,
-wider rights and a key read, one more place is new too, and the box says where the same already stands. **Gone** is
-what stands nowhere after the change, or a safety line that was taken out. A move inside the program is neither. [Limits](plugins/code-manifest/skills/code-manifest/references/limits.md) says what is read, by language.
-
-## What it does not promise
-
-It gives no verdict on whether a change is good, safe or correct. It does not claim to catch every change. Entries can lack citations, and inline citations go unchecked. The fresh context of the explainer is a convention the plugin cannot enforce. Read the diff where it matters.
-
-## Use cases: problems it helps you avoid, and how
-
-**Merging code you don't fully understand.** Start with the before-and-after explanation for each changed function. Follow the cited lines to see which inputs now produce a different result.
-
-**Overlooking planted or "sleeper" behaviour.** A helper's name can hide a removed check or a wider condition. Compare the quoted conditions and review new access to the network, files or environment.
-
-**Missing behaviour your tests don't cover.** The agent reads the change even when no test exercises it.
-
-**Losing a small change among moved functions.** Within each file, behaviour changes appear ahead of a single expandable line for functions marked unchanged.
-
-Code manifest describes what changed; whether a change is safe is your call.
-
-## Links
-
-[Report reference](plugins/code-manifest/docs/report-schema.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0 license](LICENSE)
+Apache License 2.0, see [LICENSE](LICENSE).
