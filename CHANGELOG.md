@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- The answer now begins with the range and the last commit that it explains. Your session fetches first. If the branch
+  on your computer and the one on the server differ, it takes the newer one and tells you.
+- Fixed: to explain a branch that isn't checked out, it made a temporary Git worktree, which could start Git
+  hooks set up for the project and was never removed. It now reads the other version straight from Git.
+- It finds a branch that is only on the server, and a pull request from a fork.
+- The fresh agents run on your session's model, not on a smaller one: on big changes a bigger model named twice as much.
+- Your session always offers the security look at the end, if you haven't asked for it.
+- Measured on 26 real changes. It names most of what was slipped into small ones, and far less in big ones. The README
+  has the numbers, and says what helps.
+- The README said that 1 of 24 answers held a wrong or alarming statement. A stricter check found 2 to 6.
+
 ## 1.1.0
 
 - New: a security look. Ask "also look for security holes", and another fresh agent looks only for ways to attack.

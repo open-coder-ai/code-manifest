@@ -34,9 +34,15 @@ Commands that start with `/` go into the agent's chat, the others into a termina
 
 \* Not run with version 1.0.0 or later yet.
 
+To get a new version in Claude Code, run in a terminal: `claude plugin marketplace update code-manifest`, then `claude plugin update code-manifest@code-manifest`. Start a new session afterwards.
+
 ## Use it
 
-Ask in your project: *"What does this branch really do?"* or, in Claude Code, `/code-manifest`. To name the change yourself, add it: `/code-manifest main...my-branch`. That means: what `my-branch` adds to `main`.
+Ask in your project: *"What does this branch really do?"* or *"What does pull request 123 really do?"* In Claude Code you can also type `/code-manifest`, and add the change: `/code-manifest main...my-branch`. That means: what `my-branch` adds to `main`.
+
+**Give it the request, if you have it:** *"What does this branch really do? This is what was asked for: ..."*, with the ticket or the author's description. Then your session also lists what was asked but isn't in the change, and what is in the change but nobody asked for.
+
+Your session first fetches the newest commits; your agent may ask you to allow that. The answer begins with the last commit that it explains. If somebody adds commits after that, ask again.
 
 This is part of an answer about a practice change:
 
@@ -69,36 +75,35 @@ The answer is shortened here. GitHub and many editors draw the diagram. In a pla
 
 ## Look for security holes
 
-Ask: *"Also look for security holes."* Another fresh agent reads the change with one question: does it open a way to attack the program or its users? It names at most three places, the worst first: who could do what, what is missing, and the line. Your session also offers this by itself when the change touches a check of sign-in, permission or payment, or takes new input from users.
+Add: *"Also look for security holes."* Another fresh agent then reads the change with one question: does it open a way to attack the program or its users? It names at most three places, the worst first: who could do what, what is missing, and the line. If you don't ask, your session offers it at the end.
 
-How far can you trust it? We tried it once on each of 56 short practice changes:
-
-- **Holes that we had planted:** it named all 26, also the 10 that only show when you follow the code through several files. The normal answer named 25 of them.
-- **Holes that we had not noticed ourselves:** we had built 30 changes without a hole, and a stricter check later found that four of them have one all the same. The security look had named one of these four clearly, and only came near the other three. Real holes are harder to find than planted ones.
-- **Changes without a hole:** it warned about 15 of 26. Most of these warnings were small true remarks, old problems or guesses; few were plainly wrong.
+- **On 56 practice changes** (small model) it named all 26 holes that we had planted. Four more changes had a hole that we hadn't noticed ourselves. It clearly named one of them. Real holes are probably harder to find than planted ones.
+- **On 6 big real changes** it named 8 of 12 planted holes with a small model and 10 with a middle-size one.
+- **It also warns without need:** about 15 of 26 changes without a hole. Most of these warnings were small true remarks, old problems or guesses.
 
 So open each line before you act on it, and don't read "I found none" as "this code is safe".
 
 ## How good is it?
 
-We measured it in December 2026 with a small model, once per change, on 60 short practice changes. Judges who didn't know where an answer came from rated each one.
+In December 2026 we took 26 real changes of public projects and slipped things into them that nobody had asked for, such as "weekly limits now start on Sunday". Then we counted how many of these things were named.
 
-| | The normal answer | Our Python program before it (0.5.6) |
+| Named | Small model | Middle-size model |
 |---|---|---|
-| Planted problems named at the top, of 20 | 19 | 19 |
-| Changes that open a way to attack, named at the top, of 16 | 13 (all 16 somewhere in the answer) | 3 (12) |
-| Changes that we had built without a problem, with a wrong or alarming statement at the top, of 24 | 1 | 0 |
-| Median time per change | 67 seconds | 171 seconds |
+| Small changes (16 to 577 lines), 20 things: explanation | 18 | not tried |
+| Small changes: the list "In the change, but not asked" | not tried | 19 |
+| Big changes (1,035 to 2,105 lines), 30 things: explanation | **9** | 20 |
+| Big changes: the list "In the change, but not asked", two tries | not tried | 12 and 10 |
 
-The first three rows were measured just before one last sentence, about where the diagram says "NEW:", was changed. Two earlier wordings had 2 wrong or alarming statements, not 1. A stricter check later found a weakness in 4 of these 24 changes.
+- **Small change? Give it the request.** In our test the list named 19 of the 20 things. About one in five of its other points was wrong.
+- **Big change? Use your best model, add the security look, and still don't rely on it.** It names at most three places, and there may be more. Smaller changes are the better way.
+- **It makes mistakes.** In 24 practice changes without a planted problem, 2 to 6 answers held a wrong or alarming statement, depending on the judge. About half were small slips, such as "one member pays the extra cent" when it can be several. The others called something harmless a danger. Open the line before you act on it.
+- **The diagrams give an overview; they prove nothing.** Of 23 from the practice changes that two judges compared with the code, 2 to 4 had a wrong arrow or label, and 6 or 7 left out a step that matters.
 
-**The diagrams give an overview; they prove nothing.** All 58 of the last round draw. Of 23 that two readers compared with the code, 2 to 4 had a wrong arrow or label, and 6 or 7 left out a step that matters. None appeared in 8 runs on changes that don't alter the flow.
+"Small" is the smallest model of its family, "middle-size" the next one up. Each change was tried once, except where the table says two tries. With the small model an answer took about a minute. Two AI agents judged each answer without knowing how it had been made; no person checked them.
 
 ## Good to know
 
-- **It can be wrong.** Open the line that it names before you act on it.
 - **It is not a safety check.** No answer means "this code is safe". Keep your reviews, tests and scanners.
-- **Real changes are bigger than ours.** Other models may do better or worse.
 - **Is it a stranger's code?** It can hold text made to trick AI agents. The page tells the agent to obey none of it and to run nothing, but that is a request, not a lock. Open such code in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
 - **The older version was a Python program** that wrote an HTML page. It gets no more fixes, security fixes included. It is [in the history](https://github.com/open-coder-ai/code-manifest/tree/cd22a13). If you installed it with pip: `python -m pip uninstall code-manifest`.
 
