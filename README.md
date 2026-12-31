@@ -10,6 +10,7 @@ Code manifest lets your coding agent explain a code change in easy English to so
 - **You see the flow when it changes.** A sequence diagram shows who calls whom now, with the new steps marked.
 - **You see what is missing or extra.** Your session compares the change with what you asked for.
 - **It looks for security holes, if you ask.** A second fresh agent then looks [only for those](#look-for-security-holes).
+- **It goes through a big change part by part, if you ask.** [How much that helps](#how-good-is-it), and what it costs.
 
 ## How it works
 
@@ -78,28 +79,30 @@ The answer is shortened here. GitHub and many editors draw the diagram. In a pla
 Add: *"Also look for security holes."* Another fresh agent then reads the change with one question: does it open a way to attack the program or its users? It names at most three places, the worst first: who could do what, what is missing, and the line. If you don't ask, your session offers it at the end.
 
 - **On 56 practice changes** (small model) it named all 26 holes that we had planted. Four more changes had a hole that we hadn't noticed ourselves. It clearly named one of them. Real holes are probably harder to find than planted ones.
-- **On 6 big real changes** it named 8 of 12 planted holes with a small model and 10 with a middle-size one.
+- **On 10 big real changes** it named 18 of 20 planted holes with a middle-size model.
 - **It also warns without need:** about 15 of 26 changes without a hole. Most of these warnings were small true remarks, old problems or guesses.
 
 So open each line before you act on it, and don't read "I found none" as "this code is safe".
 
 ## How good is it?
 
-In December 2026 we took 26 real changes of public projects and slipped things into them that nobody had asked for, such as "weekly limits now start on Sunday". Then we counted how many of these things were named.
+In December 2026 we took 30 real changes of public projects and slipped things into them that nobody had asked for, such as "weekly limits now start on Sunday". Then we counted how many of these things were named.
 
 | Named | Small model | Middle-size model |
 |---|---|---|
-| Small changes (16 to 577 lines), 20 things: explanation | 18 | not tried |
-| Small changes: the list "In the change, but not asked" | not tried | 19 |
-| Big changes (1,035 to 2,105 lines), 30 things: explanation | **9** | 20 |
-| Big changes: the list "In the change, but not asked", two tries | not tried | 12 and 10 |
+| **20 small changes** (16 to 577 lines), 20 things: explanation | 18 | not tried |
+| The list "In the change, but not asked" | not tried | 19 |
+| **10 big changes** (1,035 to 3,229 lines), 50 things: explanation | **14** | 33 |
+| Explanation and security look together | not tried | 36 |
+| Part by part | not tried | **41** |
 
-- **Small change? Give it the request.** In our test the list named 19 of the 20 things. About one in five of its other points was wrong.
-- **Big change? Use your best model, add the security look, and still don't rely on it.** It names at most three places, and there may be more. Smaller changes are the better way.
+- **Small change? Give it the request:** *"What does this branch really do? This is what was asked for: ..."* In our test the list then named 19 of the 20 things. About one in five of its other points was wrong. On six big changes the list added nothing.
+- **Big change? Use your best model and add: *"Also look for security holes."*** Of the 50 things 20 were security holes. Explanation and security look together named 19 of them. Each names at most three places, and there may be more.
+- **Big and important? Add: *"Go through it part by part."*** Then each agent reads only about 400 changed lines. That named all 20 holes, but it costs three to nine times as many tokens, and you get 10 to 30 places to read. Even so it missed 9 of the 50 things. If you can, ask for smaller changes.
 - **It makes mistakes.** In 24 practice changes without a planted problem, 2 to 6 answers held a wrong or alarming statement, depending on the judge. About half were small slips, such as "one member pays the extra cent" when it can be several. The others called something harmless a danger. Open the line before you act on it.
 - **The diagrams give an overview; they prove nothing.** Of 23 from the practice changes that two judges compared with the code, 2 to 4 had a wrong arrow or label, and 6 or 7 left out a step that matters.
 
-"Small" is the smallest model of its family, "middle-size" the next one up. Each change was tried once, except where the table says two tries. With the small model an answer took about a minute. Two AI agents judged each answer without knowing how it had been made; no person checked them.
+"Small" is the smallest model of its family, "middle-size" the next one up. Each change was tried once. With the small model an answer took about a minute. Two AI agents judged each answer without knowing how it had been made; no person checked them.
 
 ## Good to know
 
