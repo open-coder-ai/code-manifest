@@ -108,7 +108,6 @@ Also from [open-coder-ai](https://github.com/open-coder-ai), for working with co
 
 - [chock](https://github.com/open-coder-ai/chock) blocks an agent's known wrong moves, such as committing a secret, before they land.
 - [agent-localhost](https://github.com/open-coder-ai/agent-localhost) lets your agent run your app's tests on your computer, against simulations.
-- [context-report](https://github.com/open-coder-ai/context-report) finds what is broken in an agent plugin and tells you the fix.
 
 ## Contributing
 
