@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- New: say "go through it part by part", and each fresh agent reads only about 400 changed lines. Your session offers it
+  for changes of more than 1,000 lines. On ten big real changes, with a middle-size model, it named 41 of 50 slipped-in things, all 20 security
+  holes among them; the explanation alone named 33 and 16. It costs three to nine times as many tokens.
+- The README has the numbers of four more big changes.
+
 ## 1.2.0
 
 - The answer now begins with the range and the last commit that it explains. Your session fetches first. If the branch
