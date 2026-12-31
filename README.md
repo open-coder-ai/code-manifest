@@ -3,7 +3,7 @@
 # Know what a change really does, before you merge it
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Code manifest lets your coding agent explain a code change in easy English to somebody who hasn't read the code. Use it for a big, unfamiliar or AI-written change. It is text, not a program: a page for your session, and two for the fresh agents that read the code.
+Code manifest lets your coding agent explain a code change in easy English to somebody who hasn't read the code. Use it for a big, unfamiliar or AI-written change. It is text, not a program: one page of instructions, for your session and for the fresh agents that read the code.
 
 - **You get one screen.** What will be different after the merge, at most three places to look at first, and what the agent didn't read.
 - **A fresh agent explains it.** It gets the code, not your plan or your conversation. Those say what was meant, not what was done.
@@ -15,7 +15,7 @@ Code manifest lets your coding agent explain a code change in easy English to so
 
 <p><picture><source media="(max-width: 600px)" srcset="docs/assets/flow-narrow.svg"><img src="docs/assets/flow.svg" width="100%" alt="Flow chart. The agents: 1 your session starts a fresh agent and gives it the code and the range, not your plan; 2 the fresh agent reads the change and the code around it, and is told to run nothing of it; 3 it opens each line that it names again and deletes what the code doesn't show. You: 4 you get one screen with what changes, where to look first, and how it runs now if the flow has changed; 5 a comparison of what you asked for but isn't in it, and what is in it but you didn't ask for; 6 you decide: merge, stop or ask the author, after opening the line it names. It explains the change; it is not a safety check."></picture></p>
 
-The pages: [for your session](plugins/code-manifest/skills/code-manifest/SKILL.md), [for the agent that explains](plugins/code-manifest/skills/code-manifest/references/explain.md) and [for the agent that looks for security holes](plugins/code-manifest/skills/code-manifest/references/attack.md).
+Everything that the agents are told is on [this one page](plugins/code-manifest/skills/code-manifest/SKILL.md).
 
 ## Set it up
 

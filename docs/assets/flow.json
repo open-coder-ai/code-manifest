@@ -1,5 +1,5 @@
 {
- "_": "Every word of the README flow chart (flow.svg). The steps are those of SKILL.md and references/explain.md. Drawn by render.mjs: node docs/assets/render.mjs flow",
+ "_": "Every word of the README flow chart (flow.svg). The steps are those of SKILL.md. Drawn by render.mjs: node docs/assets/render.mjs flow",
  "width": 1100,
  "height": 600,
  "titles": [

@@ -33,13 +33,12 @@ done
 version=$(jq -r .version "$plugin/.claude-plugin/plugin.json")
 grep -qx "## $version" CHANGELOG.md || say "CHANGELOG.md has no entry for $version"
 
-# The skill has a name and a description, and the pages for the fresh agents are where the skill says.
+# The skill has a name and a description, and holds both prompts for the fresh agents.
 [ "$(sed -n 1p "$skill/SKILL.md")" = "---" ] || say "SKILL.md has no front matter"
 grep -qx "name: code-manifest" "$skill/SKILL.md" || say "SKILL.md: the name is not code-manifest"
 grep -q "^description: ." "$skill/SKILL.md" || say "SKILL.md has no description"
-for page in explain attack; do
-  grep -q "references/$page.md" "$skill/SKILL.md" || say "SKILL.md does not name references/$page.md"
-  [ -s "$skill/references/$page.md" ] || say "references/$page.md is missing or empty"
+for n in 1 2; do
+  grep -q "^## Prompt $n: ." "$skill/SKILL.md" || say "SKILL.md has no prompt $n"
 done
 
 # Every link and picture of our own in the Markdown files leads to a file.

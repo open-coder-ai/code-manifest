@@ -6,6 +6,9 @@
   It named all 26 holes that we had planted, but only one of four that we hadn't noticed ourselves, and it warned
   about 15 of 26 changes without a hole.
 - The session offers it when a change touches a check of sign-in, permission or payment, or takes new input from users.
+- Fixed: Claude Code refused to read the page for the fresh agent, because the plugin lies outside your project,
+  unless you allowed it. Without anybody there to allow it, no explanation came. All instructions are now in `SKILL.md`, and
+  nothing is read outside your project. The instructions for the explanation are the same, word for word.
 
 ## 1.0.0
 
