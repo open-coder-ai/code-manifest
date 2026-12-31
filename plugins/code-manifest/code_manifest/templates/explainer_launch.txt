@@ -1,3 +1,0 @@
-Explain this change. Repository: __REPO__
-Range: __RANGE__
-Write the result into __REPO__/.code-manifest/run with the code-manifest save command.

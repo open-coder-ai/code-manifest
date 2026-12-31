@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+Code manifest is no longer a Python program. It is two short pages of instructions for your coding agent: one for
+your session, one for the fresh agent that reads the code. The answer appears in the chat, with a sequence diagram
+when the change alters the flow.
+
+- Gone: the HTML report, the page of a whole repository, "check this report", the `code-manifest` command with
+  `setup`, and the comparison of two folders without Git.
+- 0.5.6 and older get no more fixes, security fixes included. If you installed it with pip, remove it:
+  `python -m pip uninstall code-manifest`.
+
 ## 0.5.6
 
 **What a change opens or closes**

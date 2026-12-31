@@ -8,24 +8,14 @@ Do not open a public issue for it.
 
 ## Scope
 
-In scope:
+In scope: the two pages of instructions, the plugin files and the marketplace files. For example, a way in which text in a project gets the agent to run that project's code, to obey the text, or to send something out, although it follows our pages.
 
-- the Python floor (`plugins/code-manifest/code_manifest/` and the `code-manifest` command);
-- the plugin files (`plugins/code-manifest/`, including the skill, the explainer agent and the `bin` launchers),
-  and the marketplace manifest in `.claude-plugin/`.
+Code manifest is text that your coding agent reads. It has no program and no lock of its own: what the agent may do is set by your agent and by you. It is a reading aid, not a safety check. A wrong explanation is not a security report.
 
-Code manifest is a reading aid. It does not sandbox the code it reads, and a wrong explanation is not a
-security report unless it hides a security-relevant change in a way the tool promises not to.
-
-On a project you do not trust: the launchers and the floor do not load Python files from the folder they run
-in, and do not start a `git` that lies in the project. That `git` is not let fetch anything for the project.
-
-With a copy installed by pip, Python itself starts first and follows your `PYTHONPATH`; it reads some modules
-before the command has any say. Keep empty and relative entries, and folders of projects you do not trust, out
-of `PYTHONPATH`.
+On a project you do not trust, use a throwaway place, such as a container or a cloud session, not a computer with your own files and keys.
 
 ## Supported versions
 
 Only the latest commit on the default branch receives fixes.
 
-Please use 0.4.18 or later: older versions could run code from a project you do not trust.
+Versions before 1.0.0 were a Python program and get no more fixes, security fixes included. Versions before 0.4.18 could run code from a project you do not trust: please remove them.
