@@ -42,7 +42,7 @@ Ask in your project: *"What does this branch really do?"* or *"What does pull re
 
 **Give it the request, if you have it:** *"What does this branch really do? This is what was asked for: ..."*, with the ticket or the author's description. Then your session also lists what was asked but isn't in the change, and what is in the change but nobody asked for.
 
-The answer begins with the last commit that it explains. If somebody adds commits after that, ask again.
+Your session first fetches the newest commits; your agent may ask you to allow that. The answer begins with the last commit that it explains. If somebody adds commits after that, ask again.
 
 This is part of an answer about a practice change:
 

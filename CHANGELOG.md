@@ -2,8 +2,8 @@
 
 ## 1.2.0
 
-- The answer now begins with the range and the last commit that it explains. Your session fetches first, and tells you
-  if the branch on your computer differs from the one on the server.
+- The answer now begins with the range and the last commit that it explains. Your session fetches first. If the branch
+  on your computer and the one on the server differ, it takes the newer one and tells you.
 - Fixed: to explain a branch that isn't checked out, it made a temporary Git worktree, which could start Git
   hooks set up for the project and was never removed. It now reads the other version straight from Git.
 - It finds a branch that is only on the server, and a pull request from a fork.
