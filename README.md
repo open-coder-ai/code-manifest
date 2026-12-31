@@ -3,18 +3,19 @@
 # Know what a change really does, before you merge it
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Code manifest lets your coding agent explain a code change in easy English to somebody who hasn't read the code. Use it for a big, unfamiliar or AI-written change. It is text, not a program: one page for your session and one for the fresh agent that reads the code.
+Code manifest lets your coding agent explain a code change in easy English to somebody who hasn't read the code. Use it for a big, unfamiliar or AI-written change. It is text, not a program: a page for your session, and two for the fresh agents that read the code.
 
 - **You get one screen.** What will be different after the merge, at most three places to look at first, and what the agent didn't read.
 - **A fresh agent explains it.** It gets the code, not your plan or your conversation. Those say what was meant, not what was done.
 - **You see the flow when it changes.** A sequence diagram shows who calls whom now, with the new steps marked.
 - **You see what is missing or extra.** Your session compares the change with what you asked for.
+- **It looks for security holes, if you ask.** A second fresh agent then looks [only for those](#look-for-security-holes).
 
 ## How it works
 
 <p><picture><source media="(max-width: 600px)" srcset="docs/assets/flow-narrow.svg"><img src="docs/assets/flow.svg" width="100%" alt="Flow chart. The agents: 1 your session starts a fresh agent and gives it the code and the range, not your plan; 2 the fresh agent reads the change and the code around it, and is told to run nothing of it; 3 it opens each line that it names again and deletes what the code doesn't show. You: 4 you get one screen with what changes, where to look first, and how it runs now if the flow has changed; 5 a comparison of what you asked for but isn't in it, and what is in it but you didn't ask for; 6 you decide: merge, stop or ask the author, after opening the line it names. It explains the change; it is not a safety check."></picture></p>
 
-The two pages: [for your session](plugins/code-manifest/skills/code-manifest/SKILL.md) and [for the fresh agent](plugins/code-manifest/skills/code-manifest/references/explain.md).
+The pages: [for your session](plugins/code-manifest/skills/code-manifest/SKILL.md), [for the agent that explains](plugins/code-manifest/skills/code-manifest/references/explain.md) and [for the agent that looks for security holes](plugins/code-manifest/skills/code-manifest/references/attack.md).
 
 ## Set it up
 
@@ -31,7 +32,7 @@ You need Git and a coding agent that can start a second agent. Install the plugi
 
 Commands that start with `/` go into the agent's chat, the others into a terminal. Then start a new session.
 
-\* Not run with version 1.0.0 yet.
+\* Not run with version 1.0.0 or later yet.
 
 ## Use it
 
@@ -66,18 +67,30 @@ sequenceDiagram
 
 The answer is shortened here. GitHub and many editors draw the diagram. In a plain terminal you see its text.
 
+## Look for security holes
+
+Ask: *"Also look for security holes."* Another fresh agent reads the change with one question: does it open a way to attack the program or its users? It names at most three places, the worst first: who could do what, what is missing, and the line. Your session also offers this by itself when the change touches a check of sign-in, permission or payment, or takes new input from users.
+
+How far can you trust it? We tried it once on each of 56 short practice changes:
+
+- **Holes that we had planted:** it named all 26, also the 10 that only show when you follow the code through several files. The normal answer named 25 of them.
+- **Holes that we had not noticed ourselves:** we had built 30 changes without a hole, and a stricter check later found that four of them have one all the same. The security look had named one of these four clearly, and only came near the other three. Real holes are harder to find than planted ones.
+- **Changes without a hole:** it warned about 15 of 26. Most of these warnings were small true remarks, old problems or guesses; few were plainly wrong.
+
+So open each line before you act on it, and don't read "I found none" as "this code is safe".
+
 ## How good is it?
 
 We measured it in December 2026 with a small model, once per change, on 60 short practice changes. Judges who didn't know where an answer came from rated each one.
 
-| | Code manifest 1.0.0 | Our Python program before it (0.5.6) |
+| | The normal answer | Our Python program before it (0.5.6) |
 |---|---|---|
 | Planted problems named at the top, of 20 | 19 | 19 |
 | Changes that open a way to attack, named at the top, of 16 | 13 (all 16 somewhere in the answer) | 3 (12) |
-| Harmless changes with a wrong or alarming statement at the top, of 24 | 1 | 0 |
+| Changes that we had built without a problem, with a wrong or alarming statement at the top, of 24 | 1 | 0 |
 | Median time per change | 67 seconds | 171 seconds |
 
-The first three rows were measured just before one last sentence, about where the diagram says "NEW:", was changed. Two earlier wordings had 2 wrong or alarming statements, not 1.
+The first three rows were measured just before one last sentence, about where the diagram says "NEW:", was changed. Two earlier wordings had 2 wrong or alarming statements, not 1. A stricter check later found a weakness in 4 of these 24 changes.
 
 **The diagrams give an overview; they prove nothing.** All 58 of the last round draw. Of 23 that two readers compared with the code, 2 to 4 had a wrong arrow or label, and 6 or 7 left out a step that matters. None appeared in 8 runs on changes that don't alter the flow.
 

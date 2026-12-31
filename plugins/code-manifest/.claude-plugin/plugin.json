@@ -1,6 +1,6 @@
 {
   "name": "code-manifest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Explains in easy English what a code change really does, before you merge it.",
   "author": { "name": "open-coder-ai" },
   "homepage": "https://github.com/open-coder-ai/code-manifest",

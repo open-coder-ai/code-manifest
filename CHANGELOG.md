@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- New: a security look. Ask "also look for security holes", and another fresh agent looks only for ways to attack.
+  It named all 26 holes that we had planted, but only one of four that we hadn't noticed ourselves, and it warned
+  about 15 of 26 changes without a hole.
+- The session offers it when a change touches a check of sign-in, permission or payment, or takes new input from users.
+
 ## 1.0.0
 
 Code manifest is no longer a Python program. It is two short pages of instructions for your coding agent: one for
