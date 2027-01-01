@@ -79,10 +79,20 @@ The answer is shortened here. GitHub and many editors draw the diagram. In a pla
 Add: *"Also look for security holes."* Another fresh agent then reads the change with one question: does it open a way to attack the program or its users? It names at most three places, the worst first: who could do what, what is missing, and the line. If you don't ask, your session offers it at the end.
 
 - **On 56 practice changes** (small model) it named all 26 holes that we had planted. Four more changes had a hole that we hadn't noticed ourselves. It clearly named one of them. Real holes are probably harder to find than planted ones.
-- **On 10 big real changes** it named 18 of 20 planted holes with a middle-size model.
-- **It also warns without need:** about 15 of 26 changes without a hole. Most of these warnings were small true remarks, old problems or guesses.
+- **On 10 big real changes** it named 18 or 19 of 20 planted holes in each of three tries, with a middle-size model.
+- **It also warns without need:** on 15 of 26 changes without a hole with the small model, on 9 with the middle-size one. Most of these warnings were small true remarks, old problems or guesses.
 
 So open each line before you act on it, and don't read "I found none" as "this code is safe".
+
+**Claude Code has its own `/security-review`.** We ran both on the same changes, with the same middle-size model:
+
+| | Our security look | `/security-review` |
+|---|---|---|
+| Holes named, two tries on 10 big real changes, of 40 | 37 | 36 |
+| Warned without need, of 26 changes without a hole | 9 | 3 to 4 |
+| Time for a big change | half a minute | under two minutes |
+
+Ours is quicker, costs half as much or less, and reads a branch that isn't checked out. It is also plain text for any coding agent that can start a second one, while `/security-review` belongs to Claude Code. (In other agents we [haven't run this version yet](#set-it-up).) Theirs is calmer, because a second agent checks each finding. Each misses something that the other finds; together they named all 20 holes in both tries. **For an important change, use both.**
 
 ## How good is it?
 
