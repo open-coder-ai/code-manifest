@@ -92,7 +92,7 @@ So open each line before you act on it, and don't read "I found none" as "this c
 | Warned without need, of 26 changes without a hole | 9 | 3 to 4 |
 | Time for a big change | half a minute | under two minutes |
 
-Ours is quicker, costs half as much or less, and reads a branch that isn't checked out. Theirs is calmer, because a second agent checks each finding. Each misses something that the other finds; together they named all 20 holes in both tries. **For an important change, use both.**
+Ours is quicker, costs half as much or less, and reads a branch that isn't checked out. It is also plain text for any coding agent that can start a second one, while `/security-review` belongs to Claude Code. (In other agents we [haven't run this version yet](#set-it-up).) Theirs is calmer, because a second agent checks each finding. Each misses something that the other finds; together they named all 20 holes in both tries. **For an important change, use both.**
 
 ## How good is it?
 
